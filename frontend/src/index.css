@@ -2,13 +2,84 @@
 
 :root {
   color-scheme: dark;
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
 }
 
+html,
 body {
   background: radial-gradient(circle at 50% 0%, #0f1930 0%, #060913 70%);
-  min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
   font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+}
+
+@media (max-width: 767px) {
+  html,
+  body,
+  #root {
+    height: 100dvh;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  input,
+  textarea,
+  [data-selectable="true"] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
+
+.safe-top {
+  padding-top: max(env(safe-area-inset-top, 0px), 6px);
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px);
+}
+
+/* High-impact combat floating hit callout pop */
+@keyframes hitPopupBurst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.55) skewX(-10deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.14) skewX(-10deg);
+  }
+  45% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1) skewX(-10deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -28px) scale(0.95) skewX(-10deg);
+  }
+}
+
+.animate-hit-popup {
+  animation: hitPopupBurst 0.92s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes damageVignettePulse {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-damage-vignette {
+  animation: damageVignettePulse 0.45s ease-out forwards;
 }
 
 /* Luxury gold hairline border */

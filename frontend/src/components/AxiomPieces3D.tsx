@@ -10,7 +10,7 @@ export function createLuxuryMarbleTextures(isLight: boolean): {
   map: THREE.CanvasTexture
   bumpMap: THREE.CanvasTexture
 } {
-  const size = 512
+  const size = 1024
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
@@ -82,10 +82,13 @@ export function createLuxuryMarbleTextures(isLight: boolean): {
 
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
-  map.anisotropy = 8
+  map.anisotropy = 16
+  map.minFilter = THREE.LinearMipmapLinearFilter
+  map.magFilter = THREE.LinearFilter
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas)
-  bumpMap.anisotropy = 4
+  bumpMap.anisotropy = 8
+  bumpMap.minFilter = THREE.LinearMipmapLinearFilter
   return { map, bumpMap }
 }
 
@@ -113,6 +116,8 @@ export function createGoldCoordTexture(labels: string[]): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 16
+  tex.minFilter = THREE.LinearMipmapLinearFilter
   return tex
 }
 

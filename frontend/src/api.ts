@@ -15,8 +15,26 @@ import type {
   WrongNotebookItem,
 } from './types'
 
+/**
+ * APK / WebView compatible API base resolution:
+ * - Web / same-origin dev & FastAPI static hosting: '' (relative /api/...)
+ * - Packaged APK (Capacitor / Android WebView): set VITE_API_BASE_URL at build time
+ *   or override dynamically via localStorage.setItem('axiom_api_base', 'https://your-server')
+ */
+export function getApiBaseUrl(): string {
+  try {
+    const override = window.localStorage.getItem('axiom_api_base')?.trim()
+    if (override) return override.replace(/\/+$/, '')
+  } catch {
+    // ignore storage access errors in restricted WebViews
+  }
+  const envBase = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL || '').trim()
+  return envBase.replace(/\/+$/, '')
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const fullUrl = url.startsWith('http') ? url : `${getApiBaseUrl()}${url}`
+  const res = await fetch(fullUrl, {
     headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     ...init,
   })

@@ -185,6 +185,119 @@ class SoundEngine {
     })
   }
 
+  /** Escalating anime blade slash whose pitch rises across multi-hit combo steps (1, 2, 3) */
+  public playComboSlash(step = 1): void {
+    const ctx = this.getCtx()
+    if (!ctx) return
+    const now = ctx.currentTime
+    const pitchMul = 1 + (Math.max(1, Math.min(4, step)) - 1) * 0.24
+
+    // Crisp filtered noise whoosh
+    const bufLen = Math.floor(ctx.sampleRate * 0.16)
+    const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate)
+    const data = buf.getChannelData(0)
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufLen) * Math.PI)
+    }
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    const bp = ctx.createBiquadFilter()
+    bp.type = 'bandpass'
+    bp.frequency.setValueAtTime(750 * pitchMul, now)
+    bp.frequency.exponentialRampToValueAtTime(3400 * pitchMul, now + 0.08)
+    bp.frequency.exponentialRampToValueAtTime(1100 * pitchMul, now + 0.16)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.24, now)
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16)
+    src.connect(bp)
+    bp.connect(g)
+    g.connect(ctx.destination)
+    src.start(now)
+
+    // Rising crystalline chime ping for satisfying combo escalation
+    const osc = ctx.createOscillator()
+    const og = ctx.createGain()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(520 * pitchMul, now)
+    osc.frequency.exponentialRampToValueAtTime(780 * pitchMul, now + 0.12)
+    og.gain.setValueAtTime(0.11, now)
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.18)
+    osc.connect(og)
+    og.connect(ctx.destination)
+    osc.start(now)
+    osc.stop(now + 0.19)
+  }
+
+  /** Synchronized back-rank White Guard Pawn laser volley */
+  public playAssistVolley(): void {
+    const ctx = this.getCtx()
+    if (!ctx) return
+    const now = ctx.currentTime
+    ;[0, 0.045, 0.09].forEach((offset, idx) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(1120 + idx * 180, now + offset)
+      osc.frequency.exponentialRampToValueAtTime(380, now + offset + 0.14)
+      gain.gain.setValueAtTime(0.09, now + offset)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(now + offset)
+      osc.stop(now + offset + 0.16)
+    })
+  }
+
+  /** Heavenly Axiom Pillar descent sub-boom + golden harmonic */
+  public playHeavenPillar(): void {
+    const ctx = this.getCtx()
+    if (!ctx) return
+    const now = ctx.currentTime
+
+    const sub = ctx.createOscillator()
+    const sg = ctx.createGain()
+    sub.type = 'sine'
+    sub.frequency.setValueAtTime(190, now)
+    sub.frequency.exponentialRampToValueAtTime(46, now + 0.42)
+    sg.gain.setValueAtTime(0.3, now)
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.44)
+    sub.connect(sg)
+    sg.connect(ctx.destination)
+    sub.start(now)
+    sub.stop(now + 0.45)
+
+    ;[440, 659.25, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator()
+      const g = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, now + 0.03)
+      g.gain.setValueAtTime(0.075 / (i + 1), now + 0.03)
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.48)
+      osc.connect(g)
+      g.connect(ctx.destination)
+      osc.start(now + 0.03)
+      osc.stop(now + 0.5)
+    })
+  }
+
+  /** Crimson trap rune snap warning */
+  public playTrapSnap(): void {
+    const ctx = this.getCtx()
+    if (!ctx) return
+    const now = ctx.currentTime
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'sawtooth'
+    osc.frequency.setValueAtTime(320, now)
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.18)
+    gain.gain.setValueAtTime(0.14, now)
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start(now)
+    osc.stop(now + 0.21)
+  }
+
   /** Crisp comic panel reveal snap */
   public playComicPop(): void {
     const ctx = this.getCtx()

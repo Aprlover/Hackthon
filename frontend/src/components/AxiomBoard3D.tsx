@@ -6,7 +6,7 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import * as THREE from 'three'
 import gsap from 'gsap'
 import { Maximize2, MessageSquare, Minimize2, Volume2, VolumeX } from 'lucide-react'
-import type { AnimationEvent, BattleMode, CombatOutcome, SpeedMode } from '../types'
+import type { AnimationEvent, BattleMode, CombatOutcome, ProblemType, SpeedMode } from '../types'
 import { soundEngine } from '../utils/soundEngine'
 import { AnimeDialogueBox, type InGameDialogueData } from './AnimeDialogueBox'
 import {
@@ -30,6 +30,7 @@ interface AxiomBoard3DProps {
   problemRoles?: string[]
   activePieceRole: string
   activePieceName: string
+  activeProblemType?: ProblemType
   animationEvent: AnimationEvent | null
   eventNonce: number
   speedMode: SpeedMode
@@ -37,6 +38,7 @@ interface AxiomBoard3DProps {
   focusMode: boolean
   paused: boolean
   theaterMode?: boolean
+  fillHeight?: boolean
   inGameDialogue?: InGameDialogueData | null
   onToggleTheater?: () => void
   onEntranceStateChange?: (entering: boolean) => void
@@ -103,11 +105,20 @@ function squareNotation(stepIdx: number): string {
   return `${'abcdefgh'[c]}${r + 1}`
 }
 
-// HDR Colors strictly > 1.25 for crisp Selective Bloom (marble tiles stay < 0.95 -> ZERO glare!)
+interface HitPopupData {
+  text: string
+  sub?: string
+  tone: 'cyan' | 'gold' | 'crimson' | 'orange'
+  id: number
+}
+
+type DemoSkillKey = 'signature' | 'combo2' | 'combo3'
+
 const HDR_CYAN = new THREE.Color(0.25, 2.35, 3.0)
 const HDR_GOLD = new THREE.Color(2.65, 1.9, 0.42)
 const HDR_CRIMSON = new THREE.Color(3.1, 0.28, 0.48)
 const HDR_EMBER = new THREE.Color(3.0, 1.55, 0.25)
+const HDR_EMERALD = new THREE.Color(0.25, 2.7, 1.65)
 
 /** Glowing Tactical Move Rail connecting White Rook to Active Black Enemy along the 8x8 capture lane */
 function CaptureLaserRail({ from, to, visible }: { from: THREE.Vector3; to: THREE.Vector3; visible: boolean }) {
@@ -149,26 +160,35 @@ function BoardScene({
   totalProblems,
   problemRoles = [],
   activePieceRole,
+  activeProblemType = 'derivative',
   animationEvent,
   eventNonce,
   entranceNonce,
   skipEntranceNonce,
+  resetCamNonce,
   speedMode,
   urgencyRatio,
   focusMode,
   paused,
+  highQuality = true,
   onFlash,
+  onVignette,
+  onHitPopup,
   onCallout,
   onEntranceBanner,
   onCutsceneComplete,
 }: AxiomBoard3DProps & {
   entranceNonce: number
   skipEntranceNonce: number
+  resetCamNonce: number
+  highQuality?: boolean
   onFlash: (color: string) => void
+  onVignette: (tone: 'crimson' | 'gold') => void
+  onHitPopup: (popup: Omit<HitPopupData, 'id'>) => void
   onCallout: (outcome: CombatOutcome | null) => void
   onEntranceBanner: (visible: boolean) => void
 }) {
-  const { camera } = useThree()
+  const { camera, size } = useThree()
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
   const rookRef = useRef<THREE.Group>(null)
   const enemyRef = useRef<THREE.Group>(null)
@@ -180,6 +200,12 @@ function BoardScene({
   const enemyShieldRef = useRef<THREE.Group>(null)
   const laserRef = useRef<THREE.Mesh>(null)
   const slashRef = useRef<THREE.Mesh>(null)
+  const slash2Ref = useRef<THREE.Mesh>(null)
+  const ghostGroupRef = useRef<THREE.Group>(null)
+  const assistBeamsGroupRef = useRef<THREE.Group>(null)
+  const pillarsGroupRef = useRef<THREE.Group>(null)
+  const trapRuneRef = useRef<THREE.Group>(null)
+  const waveMeshRef = useRef<THREE.Mesh>(null)
   const clashFlashRef = useRef<THREE.Mesh>(null)
   const shockRef = useRef<THREE.Mesh>(null)
   const shock2Ref = useRef<THREE.Mesh>(null)
@@ -194,27 +220,65 @@ function BoardScene({
   const [orbitEnabled, setOrbitEnabled] = useState(true)
 
   const onFlashRef = useRef(onFlash)
+  const onVignetteRef = useRef(onVignette)
+  const onHitPopupRef = useRef(onHitPopup)
   const onCalloutRef = useRef(onCallout)
   const onBannerRef = useRef(onEntranceBanner)
   const onDoneRef = useRef(onCutsceneComplete)
   onFlashRef.current = onFlash
+  onVignetteRef.current = onVignette
+  onHitPopupRef.current = onHitPopup
   onCalloutRef.current = onCallout
   onBannerRef.current = onEntranceBanner
   onDoneRef.current = onCutsceneComplete
 
-  // Grand elevated diagonal 8x8 resting angle framing both the chessboard AND the 3D Clockwork City!
-  const defaultCamPos = useMemo(() => new THREE.Vector3(6.2, 8.1, 7.6), [])
-  const defaultLookAt = useMemo(() => new THREE.Vector3(0.0, 0.55, -0.55), [])
+  // High-angle 45-degree Isometric Panoramic Camera — dynamically adapts to narrow portrait phones so ALL 8x8 corners,
+  // 5 White Guard Pawns, all Black enemies, AND rotating clockwork gears stay framed in full panorama!
+  const aspect = size.width / Math.max(1, size.height)
+  const panoPreset = useMemo(() => {
+    if (aspect < 0.95) {
+      return { pos: new THREE.Vector3(10.6, 12.6, 12.2), look: new THREE.Vector3(0.0, 0.2, -0.25), fov: 42 }
+    }
+    if (aspect < 1.25) {
+      return { pos: new THREE.Vector3(9.4, 11.0, 10.6), look: new THREE.Vector3(0.0, 0.3, -0.35), fov: 40 }
+    }
+    return { pos: new THREE.Vector3(8.2, 9.6, 9.5), look: new THREE.Vector3(0.0, 0.35, -0.4), fov: 38 }
+  }, [aspect])
+
+  const defaultCamPos = panoPreset.pos
+  const defaultLookAt = panoPreset.look
+  const defaultFov = panoPreset.fov
   const camRig = useRef({
-    posX: 6.2,
-    posY: 8.1,
-    posZ: 7.6,
-    lookX: 0.0,
-    lookY: 0.55,
-    lookZ: -0.55,
-    fov: 36,
-    roll: 0, // Cinematic Dutch-angle roll during high-impact cuts!
+    posX: defaultCamPos.x,
+    posY: defaultCamPos.y,
+    posZ: defaultCamPos.z,
+    lookX: defaultLookAt.x,
+    lookY: defaultLookAt.y,
+    lookZ: defaultLookAt.z,
+    fov: defaultFov,
+    roll: 0,
   })
+
+  // Keep resting panoramic camera aligned whenever viewport aspect or resetCamNonce changes
+  useEffect(() => {
+    if (inCutsceneRef.current) return
+    camera.position.copy(defaultCamPos)
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.fov = defaultFov
+      camera.updateProjectionMatrix()
+    }
+    if (controlsRef.current) {
+      controlsRef.current.target.copy(defaultLookAt)
+      controlsRef.current.update()
+    }
+    camRig.current.posX = defaultCamPos.x
+    camRig.current.posY = defaultCamPos.y
+    camRig.current.posZ = defaultCamPos.z
+    camRig.current.lookX = defaultLookAt.x
+    camRig.current.lookY = defaultLookAt.y
+    camRig.current.lookZ = defaultLookAt.z
+    camRig.current.fov = defaultFov
+  }, [camera, defaultCamPos, defaultLookAt, defaultFov, resetCamNonce])
 
   const traumaRef = useRef(0)
   const hitstopRef = useRef(0)
@@ -409,26 +473,185 @@ function BoardScene({
     })
   }
 
-  /** Sweeping HDR Cyan-Gold Crescent Slash Arc at the exact moment of sword/capture impact! */
-  const fireSlashArc = (pos: THREE.Vector3, yaw: number) => {
-    if (!slashRef.current) return
-    slashRef.current.position.set(pos.x, 0.96, pos.z)
-    slashRef.current.rotation.set(0.45, yaw - 1.1, 0.38)
-    slashRef.current.scale.set(0.5, 0.5, 0.5)
-    slashRef.current.visible = true
-    gsap.killTweensOf(slashRef.current.rotation)
-    gsap.killTweensOf(slashRef.current.scale)
-    gsap.to(slashRef.current.rotation, { y: yaw + 1.55, duration: 0.22, ease: 'expo.out' })
-    gsap.to(slashRef.current.scale, {
-      x: 1.55,
-      y: 1.55,
-      z: 1.55,
+  /** Sweeping HDR Cyan or Golden Crescent Slash Arc (supports X-Cross dual slash!) */
+  const fireSlashArc = (pos: THREE.Vector3, yaw: number, variant: 'cyan' | 'gold' = 'cyan', scaleMul = 1.55) => {
+    const mesh = variant === 'gold' ? slash2Ref.current : slashRef.current
+    if (!mesh) return
+    mesh.position.set(pos.x, variant === 'gold' ? 1.06 : 0.96, pos.z)
+    mesh.rotation.set(variant === 'gold' ? -0.52 : 0.45, yaw + (variant === 'gold' ? 1.15 : -1.1), variant === 'gold' ? -0.45 : 0.38)
+    mesh.scale.set(0.45, 0.45, 0.45)
+    mesh.visible = true
+    gsap.killTweensOf(mesh.rotation)
+    gsap.killTweensOf(mesh.scale)
+    gsap.to(mesh.rotation, { y: yaw + (variant === 'gold' ? -1.55 : 1.55), duration: 0.22, ease: 'expo.out' })
+    gsap.to(mesh.scale, {
+      x: scaleMul,
+      y: scaleMul,
+      z: scaleMul,
       duration: 0.22,
       ease: 'expo.out',
       onComplete: () => {
-        if (slashRef.current) slashRef.current.visible = false
+        mesh.visible = false
       },
     })
+  }
+
+  /** Holographic White King Afterimage Ghost Trail left behind on high-speed dashes / teleports */
+  const spawnGhostAfterimage = (slot: number, pos: THREE.Vector3, yaw: number) => {
+    const group = ghostGroupRef.current
+    if (!group) return
+    const ghost = group.children[slot % group.children.length] as THREE.Mesh | undefined
+    if (!ghost) return
+    ghost.position.set(pos.x, pos.y + 0.78, pos.z)
+    ghost.rotation.set(0, yaw, 0)
+    ghost.scale.set(1.02, 1.05, 1.02)
+    ghost.visible = true
+    const mat = ghost.material as THREE.MeshBasicMaterial
+    mat.opacity = 0.62
+    gsap.killTweensOf(mat)
+    gsap.killTweensOf(ghost.scale)
+    gsap.to(ghost.scale, { x: 1.28, y: 1.15, z: 1.28, duration: 0.3, ease: 'power2.out' })
+    gsap.to(mat, {
+      opacity: 0,
+      duration: 0.3,
+      ease: 'power2.out',
+      onComplete: () => {
+        ghost.visible = false
+      },
+    })
+  }
+
+  /** Synchronized Back-Rank White Guard Pawn Assist Laser Volley focusing onto the active Black enemy! */
+  const firePawnAssistVolley = (target: THREE.Vector3, duration = 0.26) => {
+    const group = assistBeamsGroupRef.current
+    if (!group) return
+    const sources =
+      visibleWhitePawns.length > 0
+        ? visibleWhitePawns.map((p) => new THREE.Vector3(p.pos[0], 0.92, p.pos[2]))
+        : [
+            new THREE.Vector3(-2.5, 0.92, 3.5),
+            new THREE.Vector3(0.5, 0.92, 3.5),
+            new THREE.Vector3(2.5, 0.92, 3.5),
+          ]
+    const targetHit = new THREE.Vector3(target.x, 0.92, target.z)
+    soundEngine.playAssistVolley()
+
+    group.children.forEach((child, idx) => {
+      const mesh = child as THREE.Mesh
+      if (idx >= sources.length) {
+        mesh.visible = false
+        return
+      }
+      const origin = sources[idx]
+      const midPt = origin.clone().add(targetHit).multiplyScalar(0.5)
+      const beamLen = Math.max(0.2, origin.distanceTo(targetHit))
+      mesh.position.copy(midPt)
+      mesh.lookAt(targetHit)
+      mesh.rotateX(Math.PI / 2)
+      mesh.scale.set(1.3, beamLen, 1.3)
+      mesh.visible = true
+      gsap.killTweensOf(mesh.scale)
+      gsap.to(mesh.scale, {
+        x: 0.05,
+        z: 0.05,
+        delay: duration * 0.55,
+        duration: duration * 0.45,
+        ease: 'power2.in',
+        onComplete: () => {
+          mesh.visible = false
+        },
+      })
+    })
+  }
+
+  /** Three Descending Heavenly Axiom Pillars slamming around the enemy before imploding */
+  const fireHeavenPillars = (center: THREE.Vector3, duration = 0.58) => {
+    const group = pillarsGroupRef.current
+    if (!group) return
+    soundEngine.playHeavenPillar()
+    group.position.set(center.x, 0, center.z)
+    group.rotation.set(0, 0, 0)
+    group.visible = true
+    const radius = 1.22
+    group.children.forEach((child, idx) => {
+      const angle = (idx / 3) * Math.PI * 2
+      child.position.set(Math.cos(angle) * radius, 4.5, Math.sin(angle) * radius)
+      child.scale.set(0.3, 1.0, 0.3)
+      gsap.killTweensOf(child.position)
+      gsap.killTweensOf(child.scale)
+      gsap.to(child.position, { y: 2.3, duration: 0.18, ease: 'power4.in' })
+      gsap.to(child.scale, { x: 1.15, z: 1.15, duration: 0.18, ease: 'expo.out' })
+      // Implode inward toward center!
+      gsap.to(child.position, {
+        x: 0,
+        z: 0,
+        delay: duration * 0.52,
+        duration: duration * 0.34,
+        ease: 'power3.in',
+      })
+      gsap.to(child.scale, {
+        x: 0.05,
+        z: 0.05,
+        delay: duration * 0.72,
+        duration: duration * 0.25,
+      })
+    })
+    gsap.killTweensOf(group.rotation)
+    gsap.to(group.rotation, {
+      y: Math.PI * 1.4,
+      duration,
+      ease: 'power2.inOut',
+      onComplete: () => {
+        group.visible = false
+      },
+    })
+  }
+
+  /** Crimson Hex Trap Rune snapping open beneath the White King on trap_punish */
+  const fireTrapRune = (center: THREE.Vector3, duration = 0.65) => {
+    const rune = trapRuneRef.current
+    if (!rune) return
+    soundEngine.playTrapSnap()
+    rune.position.set(center.x, 0.06, center.z)
+    rune.scale.set(0.1, 0.1, 0.1)
+    rune.rotation.set(0, 0, 0)
+    rune.visible = true
+    gsap.killTweensOf(rune.scale)
+    gsap.killTweensOf(rune.rotation)
+    gsap.to(rune.scale, { x: 1.35, y: 1.35, z: 1.35, duration: 0.16, ease: 'back.out(2)' })
+    gsap.to(rune.rotation, { y: Math.PI * 1.2, duration, ease: 'power1.out' })
+    gsap.to(rune.scale, {
+      x: 0.01,
+      y: 0.01,
+      z: 0.01,
+      delay: duration * 0.72,
+      duration: duration * 0.28,
+      onComplete: () => {
+        rune.visible = false
+      },
+    })
+  }
+
+  /** Sweeping Definite-Integral Energy Wave surging from White King through the Black enemy */
+  const fireIntegralWave = (from: THREE.Vector3, to: THREE.Vector3, yaw: number) => {
+    const wave = waveMeshRef.current
+    if (!wave) return
+    wave.position.set(from.x, 0.62, from.z)
+    wave.rotation.set(0, yaw + Math.PI / 2, 0)
+    wave.scale.set(0.35, 0.4, 0.35)
+    wave.visible = true
+    gsap.killTweensOf(wave.position)
+    gsap.killTweensOf(wave.scale)
+    gsap.to(wave.position, {
+      x: to.x,
+      z: to.z,
+      duration: 0.32,
+      ease: 'power3.in',
+      onComplete: () => {
+        wave.visible = false
+      },
+    })
+    gsap.to(wave.scale, { x: 1.65, y: 1.35, z: 1.4, duration: 0.28, ease: 'expo.out' })
   }
 
   const showLaser = (start: THREE.Vector3, end: THREE.Vector3, color: THREE.Color, thickness = 1.25) => {
@@ -547,7 +770,7 @@ function BoardScene({
         camRig.current.roll = 0
         camera.position.copy(defaultCamPos)
         if (camera instanceof THREE.PerspectiveCamera) {
-          camera.fov = 36
+          camera.fov = defaultFov
           camera.updateProjectionMatrix()
         }
         if (controlsRef.current) {
@@ -570,7 +793,7 @@ function BoardScene({
         lookX: defaultLookAt.x,
         lookY: defaultLookAt.y,
         lookZ: defaultLookAt.z,
-        fov: 36,
+        fov: defaultFov,
         roll: 0,
         duration: 1.55,
         ease: 'power3.inOut',
@@ -749,7 +972,7 @@ function BoardScene({
       0,
     )
 
-    const returnToOverview = (delayTag = '+=0.2') => {
+    const returnToOverview = (delayTag = '+=0.18') => {
       tl.to(
         rig,
         {
@@ -759,9 +982,9 @@ function BoardScene({
           lookX: defaultLookAt.x,
           lookY: defaultLookAt.y,
           lookZ: defaultLookAt.z,
-          fov: 36,
+          fov: defaultFov,
           roll: 0,
-          duration: 0.58,
+          duration: 0.52,
           ease: 'power3.inOut',
         },
         delayTag,
@@ -822,31 +1045,41 @@ function BoardScene({
       )
 
       if (modeKind === 'near_miss_blocked') {
-        // White King tests a strike -> Black blocks CLANG! -> prepares lethal counter!
-        const probePos = targetEnemy.clone().addScaledVector(dir, -0.95)
-        tl.to(rook.scale, { x: 1.12, y: 0.84, z: 1.12, duration: 0.1 }, 0.05)
-        tl.to(rook.position, { x: probePos.x, z: probePos.z, duration: 0.18, ease: 'power3.in' })
+        // White King tests a strike -> Black raises Crimson Shield CLANG! -> sparks + slide recoil!
+        const probePos = targetEnemy.clone().addScaledVector(dir, -0.92)
+        tl.to(rook.scale, { x: 1.12, y: 0.84, z: 1.12, duration: 0.09 }, 0.04)
+        tl.add(() => spawnGhostAfterimage(0, startRook, rookYaw), 0.12)
+        tl.to(rook.position, { x: probePos.x, z: probePos.z, duration: 0.16, ease: 'power3.in' })
         tl.add(() => {
           soundEngine.playShieldClang()
-          flashShield(enemyShieldRef.current, 0.32)
-          fireClashFX(targetEnemy.clone().addScaledVector(dir, -0.45), 0.92, HDR_EMBER, 1.15)
-          traumaRef.current = 0.52
+          flashShield(enemyShieldRef.current, 0.36)
+          fireClashFX(targetEnemy.clone().addScaledVector(dir, -0.45), 0.92, HDR_EMBER, 1.25)
+          onHitPopupRef.current({ text: 'GUARDED!', sub: '差一点破防 · 敌盾反震', tone: 'orange' })
+          traumaRef.current = 0.56
         })
-        tl.to(rook.position, { x: startRook.x, y: 0.25, z: startRook.z, duration: 0.16, ease: 'power2.out' })
+        tl.to(rook.position, { x: startRook.x, y: 0.22, z: startRook.z, duration: 0.16, ease: 'power2.out' })
         tl.to(rook.position, { y: 0, duration: 0.08, ease: 'power2.in' })
       } else if (modeKind === 'trap_punish') {
-        // White King over-commits slightly -> Black sidesteps with crimson target lock!
-        const dodgePos = targetEnemy.clone().addScaledVector(dir, -0.15).addScaledVector(perp, -1.05)
-        tl.to(rook.position, { x: startRook.x + dir.x * 0.42, z: startRook.z + dir.z * 0.42, duration: 0.18, ease: 'power2.out' }, 0.06)
-        tl.to(enemy.position, { x: dodgePos.x, z: dodgePos.z, duration: 0.18, ease: 'expo.out' }, 0.1)
+        // Crimson Hex Trap Rune snaps open under White King + enemy sidestep crimson lock!
+        const dodgePos = targetEnemy.clone().addScaledVector(dir, -0.15).addScaledVector(perp, -1.1)
+        tl.add(() => {
+          fireTrapRune(startRook, 0.72)
+          onHitPopupRef.current({ text: 'TRAP PUNISH!', sub: '绯红陷阱法阵触发', tone: 'crimson' })
+        }, 0.05)
+        tl.to(rook.position, { x: startRook.x + dir.x * 0.36, z: startRook.z + dir.z * 0.36, duration: 0.16, ease: 'power2.out' }, 0.06)
+        tl.to(enemy.position, { x: dodgePos.x, z: dodgePos.z, duration: 0.17, ease: 'expo.out' }, 0.1)
         tl.add(() => {
           showLaser(
             new THREE.Vector3(dodgePos.x, 1.15, dodgePos.z),
             new THREE.Vector3(startRook.x, 1.0, startRook.z),
             HDR_CRIMSON,
-            1.35,
+            1.45,
           )
         })
+      } else {
+        tl.add(() => {
+          onHitPopupRef.current({ text: 'TIME OVER!', sub: '超时蓄力 · 黑棋重砸', tone: 'crimson' })
+        }, 0.06)
       }
 
       // Deep Anticipation Crouch (both Black attacker AND heroic rank-1 White Guard Pawn coil low!)
@@ -905,13 +1138,15 @@ function BoardScene({
         traumaRef.current = 0.72
       }, impactTag)
 
-      // Shield breaks -> Loyal Pawn SHATTERS heroically into 40 ivory porcelain shards + HDR sparks!
+      // Shield breaks -> Loyal Pawn SHATTERS heroically into 40 ivory porcelain shards + crimson damage vignette!
       tl.add(() => {
         soundEngine.playEnemyPunish()
-        fireClashFX(interceptPos, 0.85, HDR_CRIMSON, 1.52)
+        fireClashFX(interceptPos, 0.85, HDR_CRIMSON, 1.58)
         hitstopRef.current = 0.065
         traumaRef.current = 0.96
-        onFlashRef.current(modeKind === 'near_miss_blocked' ? 'rgba(251, 146, 60, 0.32)' : 'rgba(225, 29, 72, 0.34)')
+        onVignetteRef.current('crimson')
+        onFlashRef.current(modeKind === 'near_miss_blocked' ? 'rgba(251, 146, 60, 0.32)' : 'rgba(225, 29, 72, 0.36)')
+        onHitPopupRef.current({ text: 'GUARD SACRIFICE!', sub: '白兵替王挡刀碎裂 · HP -1', tone: 'crimson' })
         spawnShatterBurst(interceptPos, dir.clone().negate(), true, true)
         triggerBulletTime()
       }, impactTag + 0.13)
@@ -934,118 +1169,268 @@ function BoardScene({
     }
 
     // =========================================================================
-    // 1. PERFECT STRIKE:
-    //    Elevated High-Angle Tactical Swoop (y = 4.6~5.4, pulled back 1.8x so pieces stay crisp & regal!)
-    //    -> Sidestep Flank -> Slash Arc Lunge -> High-Angle Dutch Bullet-Time Shatter!
+    // 1. TIERED COMBO & 4-TYPE SIGNATURE ATTACKS (1-Combo 1.1s / 2-Combo 1.6s / 3+ Ultimate 2.2s!)
     // =========================================================================
-    if (outcome === 'perfect_strike') {
-      const diveCam = localCam(startRook, -4.4, 3.8, 4.9)
-      tl.to(
-        rig,
-        { ...diveCam, lookX: mid.x, lookY: 0.65, lookZ: mid.z, fov: 35, roll: -0.04, duration: 0.38, ease: 'power3.inOut' },
-        0,
-      )
-      tl.add(() => soundEngine.playMoveClick(), 0.12)
-      tl.to(rook.scale, { x: 1.14, y: 0.78, z: 1.14, duration: 0.14 }, 0.14)
+    const demoSkill = (animationEvent as unknown as { demoSkill?: DemoSkillKey }).demoSkill
+    const effectiveComboTier =
+      demoSkill === 'combo3'
+        ? 3
+        : demoSkill === 'combo2'
+          ? 2
+          : demoSkill === 'signature'
+            ? 1
+            : Math.max(animationEvent.comboTier || 1, combo || 1, safeIdx === totalProblems - 1 ? 3 : 1)
 
-      const flankPos = startRook.clone().addScaledVector(dir, dist * 0.26).addScaledVector(perp, 1.08)
-      tl.to(rook.position, { x: flankPos.x, z: flankPos.z, duration: 0.2, ease: 'expo.out' })
+    if (outcome === 'perfect_strike' && effectiveComboTier >= 3) {
+      // === TIER 3 ULTIMATE COMBO (~2.2s): Back-Rank Pawn Volley -> 3 Heavenly Axiom Pillars -> 3-Hit Warp Cross Slash! ===
+      const epicCam = localCam(mid, -2.5, 6.2, 6.4)
+      tl.to(rig, { ...epicCam, lookX: targetEnemy.x, lookY: 0.95, lookZ: targetEnemy.z, fov: 36, roll: -0.04, duration: 0.34, ease: 'power3.inOut' }, 0)
+      tl.add(() => {
+        onVignetteRef.current('gold')
+        onHitPopupRef.current({ text: 'COMBO ×3 · 奥义连携!', sub: '全军齐射 × 天降公理三连斩', tone: 'gold' })
+        firePawnAssistVolley(targetEnemy, 0.32)
+        flashShield(enemyShieldRef.current, 0.25)
+      }, 0.18)
+
+      // 3 Heavenly Pillars slam from sky!
+      tl.add(() => {
+        fireHeavenPillars(targetEnemy, 0.65)
+        fireClashFX(targetEnemy, 0.5, HDR_GOLD, 1.35)
+        traumaRef.current = 0.55
+      }, 0.44)
+
+      // Hit 1: Left Flank Warp Slash + Ghost Trail
+      const flankL = targetEnemy.clone().addScaledVector(perp, 1.15).addScaledVector(dir, -0.45)
+      const flankR = targetEnemy.clone().addScaledVector(perp, -1.15).addScaledVector(dir, 0.35)
+      tl.add(() => spawnGhostAfterimage(0, startRook, rookYaw), 0.72)
+      tl.to(rook.position, { x: flankL.x, y: 0.35, z: flankL.z, duration: 0.14, ease: 'expo.out' }, 0.72)
+      tl.add(() => {
+        soundEngine.playComboSlash(1)
+        fireSlashArc(targetEnemy, rookYaw, 'cyan', 1.55)
+        fireClashFX(targetEnemy, 0.95, HDR_CYAN, 1.15)
+        hitstopRef.current = 0.035
+        traumaRef.current = 0.62
+        onHitPopupRef.current({ text: '1 HIT · 破盾!', tone: 'cyan' })
+      }, 0.86)
+
+      // Hit 2: Instant Right-Behind Cross Warp Slash + Ghost Trail
+      tl.add(() => spawnGhostAfterimage(1, flankL, rookYaw), 0.98)
+      tl.to(rook.position, { x: flankR.x, y: 0.55, z: flankR.z, duration: 0.14, ease: 'expo.out' }, 0.98)
+      tl.add(() => {
+        const cut2 = localCam(targetEnemy, 3.6, -4.6, 5.1)
+        hardCutCamera(cut2.posX, cut2.posY, cut2.posZ, targetEnemy.x, 0.8, targetEnemy.z, 34, 0.06)
+        soundEngine.playComboSlash(2)
+        fireSlashArc(targetEnemy, rookYaw, 'gold', 1.72)
+        fireClashFX(targetEnemy, 1.05, HDR_GOLD, 1.35)
+        hitstopRef.current = 0.045
+        traumaRef.current = 0.78
+        onHitPopupRef.current({ text: '2 HIT · 交叉斩!', tone: 'gold' })
+      }, 1.12)
+
+      // Hit 3: Aerial Sky-Slam Cross Finisher + Slow-Mo Shatter!
+      tl.add(() => spawnGhostAfterimage(2, flankR, rookYaw), 1.26)
+      tl.to(rook.position, { x: targetEnemy.x, y: 2.45, z: targetEnemy.z, duration: 0.18, ease: 'power2.out' }, 1.26)
+      tl.to(rook.scale, { x: 0.84, y: 1.3, z: 0.84, duration: 0.18 }, 1.26)
+      tl.to(rook.position, { y: 0, duration: 0.14, ease: 'power4.in' }, 1.44)
+      tl.add(() => {
+        const finalCut = localCam(targetEnemy, 3.4, 4.8, 4.9)
+        hardCutCamera(finalCut.posX, finalCut.posY, finalCut.posZ, targetEnemy.x, 0.75, targetEnemy.z, 34, -0.07)
+        soundEngine.playComboSlash(3)
+        fireSlashArc(targetEnemy, rookYaw, 'cyan', 1.95)
+        fireSlashArc(targetEnemy, rookYaw, 'gold', 1.95)
+        fireClashFX(targetEnemy, 0.85, HDR_GOLD, 1.85)
+        hitstopRef.current = 0.07
+        traumaRef.current = 1.0
+        onFlashRef.current('rgba(254, 249, 195, 0.42)')
+        onHitPopupRef.current({ text: 'AXIOM FINISH · 3 HIT!', sub: '公理天罚 · 彻底击破', tone: 'gold' })
+        spawnShatterBurst(targetEnemy, dir, false, true)
+        triggerBulletTime()
+      }, 1.58)
+
+      tl.to(rook.scale, { x: 1.24, y: 0.74, z: 1.24, duration: 0.07 }, 1.58)
+      tl.to(rook.scale, { x: 1, y: 1, z: 1, duration: 0.28, ease: 'elastic.out(1, 0.5)' }, 1.65)
+      if (isDemoRehearsal) {
+        tl.to(rook.position, { x: startRook.x, z: startRook.z, duration: 0.32, ease: 'power2.inOut' }, '+=0.14')
+      }
+      returnToOverview('+=0.12')
+    } else if (outcome === 'perfect_strike' && effectiveComboTier === 2) {
+      // === TIER 2 DUO COMBO (~1.6s): White Pawn Assist Volley -> Ghost Warp Dual Cross Slash! ===
+      const duoCam = localCam(mid, -2.6, 5.4, 5.4)
+      tl.to(rig, { ...duoCam, lookX: targetEnemy.x, lookY: 0.78, lookZ: targetEnemy.z, fov: 35, roll: -0.04, duration: 0.28, ease: 'power3.inOut' }, 0)
+      tl.add(() => {
+        onVignetteRef.current('gold')
+        onHitPopupRef.current({ text: 'ASSIST VOLLEY!', sub: '白兵齐射破盾 · 二连携', tone: 'cyan' })
+        firePawnAssistVolley(targetEnemy, 0.28)
+        flashShield(enemyShieldRef.current, 0.24)
+        fireClashFX(targetEnemy, 0.92, HDR_CYAN, 1.05)
+      }, 0.14)
+
+      // Hit 1: Front Dash Cyan Slash
+      const hit1Pos = targetEnemy.clone().addScaledVector(dir, -0.78)
+      tl.add(() => spawnGhostAfterimage(0, startRook, rookYaw), 0.38)
+      tl.to(rook.position, { x: hit1Pos.x, y: 0.22, z: hit1Pos.z, duration: 0.18, ease: 'expo.out' }, 0.38)
+      tl.add(() => {
+        soundEngine.playComboSlash(1)
+        fireSlashArc(targetEnemy, rookYaw, 'cyan', 1.55)
+        fireClashFX(targetEnemy, 0.95, HDR_CYAN, 1.2)
+        hitstopRef.current = 0.045
+        traumaRef.current = 0.65
+      }, 0.56)
+
+      // Hit 2: Back-Side Warp Golden Cross Finisher
+      const hit2Pos = targetEnemy.clone().addScaledVector(dir, 0.58)
+      tl.add(() => spawnGhostAfterimage(1, hit1Pos, rookYaw), 0.72)
+      tl.to(rook.position, { x: hit2Pos.x, y: 0.38, z: hit2Pos.z, duration: 0.14, ease: 'expo.out' }, 0.72)
+      tl.add(() => {
+        const cutCam = localCam(targetEnemy, 3.2, 4.5, 4.8)
+        hardCutCamera(cutCam.posX, cutCam.posY, cutCam.posZ, targetEnemy.x, 0.72, targetEnemy.z, 34, 0.06)
+        soundEngine.playComboSlash(2)
+        fireSlashArc(targetEnemy, rookYaw, 'gold', 1.8)
+        fireClashFX(targetEnemy, 0.9, HDR_GOLD, 1.55)
+        hitstopRef.current = 0.06
+        traumaRef.current = 0.9
+        onFlashRef.current('rgba(200, 250, 255, 0.34)')
+        onHitPopupRef.current({ text: 'COMBO ×2 · 十字斩!', sub: '双段折跃击破', tone: 'gold' })
+        spawnShatterBurst(targetEnemy, dir, false, true)
+        triggerBulletTime()
+      }, 0.86)
+
+      tl.to(rook.position, { x: targetEnemy.x, y: 0, z: targetEnemy.z, duration: 0.18, ease: 'power2.out' }, 1.02)
+      tl.to(rook.scale, { x: 1, y: 1, z: 1, duration: 0.22, ease: 'elastic.out(1, 0.5)' }, 1.02)
+      if (isDemoRehearsal) {
+        tl.to(rook.position, { x: startRook.x, z: startRook.z, duration: 0.3, ease: 'power2.inOut' }, '+=0.14')
+      }
+      returnToOverview('+=0.12')
+    } else if (outcome === 'perfect_strike') {
+      // === TIER 1 (~1.15s): 4-Problem-Type Signature Attacks! ===
+      const diveCam = localCam(startRook, -4.2, 4.0, 5.1)
+      tl.to(rig, { ...diveCam, lookX: mid.x, lookY: 0.65, lookZ: mid.z, fov: 35, roll: -0.04, duration: 0.3, ease: 'power3.inOut' }, 0)
+      tl.add(() => soundEngine.playMoveClick(), 0.08)
+      tl.to(rook.scale, { x: 1.14, y: 0.78, z: 1.14, duration: 0.11 }, 0.08)
 
       const strikePos = targetEnemy.clone().addScaledVector(dir, -0.75)
-      const trackCam = localCam(mid, -2.2, 5.4, 5.2)
-      tl.to(rig, { ...trackCam, lookX: targetEnemy.x, lookY: 0.7, lookZ: targetEnemy.z, fov: 34, roll: 0.05, duration: 0.22, ease: 'power2.out' })
-      tl.to(rook.scale, { x: 0.88, y: 1.2, z: 0.88, duration: 0.15 }, '<')
-      tl.to(rook.position, { x: strikePos.x, y: 0.24, z: strikePos.z, duration: 0.17, ease: 'power4.in' }, '<')
 
-      // Shield Lock + Crimson Beam
-      tl.add(() => {
-        soundEngine.playShieldClang()
-        flashShield(enemyShieldRef.current, 0.22)
-        showLaser(
-          new THREE.Vector3(strikePos.x, 1.12, strikePos.z),
-          new THREE.Vector3(targetEnemy.x, 0.92, targetEnemy.z),
-          HDR_CRIMSON,
-          1.35,
-        )
-        fireClashFX(targetEnemy.clone().addScaledVector(dir, -0.32), 0.92, HDR_GOLD, 1.0)
-        hitstopRef.current = 0.045
-        traumaRef.current = 0.62
-      })
+      if (activeProblemType === 'definite_integral') {
+        // Definite Integral Signature: Sweeping Emerald-Cyan Integral Energy Wave!
+        tl.add(() => {
+          soundEngine.playAssistVolley()
+          fireIntegralWave(startRook, targetEnemy, rookYaw)
+          onHitPopupRef.current({ text: 'INTEGRAL WAVE!', sub: '定积分能量洪流', tone: 'cyan' })
+        }, 0.2)
+        tl.add(() => spawnGhostAfterimage(0, startRook, rookYaw), 0.34)
+        tl.to(rook.position, { x: targetEnemy.x, y: 0.18, z: targetEnemy.z, duration: 0.22, ease: 'power4.in' }, 0.34)
+      } else if (activeProblemType === 'inflection') {
+        // Inflection Signature: 3-Pillar Concavity Matrix Lock + Warp Slam!
+        tl.add(() => {
+          fireHeavenPillars(targetEnemy, 0.45)
+          onHitPopupRef.current({ text: 'MATRIX LOCK!', sub: '拐点震荡矩阵击破', tone: 'cyan' })
+        }, 0.18)
+        tl.add(() => spawnGhostAfterimage(0, startRook, rookYaw), 0.36)
+        tl.to(rook.position, { x: targetEnemy.x, y: 0.25, z: targetEnemy.z, duration: 0.2, ease: 'expo.out' }, 0.36)
+      } else if (activeProblemType === 'extrema') {
+        // Extrema Signature: High Parabolic Apex Leap -> Golden Cross Cleave!
+        tl.add(() => {
+          spawnGhostAfterimage(0, startRook, rookYaw)
+          onHitPopupRef.current({ text: 'APEX CLEAVE!', sub: '极值峰顶十字劈斩', tone: 'gold' })
+        }, 0.2)
+        tl.to(rook.position, { x: mid.x, y: 2.1, z: mid.z, duration: 0.2, ease: 'power2.out' }, 0.2)
+        tl.to(rook.position, { x: targetEnemy.x, y: 0.1, z: targetEnemy.z, duration: 0.16, ease: 'power4.in' }, 0.4)
+      } else {
+        // Derivative Signature: Sidestep Ghost Flank -> Tangent Laser Pierce -> Shield Break!
+        const flankPos = startRook.clone().addScaledVector(dir, dist * 0.26).addScaledVector(perp, 1.05)
+        tl.add(() => spawnGhostAfterimage(0, startRook, rookYaw), 0.18)
+        tl.to(rook.position, { x: flankPos.x, z: flankPos.z, duration: 0.16, ease: 'expo.out' }, 0.18)
+        tl.to(rook.position, { x: strikePos.x, y: 0.22, z: strikePos.z, duration: 0.16, ease: 'power4.in' }, 0.34)
+        tl.add(() => {
+          soundEngine.playShieldClang()
+          flashShield(enemyShieldRef.current, 0.2)
+          showLaser(new THREE.Vector3(strikePos.x, 1.08, strikePos.z), new THREE.Vector3(targetEnemy.x, 0.92, targetEnemy.z), HDR_CYAN, 1.35)
+          onHitPopupRef.current({ text: 'TANGENT PIERCE!', sub: '切线激光破盾', tone: 'cyan' })
+        }, 0.48)
+      }
 
-      // HARD CUT Elevated Tactical Impact Angle + Arcane Slash Arc + Bullet-Time 60-Shard Shatter!
+      // Crisp Elevated Impact Cut + Slash + Shatter!
       tl.add(() => {
-        const cutCam = localCam(targetEnemy, 3.0, 4.3, 4.6)
-        hardCutCamera(cutCam.posX, cutCam.posY, cutCam.posZ, targetEnemy.x, 0.7, targetEnemy.z, 34, -0.06)
+        const cutCam = localCam(targetEnemy, 3.2, 4.4, 4.7)
+        hardCutCamera(cutCam.posX, cutCam.posY, cutCam.posZ, targetEnemy.x, 0.72, targetEnemy.z, 34, -0.06)
         if (laserRef.current) laserRef.current.visible = false
-        fireSlashArc(targetEnemy, rookYaw)
-        fireClashFX(targetEnemy, 0.95, HDR_CYAN, 1.45)
-        hitstopRef.current = 0.06
+        soundEngine.playComboSlash(1)
+        fireSlashArc(targetEnemy, rookYaw, activeProblemType === 'extrema' ? 'gold' : 'cyan', 1.62)
+        if (activeProblemType === 'extrema') fireSlashArc(targetEnemy, rookYaw, 'cyan', 1.52)
+        fireClashFX(targetEnemy, 0.92, activeProblemType === 'definite_integral' ? HDR_EMERALD : HDR_CYAN, 1.48)
+        hitstopRef.current = 0.055
         traumaRef.current = 0.88
         onFlashRef.current('rgba(200, 250, 255, 0.32)')
         spawnShatterBurst(targetEnemy, dir, false, true)
         triggerBulletTime()
-      }, '+=0.13')
+      }, 0.58)
 
-      // Smooth elevated orbit around the shattering debris during slow-mo!
-      const orbitCut = localCam(targetEnemy, 4.0, -1.8, 5.4)
-      tl.to(rig, { ...orbitCut, fov: 35, roll: 0, duration: 0.36, ease: 'power2.out' })
-      tl.to(rook.position, { x: targetEnemy.x, y: 0, z: targetEnemy.z, duration: 0.14, ease: 'power2.out' }, '<')
-      tl.to(rook.scale, { x: 1, y: 1, z: 1, duration: 0.25, ease: 'elastic.out(1, 0.5)' }, '<')
-      tl.add(() => soundEngine.playMoveClick())
+      tl.to(rook.position, { x: targetEnemy.x, y: 0, z: targetEnemy.z, duration: 0.14, ease: 'power2.out' }, 0.64)
+      tl.to(rook.scale, { x: 1, y: 1, z: 1, duration: 0.24, ease: 'elastic.out(1, 0.5)' }, 0.64)
+      tl.add(() => soundEngine.playMoveClick(), 0.76)
       if (isDemoRehearsal) {
-        tl.to(rook.position, { x: startRook.x, z: startRook.z, duration: 0.34, ease: 'power2.inOut' }, '+=0.18')
+        tl.to(rook.position, { x: startRook.x, z: startRook.z, duration: 0.32, ease: 'power2.inOut' }, '+=0.12')
       }
-      returnToOverview('+=0.16')
+      returnToOverview('+=0.12')
     }
 
     // =========================================================================
-    // 2. PARRY & RIPOSTE: Elevated High-Angle Parry -> High Arc Slash Slam!
+    // 2. PARRY & RIPOSTE: Shield Parry -> Pawn Assist -> High Arc Cross Slash!
     // =========================================================================
     else if (outcome === 'parry_riposte') {
       const diveCam = localCam(targetEnemy, 3.8, 4.2, 5.0)
-      tl.to(rig, { ...diveCam, lookX: mid.x, lookY: 0.65, lookZ: mid.z, fov: 35, roll: 0.04, duration: 0.34, ease: 'power3.inOut' }, 0)
+      tl.to(rig, { ...diveCam, lookX: mid.x, lookY: 0.65, lookZ: mid.z, fov: 35, roll: 0.04, duration: 0.3, ease: 'power3.inOut' }, 0)
       const enemyCharge = startRook.clone().addScaledVector(dir, 0.86)
-      tl.to(enemy.scale, { x: 1.14, y: 0.8, z: 1.14, duration: 0.12 }, 0.14)
-      tl.to(enemy.position, { x: enemyCharge.x, z: enemyCharge.z, duration: 0.19, ease: 'power3.in' })
+      tl.to(enemy.scale, { x: 1.14, y: 0.8, z: 1.14, duration: 0.11 }, 0.12)
+      tl.to(enemy.position, { x: enemyCharge.x, z: enemyCharge.z, duration: 0.18, ease: 'power3.in' })
 
       tl.add(() => {
         soundEngine.playShieldClang()
         const parryCam = localCam(startRook, -3.9, 4.1, 4.6)
         hardCutCamera(parryCam.posX, parryCam.posY, parryCam.posZ, startRook.x + dir.x * 0.55, 0.72, startRook.z + dir.z * 0.55, 34, -0.05)
         flashShield(whiteShieldRef.current, 0.4)
-        fireClashFX(startRook.clone().addScaledVector(dir, 0.45), 0.92, HDR_CYAN, 1.28)
+        fireClashFX(startRook.clone().addScaledVector(dir, 0.45), 0.92, HDR_CYAN, 1.32)
+        onHitPopupRef.current({ text: 'PERFECT PARRY!', sub: '举盾弹反 · 反击窗口开启', tone: 'cyan' })
         hitstopRef.current = 0.055
         traumaRef.current = 0.78
-        onFlashRef.current('rgba(186, 250, 255, 0.32)')
+        onFlashRef.current('rgba(186, 250, 255, 0.34)')
       })
-      tl.to(rook.scale, { x: 1.18, y: 0.76, z: 1.18, duration: 0.1 }, '<')
+      tl.to(rook.scale, { x: 1.18, y: 0.76, z: 1.18, duration: 0.09 }, '<')
       const knockback = targetEnemy.clone().addScaledVector(dir, 0.24)
-      tl.to(enemy.position, { x: knockback.x, y: 0.28, z: knockback.z, duration: 0.22, ease: 'power3.out' })
-      tl.to(enemy.position, { y: 0, duration: 0.12, ease: 'bounce.out' })
+      tl.to(enemy.position, { x: knockback.x, y: 0.28, z: knockback.z, duration: 0.2, ease: 'power3.out' })
+      tl.to(enemy.position, { y: 0, duration: 0.1, ease: 'bounce.out' })
+      tl.add(() => {
+        firePawnAssistVolley(targetEnemy, 0.24)
+        spawnGhostAfterimage(0, startRook, rookYaw)
+      })
 
       const arcCam = localCam(mid, 1.2, 6.4, 6.0)
-      tl.to(rig, { ...arcCam, lookX: targetEnemy.x, lookY: 0.8, lookZ: targetEnemy.z, fov: 36, roll: 0.04, duration: 0.26 })
-      tl.to(rook.scale, { x: 0.86, y: 1.24, z: 0.86, duration: 0.18 }, '<')
-      tl.to(rook.position, { x: mid.x, y: 2.35, z: mid.z, duration: 0.23, ease: 'power2.out' }, '<')
-      tl.to(rook.position, { x: targetEnemy.x, y: 0.12, z: targetEnemy.z, duration: 0.15, ease: 'power4.in' })
+      tl.to(rig, { ...arcCam, lookX: targetEnemy.x, lookY: 0.8, lookZ: targetEnemy.z, fov: 36, roll: 0.04, duration: 0.24 })
+      tl.to(rook.scale, { x: 0.86, y: 1.24, z: 0.86, duration: 0.16 }, '<')
+      tl.to(rook.position, { x: mid.x, y: 2.35, z: mid.z, duration: 0.2, ease: 'power2.out' }, '<')
+      tl.to(rook.position, { x: targetEnemy.x, y: 0.12, z: targetEnemy.z, duration: 0.14, ease: 'power4.in' })
       tl.add(() => {
         const smashCam = localCam(targetEnemy, 3.2, 4.4, 4.7)
         hardCutCamera(smashCam.posX, smashCam.posY, smashCam.posZ, targetEnemy.x, 0.7, targetEnemy.z, 34, 0.06)
-        fireSlashArc(targetEnemy, rookYaw)
-        fireClashFX(targetEnemy, 0.55, HDR_GOLD, 1.5)
+        soundEngine.playComboSlash(2)
+        fireSlashArc(targetEnemy, rookYaw, 'gold', 1.78)
+        fireSlashArc(targetEnemy, rookYaw, 'cyan', 1.65)
+        fireClashFX(targetEnemy, 0.55, HDR_GOLD, 1.55)
         hitstopRef.current = 0.065
-        traumaRef.current = 0.9
+        traumaRef.current = 0.92
+        onVignetteRef.current('gold')
         onFlashRef.current('rgba(254, 240, 138, 0.36)')
+        onHitPopupRef.current({ text: 'RIPOSTE CRUSH!', sub: '弹反十字绝杀', tone: 'gold' })
         spawnShatterBurst(targetEnemy, dir, false, true)
         triggerBulletTime()
       })
       tl.to(rook.position, { y: 0, duration: 0.08 })
       tl.to(rook.scale, { x: 1.22, y: 0.72, z: 1.22, duration: 0.08 }, '<')
-      tl.to(rook.scale, { x: 1, y: 1, z: 1, duration: 0.26, ease: 'elastic.out(1, 0.5)' })
+      tl.to(rook.scale, { x: 1, y: 1, z: 1, duration: 0.24, ease: 'elastic.out(1, 0.5)' })
       if (isDemoRehearsal) {
-        tl.to(rook.position, { x: startRook.x, z: startRook.z, duration: 0.34, ease: 'power2.inOut' }, '+=0.18')
+        tl.to(rook.position, { x: startRook.x, z: startRook.z, duration: 0.32, ease: 'power2.inOut' }, '+=0.14')
       }
-      returnToOverview('+=0.18')
+      returnToOverview('+=0.14')
     }
 
     // =========================================================================
@@ -1259,10 +1644,69 @@ function BoardScene({
         <meshBasicMaterial color={laserColor} toneMapped={false} />
       </mesh>
 
-      {/* HDR Arcane Crescent Slash Arc Mesh */}
+      {/* Dual HDR Arcane Crescent Slash Arcs (Cyan + Golden X-Cross Slash!) */}
       <mesh ref={slashRef} visible={false}>
-        <torusGeometry args={[1.18, 0.065, 8, 36, Math.PI * 0.85]} />
+        <torusGeometry args={[1.18, 0.068, 8, 36, Math.PI * 0.88]} />
         <meshBasicMaterial color={HDR_CYAN} transparent opacity={0.95} toneMapped={false} />
+      </mesh>
+      <mesh ref={slash2Ref} visible={false}>
+        <torusGeometry args={[1.24, 0.072, 8, 36, Math.PI * 0.88]} />
+        <meshBasicMaterial color={HDR_GOLD} transparent opacity={0.95} toneMapped={false} />
+      </mesh>
+
+      {/* Pre-allocated Holographic White King Afterimage Ghost Trail Pool (3 Ghosts) */}
+      <group ref={ghostGroupRef}>
+        {[0, 1, 2].map((idx) => (
+          <mesh key={idx} visible={false}>
+            <cylinderGeometry args={[0.24, 0.38, 1.48, 14]} />
+            <meshBasicMaterial color={HDR_CYAN} transparent opacity={0} toneMapped={false} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Pre-allocated Back-Rank White Pawn Assist Laser Volley Pool (5 Beams) */}
+      <group ref={assistBeamsGroupRef}>
+        {[0, 1, 2, 3, 4].map((idx) => (
+          <mesh key={idx} visible={false}>
+            <cylinderGeometry args={[0.032, 0.032, 1, 10]} />
+            <meshBasicMaterial color={HDR_CYAN} transparent opacity={0.9} toneMapped={false} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Pre-allocated 3 Descending Heavenly Axiom Pillars (Tier-3 Combo & Inflection Matrix!) */}
+      <group ref={pillarsGroupRef} visible={false}>
+        {[0, 1, 2].map((idx) => (
+          <mesh key={idx}>
+            <cylinderGeometry args={[0.24, 0.32, 4.8, 12, 1, true]} />
+            <meshBasicMaterial
+              color={idx === 1 ? HDR_GOLD : HDR_CYAN}
+              transparent
+              opacity={0.78}
+              side={THREE.DoubleSide}
+              toneMapped={false}
+              depthWrite={false}
+            />
+          </mesh>
+        ))}
+      </group>
+
+      {/* Pre-allocated Crimson Hex Trap Rune Ring (trap_punish) */}
+      <group ref={trapRuneRef} visible={false}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.78, 0.96, 6]} />
+          <meshBasicMaterial color={HDR_CRIMSON} transparent opacity={0.92} side={THREE.DoubleSide} toneMapped={false} />
+        </mesh>
+        <mesh rotation={[-Math.PI / 2, 0, Math.PI / 6]}>
+          <ringGeometry args={[0.48, 0.62, 6]} />
+          <meshBasicMaterial color={HDR_EMBER} transparent opacity={0.85} side={THREE.DoubleSide} toneMapped={false} />
+        </mesh>
+      </group>
+
+      {/* Pre-allocated Sweeping Definite-Integral Energy Wave */}
+      <mesh ref={waveMeshRef} visible={false}>
+        <torusGeometry args={[1.05, 0.12, 10, 28, Math.PI]} />
+        <meshBasicMaterial color={HDR_EMERALD} transparent opacity={0.92} toneMapped={false} />
       </mesh>
 
       {/* Clash Impact Flare */}
@@ -1318,26 +1762,28 @@ function BoardScene({
         ))}
       </group>
 
-      <ContactShadows position={[0, 0.032, 0]} opacity={0.72} scale={12.5} blur={1.5} far={3.8} />
-      <Environment resolution={128}>
+      <ContactShadows position={[0, 0.032, 0]} opacity={0.72} scale={12.5} blur={1.4} far={3.8} resolution={highQuality ? 512 : 256} />
+      <Environment resolution={highQuality ? 256 : 128}>
         <Lightformer form="rect" intensity={1.05} color="#fff7eb" position={[-6, 9, 5]} scale={[9, 4, 1]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={0.72} color="#cbd5e1" position={[6, 8, -6]} scale={[9, 4, 1]} target={[0, 0, 0]} />
         <Lightformer form="ring" intensity={0.42} color="#d4af37" position={[0, 11, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[11, 11, 1]} />
       </Environment>
 
-      {/* Selective Bloom: luminanceThreshold=1.25 guarantees ZERO white marble glare while ONLY HDR lasers/runes/crystals/embers glow! */}
-      <EffectComposer multisampling={0}>
-        <Bloom mipmapBlur luminanceThreshold={1.25} luminanceSmoothing={0.22} intensity={0.58} radius={0.68} />
+      {/* Selective Bloom with 4x MSAA in HD mode: razor-sharp marble tiles & chess pieces on retina phone screens! */}
+      <EffectComposer multisampling={highQuality ? 4 : 0}>
+        <Bloom mipmapBlur luminanceThreshold={1.25} luminanceSmoothing={0.22} intensity={0.54} radius={0.62} />
       </EffectComposer>
 
       <OrbitControls
         ref={controlsRef}
         enabled={orbitEnabled}
-        target={[0.0, 0.55, -0.55]}
+        target={[defaultLookAt.x, defaultLookAt.y, defaultLookAt.z]}
         enablePan={false}
-        enableZoom={false}
-        maxPolarAngle={Math.PI / 2.25}
-        minPolarAngle={Math.PI / 7}
+        enableZoom
+        minDistance={8.5}
+        maxDistance={26}
+        maxPolarAngle={Math.PI / 2.2}
+        minPolarAngle={Math.PI / 8}
       />
     </>
   )
@@ -1355,14 +1801,18 @@ class WebGLBoundary extends Component<{ children: ReactNode; fallback: ReactNode
 
 export function AxiomBoard3D(props: AxiomBoard3DProps) {
   const [flashBg, setFlashBg] = useState<string | null>(null)
+  const [vignetteTone, setVignetteTone] = useState<{ tone: 'crimson' | 'gold'; nonce: number } | null>(null)
+  const [hitPopup, setHitPopup] = useState<HitPopupData | null>(null)
   const [callout, setCallout] = useState<CombatOutcome | null>(null)
   const [showEntranceBanner, setShowEntranceBanner] = useState(false)
   const [entranceNonce, setEntranceNonce] = useState(0)
   const [skipEntranceNonce, setSkipEntranceNonce] = useState(0)
-  const [demoEvent, setDemoEvent] = useState<(AnimationEvent & { isDemo?: boolean }) | null>(null)
+  const [resetCamNonce, setResetCamNonce] = useState(0)
+  const [demoEvent, setDemoEvent] = useState<(AnimationEvent & { isDemo?: boolean; demoSkill?: DemoSkillKey }) | null>(null)
   const [demoNonce, setDemoNonce] = useState(0)
   const [showDirectorBar, setShowDirectorBar] = useState(false)
   const [showDialogue, setShowDialogue] = useState(true)
+  const [highQuality, setHighQuality] = useState(true)
   const [muted, setMuted] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
 
@@ -1390,11 +1840,17 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
     onEntranceStateRef.current?.(visible)
   }, [])
 
-  const [activePayload, setActivePayload] = useState<{ event: (AnimationEvent & { isDemo?: boolean }) | null; nonce: number }>({
+  const [activePayload, setActivePayload] = useState<{
+    event: (AnimationEvent & { isDemo?: boolean; demoSkill?: DemoSkillKey }) | null
+    nonce: number
+  }>({
     event: null,
     nonce: 0,
   })
   const globalNonceRef = useRef(0)
+  const popupIdRef = useRef(0)
+  const popupTimerRef = useRef<number | null>(null)
+  const vignetteTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     if (props.eventNonce > 0 && props.animationEvent) {
@@ -1410,7 +1866,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
     }
   }, [demoNonce, demoEvent])
 
-  const fireDemo = (outcome: CombatOutcome) => {
+  const fireDemo = (outcome: CombatOutcome, demoSkill?: DemoSkillKey) => {
     setDemoEvent({
       type:
         outcome === 'perfect_strike' || outcome === 'parry_riposte'
@@ -1419,8 +1875,9 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
             ? 'black_timeout_strike'
             : 'black_counter',
       combatOutcome: outcome,
-      comboTier: outcome === 'perfect_strike' ? 3 : 2,
+      comboTier: demoSkill === 'combo3' ? 3 : demoSkill === 'combo2' ? 2 : 1,
       isDemo: true,
+      demoSkill,
     })
     setDemoNonce((n) => n + 1)
   }
@@ -1428,6 +1885,19 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
   const triggerFlash = useCallback((color: string) => {
     setFlashBg(color)
     setTimeout(() => setFlashBg(null), 150)
+  }, [])
+
+  const triggerVignette = useCallback((tone: 'crimson' | 'gold') => {
+    if (vignetteTimerRef.current) window.clearTimeout(vignetteTimerRef.current)
+    setVignetteTone({ tone, nonce: Date.now() })
+    vignetteTimerRef.current = window.setTimeout(() => setVignetteTone(null), 480)
+  }, [])
+
+  const triggerHitPopup = useCallback((popup: Omit<HitPopupData, 'id'>) => {
+    if (popupTimerRef.current) window.clearTimeout(popupTimerRef.current)
+    popupIdRef.current += 1
+    setHitPopup({ ...popup, id: popupIdRef.current })
+    popupTimerRef.current = window.setTimeout(() => setHitPopup(null), 950)
   }, [])
 
   const toggleMute = () => {
@@ -1443,8 +1913,13 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
 
   return (
     <div
+      data-no-rubber="true"
       className={`relative w-full rounded-xl overflow-hidden border border-amber-400/40 bg-[#071020] shadow-[0_18px_55px_rgba(0,0,0,0.82)] transition-all duration-300 ${
-        props.theaterMode ? 'h-[470px] sm:h-[580px]' : 'h-[350px] sm:h-[460px]'
+        props.fillHeight
+          ? 'h-full min-h-[220px]'
+          : props.theaterMode
+            ? 'h-[470px] sm:h-[580px]'
+            : 'h-[350px] sm:h-[460px]'
       }`}
     >
       {/* Top HUD Pills */}
@@ -1490,6 +1965,26 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
           )}
           <button
             type="button"
+            onClick={() => setResetCamNonce((n) => n + 1)}
+            className="px-1.5 py-1 sm:py-0.5 rounded bg-black/80 hover:bg-slate-900 border border-slate-700 text-[10px] text-slate-200 cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
+            title="重置为高空45°全景视角"
+          >
+            全景
+          </button>
+          <button
+            type="button"
+            onClick={() => setHighQuality((v) => !v)}
+            className={`px-1.5 py-1 sm:py-0.5 rounded border text-[10px] font-mono font-bold cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0 ${
+              highQuality
+                ? 'bg-cyan-500/20 border-cyan-400/55 text-cyan-200'
+                : 'bg-black/75 border-slate-700 text-slate-400'
+            }`}
+            title={highQuality ? '当前：超清视网膜画质（点击切换省电流畅）' : '当前：流畅省电画质（点击切换超清画质）'}
+          >
+            {highQuality ? 'HD' : 'SD'}
+          </button>
+          <button
+            type="button"
             onClick={toggleMute}
             className="p-1.5 sm:p-1 rounded bg-black/80 hover:bg-slate-900 border border-slate-700 text-slate-300 hover:text-cyan-200 cursor-pointer backdrop-blur-sm shrink-0"
             title={muted ? '开启打击音效' : '静音'}
@@ -1526,10 +2021,37 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
 
       {/* Live Combat Callout Banner */}
       {callout && (
-        <div className="absolute top-12 left-1/2 -translate-x-1/2 z-20 pointer-events-none animate-comic-pop">
-          <div className={`px-4 py-1.5 rounded-full border text-xs font-bold shadow-xl whitespace-nowrap ${OUTCOME_LABELS[callout].tone}`}>
+        <div className="absolute top-11 left-1/2 -translate-x-1/2 z-20 pointer-events-none animate-comic-pop">
+          <div className={`px-3.5 py-1 rounded-full border text-[11px] sm:text-xs font-bold shadow-xl whitespace-nowrap ${OUTCOME_LABELS[callout].tone}`}>
             {OUTCOME_LABELS[callout].text}
           </div>
+        </div>
+      )}
+
+      {/* High-Impact Floating Anime Hit Callout Popup (COMBO ×3 / GUARDED! / TRAP PUNISH!) */}
+      {hitPopup && (
+        <div
+          key={hitPopup.id}
+          className="absolute top-[36%] left-1/2 z-25 pointer-events-none animate-hit-popup text-center"
+        >
+          <div
+            className={`px-3.5 py-1 rounded-lg border-2 font-black italic tracking-wider text-sm sm:text-base shadow-[0_6px_24px_rgba(0,0,0,0.85)] whitespace-nowrap ${
+              hitPopup.tone === 'gold'
+                ? 'bg-amber-400/95 border-white text-slate-950'
+                : hitPopup.tone === 'crimson'
+                  ? 'bg-rose-600/95 border-rose-200 text-white'
+                  : hitPopup.tone === 'orange'
+                    ? 'bg-orange-500/95 border-amber-100 text-white'
+                    : 'bg-cyan-400/95 border-white text-slate-950'
+            }`}
+          >
+            {hitPopup.text}
+          </div>
+          {hitPopup.sub && (
+            <div className="mt-0.5 text-[10px] sm:text-[11px] font-bold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] whitespace-nowrap">
+              {hitPopup.sub}
+            </div>
+          )}
         </div>
       )}
 
@@ -1538,61 +2060,67 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
         <AnimeDialogueBox {...props.inGameDialogue} speedMode={props.speedMode} />
       )}
 
-      {/* Collapsible Demo Director Console */}
+      {/* Collapsible Demo Director Console (7 Full Combo, Signature & Counterattack Presets!) */}
       {showDirectorBar && (
-        <div className="absolute bottom-8 left-3 right-3 z-20 bg-black/90 border border-amber-400/35 rounded-xl p-2 backdrop-blur-md space-y-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10px] text-slate-400 font-semibold px-1">5套镜头交互：</span>
-            <button type="button" onClick={() => fireDemo('perfect_strike')} className="px-2 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 text-[11px] cursor-pointer">
-              1.侧移破盾
+        <div className="absolute bottom-7 left-2.5 right-2.5 sm:left-3 sm:right-3 z-20 bg-black/92 border border-amber-400/35 rounded-xl p-2 backdrop-blur-md space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="text-[10px] text-cyan-300 font-semibold px-1">攻防组合技：</span>
+            <button type="button" onClick={() => fireDemo('perfect_strike', 'signature')} className="px-2 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 text-[10px] sm:text-[11px] cursor-pointer">
+              1.题型招牌斩
             </button>
-            <button type="button" onClick={() => fireDemo('parry_riposte')} className="px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 text-[11px] cursor-pointer">
-              2.举盾弹反
+            <button type="button" onClick={() => fireDemo('perfect_strike', 'combo2')} className="px-2 py-1 rounded bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/40 text-sky-100 text-[10px] sm:text-[11px] cursor-pointer">
+              2.二连·白兵十字斩
             </button>
-            <button type="button" onClick={() => fireDemo('near_miss_blocked')} className="px-2 py-1 rounded bg-orange-500/20 hover:bg-orange-500/35 text-orange-200 text-[11px] cursor-pointer">
-              3.接近格挡
+            <button type="button" onClick={() => fireDemo('perfect_strike', 'combo3')} className="px-2 py-1 rounded bg-amber-400/25 hover:bg-amber-400/40 border border-amber-300/60 text-amber-100 font-bold text-[10px] sm:text-[11px] cursor-pointer">
+              3.三连·天降公理奥义
             </button>
-            <button type="button" onClick={() => fireDemo('trap_punish')} className="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 text-[11px] cursor-pointer">
-              4.侧闪反杀
+            <button type="button" onClick={() => fireDemo('parry_riposte')} className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 text-[10px] sm:text-[11px] cursor-pointer">
+              4.举盾弹反
             </button>
-            <button type="button" onClick={() => fireDemo('timeout_overrun')} className="px-2 py-1 rounded bg-red-600/25 hover:bg-red-600/40 text-red-200 text-[11px] cursor-pointer">
-              5.超时重砸
+            <button type="button" onClick={() => fireDemo('near_miss_blocked')} className="px-2 py-1 rounded bg-orange-500/20 hover:bg-orange-500/35 text-orange-200 text-[10px] sm:text-[11px] cursor-pointer">
+              5.格挡反震
+            </button>
+            <button type="button" onClick={() => fireDemo('trap_punish')} className="px-2 py-1 rounded bg-rose-500/25 hover:bg-rose-500/40 text-rose-200 text-[10px] sm:text-[11px] cursor-pointer">
+              6.绯红法阵陷阱
+            </button>
+            <button type="button" onClick={() => fireDemo('timeout_overrun')} className="px-2 py-1 rounded bg-red-600/25 hover:bg-red-600/40 text-red-200 text-[10px] sm:text-[11px] cursor-pointer">
+              7.超时重砸
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-1.5">
+          <div className="flex flex-wrap items-center gap-1 border-t border-slate-800 pt-1.5">
             <span className="text-[10px] text-amber-300 font-semibold px-1">评委快捷演示：</span>
             <button
               type="button"
               onClick={() => setEntranceNonce((n) => n + 1)}
-              className="px-2 py-1 rounded bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/40 text-indigo-200 text-[11px] cursor-pointer"
+              className="px-2 py-1 rounded bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/40 text-indigo-200 text-[10px] sm:text-[11px] cursor-pointer"
             >
-              🏛 重播棋局降临入场
+              🏛 重播入场
             </button>
             {props.onDemoAutoFill && (
               <button
                 type="button"
                 onClick={props.onDemoAutoFill}
-                className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/35 text-emerald-200 text-[11px] cursor-pointer"
+                className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/35 text-emerald-200 text-[10px] sm:text-[11px] cursor-pointer"
               >
-                ✨ 一键填入本题标准解
+                ✨ 填标准解
               </button>
             )}
             {props.onDemoFinisher && (
               <button
                 type="button"
                 onClick={props.onDemoFinisher}
-                className="px-2 py-1 rounded bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/40 text-amber-200 text-[11px] cursor-pointer"
+                className="px-2 py-1 rounded bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/40 text-amber-200 text-[10px] sm:text-[11px] cursor-pointer"
               >
-                ⚔ 试看2D动画处决
+                ⚔ 2D处决
               </button>
             )}
             {props.onDemoComic && (
               <button
                 type="button"
                 onClick={props.onDemoComic}
-                className="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-[11px] cursor-pointer"
+                className="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-[10px] sm:text-[11px] cursor-pointer"
               >
-                📖 试看剧情失败漫画
+                📖 失败漫画
               </button>
             )}
           </div>
@@ -1626,28 +2154,47 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
         }
       >
         <Canvas
-          dpr={isMobile ? [1, 1.25] : [1, 1.6]}
+          className="!w-full !h-full block"
+          dpr={highQuality ? (isMobile ? [1.75, 2.25] : [1.5, 2]) : [1, 1.35]}
           shadows
-          camera={{ position: [6.2, 8.1, 7.6], fov: 36 }}
+          camera={{ position: isMobile ? [10.6, 12.6, 12.2] : [8.2, 9.6, 9.5], fov: isMobile ? 42 : 38 }}
           gl={{
             alpha: false,
             antialias: true,
+            powerPreference: 'high-performance',
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 0.96,
           }}
         >
           <BoardScene
             {...props}
+            highQuality={highQuality}
             animationEvent={activePayload.event}
             eventNonce={activePayload.nonce}
             entranceNonce={entranceNonce}
             skipEntranceNonce={skipEntranceNonce}
+            resetCamNonce={resetCamNonce}
             onFlash={triggerFlash}
+            onVignette={triggerVignette}
+            onHitPopup={triggerHitPopup}
             onCallout={setCallout}
             onEntranceBanner={handleEntranceBanner}
           />
         </Canvas>
       </WebGLBoundary>
+
+      {vignetteTone && (
+        <div
+          key={vignetteTone.nonce}
+          className="absolute inset-0 z-15 pointer-events-none animate-damage-vignette"
+          style={{
+            background:
+              vignetteTone.tone === 'crimson'
+                ? 'radial-gradient(circle at center, transparent 48%, rgba(225, 29, 72, 0.56) 100%)'
+                : 'radial-gradient(circle at center, transparent 52%, rgba(250, 204, 21, 0.38) 100%)',
+          }}
+        />
+      )}
 
       {flashBg && (
         <div
