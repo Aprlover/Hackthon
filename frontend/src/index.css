@@ -40,8 +40,9 @@
   --card-shadow: none;
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
+:root[data-theme="light"],
+html.theme-light {
+  color-scheme: only light;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
 
@@ -79,8 +80,9 @@
 }
 
 html,
-body {
-  background: var(--bg-canvas);
+body,
+#root {
+  background-color: var(--bg-canvas);
   color: var(--text-primary);
   min-height: 100dvh;
   overflow-x: hidden;
