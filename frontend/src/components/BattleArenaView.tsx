@@ -55,6 +55,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
   const [focusMode, setFocusMode] = useState(false)
   const [theaterMode, setTheaterMode] = useState(false)
   const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 768 : false))
+  const [showScaffold, setShowScaffold] = useState(false)
   const [mobileSheet, setMobileSheet] = useState<null | 'tangent' | 'intel'>(null)
 
   useEffect(() => {
@@ -131,6 +132,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
     setTimeLeft(currentProb.timeLimitSec)
     setAnswerInput('')
     setProcessSummary('')
+    setShowScaffold(false)
     setTangentPreview(null)
     setRevealedInfo(null)
     setDialogueState(null)
@@ -565,8 +567,20 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                 )}
               </div>
 
-              {/* Mobile Quick Overlay Badges (Tangent Calibrator + Hints/Reveal) */}
-              <div className="flex md:hidden items-center gap-1.5 shrink-0">
+              {/* Mobile Quick Overlay Badges (Scaffold + Tangent Calibrator + Hints/Reveal) */}
+              <div className="flex md:hidden items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowScaffold((v) => !v)}
+                  className={`px-2 py-1 rounded-lg border text-[11px] font-medium cursor-pointer whitespace-nowrap ${
+                    showScaffold
+                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                      : 'bg-slate-900 border-slate-700 text-emerald-300'
+                  }`}
+                  title="零扣血第一步思路提示（不剧透答案）"
+                >
+                  🧭 思路
+                </button>
                 {currentProb.mechanicId === 'tangent_calibration' && currentProb.tangentData && (
                   <button
                     type="button"
@@ -629,6 +643,23 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                 <MathLatex latex={displayFormulaLatex} displayMode />
               </div>
             </div>
+
+            {/* Zero-Penalty First-Step Thinking Scaffold (Solves "0->1 don't know where to start"!) */}
+            {showScaffold && currentProb.hints[0] && (
+              <div className="px-2.5 py-1.5 md:px-3 md:py-2 rounded-lg bg-emerald-500/12 border border-emerald-400/40 text-[11px] md:text-xs text-emerald-100 flex items-start justify-between gap-2">
+                <div>
+                  <span className="font-bold text-emerald-300">🧭 第一步思路脚手架（不扣血 · 不留红印）：</span>
+                  {currentProb.hints[0]}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowScaffold(false)}
+                  className="shrink-0 text-emerald-300/75 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             {/* Desktop Inline Change Tower Tangent Calibrator (Mobile opens via "切线图" badge overlay!) */}
             {currentProb.mechanicId === 'tangent_calibration' && currentProb.tangentData && (
@@ -704,6 +735,13 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             {/* Desktop Inline Hints & Reveal Answer (Mobile opens via "提示/解析" sheet!) */}
             <div className="hidden md:flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800 text-xs">
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowScaffold((v) => !v)}
+                  className="px-2.5 py-1 rounded-lg border border-emerald-400/45 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
+                >
+                  🧭 {showScaffold ? '收起第一步思路' : '第一步思路脚手架（不扣血）'}
+                </button>
                 {currentProb.hintsUnlocked > 0 && (
                   <span className="text-amber-300 flex items-center gap-1">
                     <HelpCircle className="w-3.5 h-3.5" />
