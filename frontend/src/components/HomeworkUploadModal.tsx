@@ -1,7 +1,15 @@
-import { AlertTriangle, Camera, CheckCircle2, Eraser, ShieldCheck, Trash2, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, Camera, CheckCircle2, Eraser, ShieldCheck, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from '../api'
-import type { BattleMode, BattleState, ExtractedProblemInput, ProblemType } from '../types'
+import type {
+  BattleMode,
+  BattleState,
+  ExtractedNotePoint,
+  ExtractedProblemInput,
+  ProblemType,
+} from '../types'
+import { MathLatex } from './MathLatex'
 
 interface Props {
   initialMode?: BattleMode
@@ -21,15 +29,20 @@ const TYPE_OPTIONS: { value: ProblemType; label: string }[] = [
  * 1s editable formula/type/bounds confirm bar, and honest Unsupported Problems display.
  */
 export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBattleCreated }: Props) {
+  const [uploadKind, setUploadKind] = useState<'homework' | 'notes'>('homework')
   const [step, setStep] = useState<'upload' | 'confirm'>('upload')
   const [imgSrc, setImgSrc] = useState<string | null>(null)
   const [privacyChecked, setPrivacyChecked] = useState(true)
+  const [copyrightChecked, setCopyrightChecked] = useState(true)
   const [extracting, setExtracting] = useState(false)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const [supported, setSupported] = useState<ExtractedProblemInput[]>([])
   const [unsupported, setUnsupported] = useState<ExtractedProblemInput[]>([])
+  const [noteTitle, setNoteTitle] = useState('')
+  const [notePoints, setNotePoints] = useState<ExtractedNotePoint[]>([])
+  const [noteNotice, setNoteNotice] = useState('')
   const [mode, setMode] = useState<BattleMode>(initialMode)
   const [sortByDifficulty, setSortByDifficulty] = useState(true)
   const [redrawNonce, setRedrawNonce] = useState(0)
@@ -86,12 +99,41 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
     setError(null)
     try {
       const maskedDataUrl = canvasRef.current.toDataURL('image/jpeg', 0.85)
-      const res = await api.extractHomeworkImage(maskedDataUrl, privacyChecked)
-      setSupported(res.supportedProblems)
-      setUnsupported(res.unsupportedProblems)
-      setStep('confirm')
+      if (uploadKind === 'notes') {
+        const notesRes = await api.extractNotesImage(maskedDataUrl, '自有课堂笔记/公开教学材料')
+        setNoteTitle(notesRes.title)
+        setNotePoints(notesRes.keyPoints)
+        setNoteNotice(notesRes.notice)
+        setSupported(notesRes.suggestedProblems)
+        setUnsupported([])
+        setStep('confirm')
+      } else {
+        const res = await api.extractHomeworkImage(maskedDataUrl, privacyChecked)
+        setNoteTitle('')
+        setNotePoints([])
+        setNoteNotice('')
+        setSupported(res.supportedProblems)
+        setUnsupported(res.unsupportedProblems)
+        setStep('confirm')
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '识别失败，请检查 .env 中的视觉 API Key 或使用下方手动录题演示')
+      setError(err instanceof Error ? err.message : '识别失败，请检查 .env 中的视觉 API Key 或使用下方示例载入')
+    } finally {
+      setExtracting(false)
+    }
+  }
+
+  const loadDemoNotesSheet = async () => {
+    setExtracting(true)
+    setError(null)
+    try {
+      const notesRes = await api.extractNotesImage('', '自有课堂笔记/公开教学材料')
+      setNoteTitle(notesRes.title)
+      setNotePoints(notesRes.keyPoints)
+      setNoteNotice(notesRes.notice)
+      setSupported(notesRes.suggestedProblems)
+      setUnsupported([])
+      setStep('confirm')
     } finally {
       setExtracting(false)
     }
@@ -157,7 +199,7 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
     setError(null)
     try {
       const battle = await api.startCustomBattle({
-        title: '高数作业冒险',
+        title: uploadKind === 'notes' && noteTitle ? noteTitle : '高数作业冒险',
         sourceType: 'photo_homework',
         mode,
         sortByDifficulty,
@@ -171,30 +213,69 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
     }
   }
 
-  return (
+  const modalNode = (
     <div
       data-no-rubber="true"
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[80] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
     >
       <div className="w-full max-w-2xl ui-surface rounded-2xl p-5 space-y-4 my-auto shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
-          <div>
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+          <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-bold ui-text-primary flex items-center gap-2">
-              <Camera className="w-4 h-4" style={{ color: 'var(--accent)' }} strokeWidth={1.9} />
-              拍照上传高数作业
+              {uploadKind === 'notes' ? (
+                <BookOpen className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} strokeWidth={1.9} />
+              ) : (
+                <Camera className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} strokeWidth={1.9} />
+              )}
+              {uploadKind === 'notes' ? '拍自有笔记 / 板书提炼微教材' : '拍照上传高数作业'}
             </h2>
             <p className="text-xs ui-text-muted mt-0.5">
-              支持求导、单调极值、凹凸拐点、定积分 4 类题型自动验算
+              {uploadKind === 'notes'
+                ? '将课堂笔记或公开板书提炼为公式要点卡，并生成可验算练习题'
+                : '支持求导、单调极值、凹凸拐点、定积分 4 类题型自动验算'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-[9px] ui-elevated flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer"
+            className="w-8 h-8 rounded-[9px] ui-elevated flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Mode Switcher: Homework vs Notes/Blackboard */}
+        {step === 'upload' && (
+          <div
+            className="p-0.5 rounded-[10px] grid grid-cols-2 border border-[var(--border-subtle)]"
+            style={{ background: 'var(--bg-elevated)' }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setUploadKind('homework')
+                setError(null)
+              }}
+              className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer ${
+                uploadKind === 'homework' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
+              }`}
+            >
+              作业拍照拆题
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setUploadKind('notes')
+                setError(null)
+              }}
+              className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer ${
+                uploadKind === 'notes' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
+              }`}
+            >
+              拍自有笔记 / 板书
+            </button>
+          </div>
+        )}
 
         {error && (
           <div
@@ -212,9 +293,13 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
 
             {!imgSrc ? (
               <div className="border border-dashed border-[var(--border-strong)] rounded-[14px] p-8 text-center space-y-3 ui-elevated">
-                <p className="text-sm ui-text-primary font-semibold">拍摄或选择一页高数作业照片</p>
+                <p className="text-sm ui-text-primary font-semibold">
+                  {uploadKind === 'notes' ? '拍摄或选择一页课堂笔记 / 黑板板书照片' : '拍摄或选择一页高数作业照片'}
+                </p>
                 <p className="text-xs ui-text-muted">
-                  图片仅用于本次识别，服务器不留存原图；下一步可直接在图片上涂黑遮挡姓名学号
+                  {uploadKind === 'notes'
+                    ? '仅支持个人原创笔记或公开教学材料，AI 将提炼微教材要点并生成对应 SymPy 练习题'
+                    : '图片仅用于本次识别，服务器不留存原图；下一步可直接在图片上涂黑遮挡姓名学号'}
                 </p>
                 <div className="flex flex-wrap justify-center gap-2.5 pt-2">
                   <button
@@ -227,10 +312,12 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                   </button>
                   <button
                     type="button"
-                    onClick={loadDemoHomeworkSheet}
+                    onClick={() => (uploadKind === 'notes' ? void loadDemoNotesSheet() : loadDemoHomeworkSheet())}
                     className="h-9 px-4 rounded-[10px] ui-surface-interactive ui-text-primary font-medium text-xs cursor-pointer"
                   >
-                    载入示例作业页（3 题支持 + 1 题极限）
+                    {uploadKind === 'notes'
+                      ? '体验示例课堂板书提炼'
+                      : '载入示例作业页（3 题支持 + 1 题极限）'}
                   </button>
                 </div>
               </div>
@@ -286,18 +373,36 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                   <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--semantic-ok)' }} />
                   我已确认遮挡个人信息，并知晓图片仅用于本次识别、服务器不留存原图
                 </label>
+                {uploadKind === 'notes' && (
+                  <label className="flex items-center gap-2 text-xs ui-text-secondary cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={copyrightChecked}
+                      onChange={(e) => setCopyrightChecked(e.target.checked)}
+                      className="accent-[#7C5CFF]"
+                    />
+                    <BookOpen className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                    我确认所拍内容为自有课堂笔记或公开合规教学材料，不上传盗版扫描教材
+                  </label>
+                )}
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    disabled={extracting || !privacyChecked}
+                    disabled={extracting || !privacyChecked || (uploadKind === 'notes' && !copyrightChecked)}
                     onClick={handleExtract}
                     className="flex-1 h-10 rounded-[10px] ui-btn-accent font-semibold text-xs cursor-pointer disabled:opacity-40"
                   >
-                    {extracting ? '多模态识图拆题中...' : '识别并拆分作业题目'}
+                    {extracting
+                      ? uploadKind === 'notes'
+                        ? '正在提炼板书知识点...'
+                        : '多模态识图拆题中...'
+                      : uploadKind === 'notes'
+                        ? '提炼微教材要点与练习题'
+                        : '识别并拆分作业题目'}
                   </button>
                   <button
                     type="button"
-                    onClick={loadDemoHomeworkSheet}
+                    onClick={() => (uploadKind === 'notes' ? void loadDemoNotesSheet() : loadDemoHomeworkSheet())}
                     className="h-10 px-3.5 rounded-[10px] ui-surface-interactive text-xs ui-text-secondary hover:ui-text-primary cursor-pointer"
                   >
                     跳过并用示例
@@ -308,6 +413,36 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
           </div>
         ) : (
           <div className="space-y-4">
+            {/* Extracted Notes Micro-Textbook Preview (when in notes mode) */}
+            {notePoints.length > 0 && (
+              <div className="rounded-[12px] ui-elevated p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold ui-text-primary">{noteTitle || '板书提炼微教材要点'}</span>
+                  <span
+                    className="px-2 py-0.5 rounded-[6px] text-[10px] font-medium"
+                    style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  >
+                    AI 提炼 · 须师生核验
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {notePoints.map((pt, i) => (
+                    <div key={i} className="p-2.5 rounded-[9px] ui-surface space-y-1.5 text-xs">
+                      <div className="font-semibold ui-text-primary">{pt.heading}</div>
+                      <div className="overflow-x-auto overflow-y-hidden py-1 ui-text-primary text-[11px]">
+                        <MathLatex latex={pt.formulaLatex} />
+                      </div>
+                      <p className="text-[11px] ui-text-secondary leading-relaxed">{pt.summary}</p>
+                      <p className="text-[11px]" style={{ color: 'var(--semantic-warn)' }}>
+                        易错：{pt.commonTrap}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+                {noteNotice && <div className="text-[11px] ui-text-muted">{noteNotice}</div>}
+              </div>
+            )}
+
             {/* 1-Second Editable Formula Confirm Bar */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-xs">
@@ -475,4 +610,6 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode
 }

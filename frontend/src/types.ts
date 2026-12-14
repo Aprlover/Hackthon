@@ -247,3 +247,102 @@ export interface ProfileSummary {
   selectedTheme: ThemeId
   redMarkCount: number
 }
+
+// ===== v4.0 Pedagogical Loop & Track-1 Addon Types =====
+
+export interface TextbookCard {
+  id: string
+  topic: ProblemType
+  chapterNo: string
+  title: string
+  subtitle: string
+  theoremName: string
+  formulaLatex: string
+  intuition: string
+  steps: string[]
+  redTrapTitle: string
+  redTrapLatex: string
+  blackFixTitle: string
+  blackFixLatex: string
+  goalText: string
+}
+
+export interface TeacherAnalyticsByType {
+  problemType: ProblemType
+  label: string
+  accuracy: number
+  redMarkCount: number
+}
+
+export interface TeacherTopMistake {
+  tag: string
+  count: number
+  ratio: number
+}
+
+export interface TeacherAnalytics {
+  totalAttempts: number
+  activeStudentsMock: number
+  overallAccuracy: number
+  byProblemType: TeacherAnalyticsByType[]
+  topMistakes: TeacherTopMistake[]
+  aiTeachingSuggestion: string
+  dataNotice: string
+  source?: 'backend' | 'demo_fallback'
+}
+
+export interface TeacherTaskCode {
+  taskCode: string
+  title: string
+  problemTypes: ProblemType[]
+  count: number
+  mode: BattleMode
+  teacherNote: string
+  createdAt: string
+}
+
+export interface VerifyQueueItem {
+  entryId: string
+  stem: string
+  problemType: ProblemType
+  standardDisplay: string
+  studentQuestion: string
+  status: 'pending' | 'verified'
+  teacherComment?: string
+  updatedAt: string
+}
+
+export interface MicroLectureScene {
+  durationSec: number
+  heading: string
+  latex: string
+  narration: string
+  callout?: string
+}
+
+export interface MicroLectureItem {
+  videoId: string
+  title: string
+  topic: ProblemType
+  sourceType: 'upload' | 'link' | 'ai_storyboard'
+  videoUrl?: string
+  teacherVerified: boolean
+  scenes?: MicroLectureScene[]
+  notice: string
+  updatedAt?: string
+}
+
+export interface ExtractedNotePoint {
+  heading: string
+  formulaLatex: string
+  summary: string
+  commonTrap: string
+}
+
+export interface ExtractNotesResponse {
+  title: string
+  keyPoints: ExtractedNotePoint[]
+  suggestedProblems: ExtractedProblemInput[]
+  notice: string
+  source?: 'backend' | 'demo_fallback'
+}

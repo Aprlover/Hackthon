@@ -1,6 +1,7 @@
 import {
   Activity,
   ArrowLeft,
+  BookMarked,
   Check,
   CheckCircle2,
   Compass,
@@ -36,6 +37,7 @@ import { ExecutionFinisher } from './ExecutionFinisher'
 import { FailureComicModal } from './FailureComicModal'
 import { FormulaKeyboard } from './FormulaKeyboard'
 import { MathLatex } from './MathLatex'
+import { MicroTextbookModal } from './MicroTextbookModal'
 import { RubberBandViewport } from './RubberBandViewport'
 import { TangentCalibrator } from './TangentCalibrator'
 
@@ -62,6 +64,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
   const [theaterMode, setTheaterMode] = useState(false)
   const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 768 : false))
   const [showScaffold, setShowScaffold] = useState(false)
+  const [showTextbook, setShowTextbook] = useState(false)
   const [mobileSheet, setMobileSheet] = useState<null | 'tangent' | 'intel'>(null)
 
   useEffect(() => {
@@ -145,14 +148,14 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
     timeoutInFlightRef.current = false
   }, [currentProb?.problemId, currentProb?.timeLimitSec])
 
-  // Pure countdown tick (freezes cleanly during entrance animation, pause, recognition, or advance!)
+  // Pure countdown tick (freezes cleanly during entrance animation, pause, textbook review, recognition, or advance!)
   useEffect(() => {
-    if (paused || enteringScene || submitting || recognizingPhoto || animatingAdvance || settlement || !currentProb) return
+    if (paused || showTextbook || enteringScene || submitting || recognizingPhoto || animatingAdvance || settlement || !currentProb) return
     const timer = window.setInterval(() => {
       setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0))
     }, 1000)
     return () => clearInterval(timer)
-  }, [paused, enteringScene, submitting, recognizingPhoto, animatingAdvance, settlement, currentProb?.problemId])
+  }, [paused, showTextbook, enteringScene, submitting, recognizingPhoto, animatingAdvance, settlement, currentProb?.problemId])
 
   const handleTimeout = useCallback(async () => {
     if (!currentProb || settlement || timeoutInFlightRef.current) return
@@ -783,6 +786,14 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                   <Compass className="w-3.5 h-3.5" style={{ color: 'var(--semantic-ok)' }} />
                   {showScaffold ? '收起思路' : '第一步思路（不扣血）'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTextbook(true)}
+                  className="px-2.5 py-1 rounded-[8px] ui-elevated ui-text-primary hover:border-[var(--border-strong)] flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <BookMarked className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                  微教材与微课
+                </button>
                 {currentProb.hintsUnlocked > 0 && (
                   <span className="flex items-center gap-1 tabular-nums" style={{ color: 'var(--semantic-warn)' }}>
                     <HelpCircle className="w-3.5 h-3.5" />
@@ -857,6 +868,14 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                       <ShieldAlert className="w-3.5 h-3.5" style={{ color: 'var(--semantic-err)' }} /> 重看漫画
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => setShowTextbook(true)}
+                    className="px-3 py-2 rounded-[9px] ui-surface-interactive ui-text-primary text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <BookMarked className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                    微教材与讲义
+                  </button>
                   <button
                     type="button"
                     onClick={onExit}
@@ -1007,6 +1026,18 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                     <p className="ui-text-muted">答错或超时后自动解锁渐进提示，也可直接查看完整解析。</p>
                   )}
 
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileSheet(null)
+                      setShowTextbook(true)
+                    }}
+                    className="w-full h-9 rounded-[9px] ui-surface-interactive ui-text-primary font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <BookMarked className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                    打开本章微教材与 30 秒微课
+                  </button>
+
                   {revealedInfo ? (
                     <div className="p-3 rounded-[10px] ui-elevated space-y-1.5">
                       <div className="font-semibold" style={{ color: 'var(--accent)' }}>
@@ -1052,6 +1083,14 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             }
             initialComicPack={comicPack}
             onDone={() => setShowFailureComic(false)}
+          />
+        )}
+        {/* Micro-Textbook & Dual-Channel Micro-Lecture First-Aid Modal */}
+        {showTextbook && (
+          <MicroTextbookModal
+            initialTopic={currentProb?.problemType || 'derivative'}
+            mode={battle.mode}
+            onClose={() => setShowTextbook(false)}
           />
         )}
       </div>
