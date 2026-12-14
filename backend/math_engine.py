@@ -1,0 +1,713 @@
+from __future__ import annotations
+
+import math
+import re
+from typing import Any, Optional
+
+import sympy as sp
+from sympy.parsing.sympy_parser import (
+    convert_xor,
+    implicit_multiplication_application,
+    parse_expr,
+    standard_transformations,
+)
+
+from .schemas import ComputedStandardAnswer, ProblemType
+
+TRANSFORMS = standard_transformations + (
+    implicit_multiplication_application,
+    convert_xor,
+)
+
+SAFE_LOCALS: dict[str, Any] = {
+    "x": sp.Symbol("x", real=True),
+    "t": sp.Symbol("t", real=True),
+    "u": sp.Symbol("u", real=True),
+    "pi": sp.pi,
+    "π": sp.pi,
+    "E": sp.E,
+    "e": sp.E,
+    "sin": sp.sin,
+    "cos": sp.cos,
+    "tan": sp.tan,
+    "cot": sp.cot,
+    "sec": sp.sec,
+    "csc": sp.csc,
+    "asin": sp.asin,
+    "acos": sp.acos,
+    "atan": sp.atan,
+    "acot": sp.acot,
+    "arcsin": sp.asin,
+    "arccos": sp.acos,
+    "arctan": sp.atan,
+    "arccot": sp.acot,
+    "exp": sp.exp,
+    "ln": sp.log,
+    "log": sp.log,
+    "sqrt": sp.sqrt,
+    "abs": sp.Abs,
+    "Abs": sp.Abs,
+}
+
+FORBIDDEN_TOKENS = ("__", "import", "exec", "eval", "open", "os.", "sys.", "lambda")
+NONE_KEYWORDS = {"none", "null", "无", "没有", "无极值", "无拐点", "不存在", "empty", "∅"}
+
+
+def _sanitize_math_text(raw: str) -> str:
+    s = raw.strip()
+    if not s or len(s) > 220:
+        raise ValueError("数学表达式为空或超出长度限制")
+    lower = s.lower()
+    for bad in FORBIDDEN_TOKENS:
+        if bad in lower:
+            raise ValueError("表达式包含非法关键字")
+    # Common Chinese / Unicode operator normalization
+    s = (
+        s.replace("−", "-")
+        .replace("–", "-")
+        .replace("×", "*")
+        .replace("·", "*")
+        .replace("÷", "/")
+        .replace("π", "pi")
+        .replace("（", "(")
+        .replace("）", ")")
+        .replace("，", ",")
+        .replace("；", ",")
+    )
+    # Strip leading "y'=" or "f'(x)=" or "y=" if student pasted equation
+    s = re.sub(r"^[a-zA-Z]('|\(x\)|'\(x\))?\s*=\s*", "", s)
+    return s.strip()
+
+
+def parse_math_expr(raw: str, var_name: str = "x") -> sp.Expr:
+    cleaned = _sanitize_math_text(raw)
+    locals_map = dict(SAFE_LOCALS)
+    if var_name not in locals_map:
+        locals_map[var_name] = sp.Symbol(var_name, real=True)
+    try:
+        expr = parse_expr(cleaned, local_dict=locals_map, transformations=TRANSFORMS, evaluate=True)
+    except Exception as exc:
+        raise ValueError(f"无法解析数学表达式 '{raw}': {exc}") from exc
+    if not isinstance(expr, sp.Basic):
+        raise ValueError(f"表达式解析结果无效: {raw}")
+    return expr
+
+
+def _extract_finite_real_roots(expr: sp.Expr, var: sp.Symbol) -> list[sp.Expr]:
+    """Find real roots of expr == 0 with clean deduplication."""
+    roots: list[sp.Expr] = []
+    try:
+        sol_set = sp.solveset(expr, var, domain=sp.S.Reals)
+        if isinstance(sol_set, sp.FiniteSet):
+            roots = list(sol_set)
+        elif isinstance(sol_set, sp.Union):
+            for s in sol_set.args:
+                if isinstance(s, sp.FiniteSet):
+                    roots.extend(list(s))
+        else:
+            # Fallback to sp.solve for simple algebraic expressions
+            for r in sp.solve(expr, var):
+                if r.is_real:
+                    roots.append(r)
+    except Exception:
+        for r in sp.solve(expr, var):
+            try:
+                if complex(sp.N(r)).imag == 0:
+                    roots.append(r)
+            except Exception:
+                continue
+
+    # Deduplicate numerically and sort ascending
+    unique: list[tuple[float, sp.Expr]] = []
+    for r in roots:
+        try:
+            rv = float(sp.N(r))
+            if not math.isfinite(rv):
+                continue
+            if all(abs(rv - u[0]) > 1e-6 for u in unique):
+                unique.append((rv, sp.simplify(r)))
+        except Exception:
+            continue
+    unique.sort(key=lambda item: item[0])
+    return [u[1] for u in unique]
+
+
+def _sign_around_point(func_expr: sp.Expr, var: sp.Symbol, x0: float, eps: float = 1e-3) -> tuple[float, float]:
+    left = float(sp.N(func_expr.subs(var, x0 - eps)))
+    right = float(sp.N(func_expr.subs(var, x0 + eps)))
+    return left, right
+
+
+def compute_complexity_score(
+    problem_type: ProblemType,
+    expr: sp.Expr,
+    result_expr: Optional[sp.Expr] = None,
+    llm_hint: int = 2,
+) -> int:
+    """Three-factor difficulty score (1..5): type base + SymPy AST complexity + LLM reference."""
+    base_map = {
+        "derivative": 1.1,
+        "extrema": 1.9,
+        "inflection": 2.2,
+        "definite_integral": 2.4,
+    }
+    score = base_map[problem_type]
+
+    ops = int(sp.count_ops(expr))
+    if result_expr is not None:
+        ops += int(sp.count_ops(result_expr)) // 2
+
+    if ops >= 14:
+        score += 1.6
+    elif ops >= 8:
+        score += 1.0
+    elif ops >= 4:
+        score += 0.4
+
+    # Transcendental / product / composition bump
+    has_trans = expr.has(sp.sin, sp.cos, sp.tan, sp.exp, sp.log)
+    has_mul_var = isinstance(expr, sp.Mul) and sum(1 for a in expr.args if a.free_symbols) >= 2
+    if has_trans:
+        score += 0.45
+    if has_mul_var:
+        score += 0.55
+
+    blended = 0.72 * score + 0.28 * float(llm_hint)
+    return max(1, min(5, int(round(blended))))
+
+
+def compute_standard_answer(
+    problem_type: ProblemType,
+    expr_raw: str,
+    var_name: str = "x",
+    lower_bound: Optional[str] = None,
+    upper_bound: Optional[str] = None,
+    llm_difficulty: int = 2,
+) -> ComputedStandardAnswer:
+    var = sp.Symbol(var_name, real=True)
+    expr = parse_math_expr(expr_raw, var_name)
+    expr_latex = sp.latex(expr)
+
+    if problem_type == "derivative":
+        f1 = sp.simplify(sp.diff(expr, var))
+        complexity = compute_complexity_score(problem_type, expr, f1, llm_difficulty)
+        hints = [
+            f"方向提示：先观察函数 {expr_raw} 的外层运算结构（和差、乘积还是复合函数），选准求导法则。",
+            "关键线索：若存在复合结构 f(g(x))，求导必须乘以内层导数 g'(x)；乘积则按 (uv)' = u'v + uv' 展开。",
+            f"局部推导：由 SymPy 核验得 f'({var_name}) = {f1}，请对照你的化简形式检查符号与系数。",
+        ]
+        return ComputedStandardAnswer(
+            problemType=problem_type,
+            exprSympy=str(expr),
+            exprLatex=expr_latex,
+            standardDisplay=str(f1),
+            standardLatex=sp.latex(f1),
+            structured={"derivativeSympy": str(f1)},
+            autoHints=hints,
+            verifiedBySympy=True,
+            complexityScore=complexity,
+        )
+
+    if problem_type == "extrema":
+        f1 = sp.simplify(sp.diff(expr, var))
+        f2 = sp.simplify(sp.diff(f1, var))
+        crit_roots = _extract_finite_real_roots(f1, var)
+        extrema_list: list[dict[str, Any]] = []
+        for r in crit_roots:
+            rv = float(sp.N(r))
+            yv = float(sp.N(expr.subs(var, r)))
+            f2_val = float(sp.N(f2.subs(var, r)))
+            kind: Optional[str] = None
+            if f2_val > 1e-7:
+                kind = "min"
+            elif f2_val < -1e-7:
+                kind = "max"
+            else:
+                # Higher-order test via f' sign change across x0
+                left_s, right_s = _sign_around_point(f1, var, rv)
+                if left_s > 1e-8 and right_s < -1e-8:
+                    kind = "max"
+                elif left_s < -1e-8 and right_s > 1e-8:
+                    kind = "min"
+            if kind is not None:
+                extrema_list.append(
+                    {
+                        "x": str(r),
+                        "xFloat": round(rv, 6),
+                        "y": str(sp.simplify(expr.subs(var, r))),
+                        "yFloat": round(yv, 6),
+                        "kind": kind,
+                    }
+                )
+
+        if extrema_list:
+            disp = ", ".join(
+                f"x={item['x']} ({'极大值' if item['kind'] == 'max' else '极小值'} y={item['y']})"
+                for item in extrema_list
+            )
+            latex_disp = ",\\; ".join(
+                f"x={sp.latex(sp.sympify(item['x']))}" for item in extrema_list
+            )
+        else:
+            disp = "无极值 (none)"
+            latex_disp = r"\text{无极值}"
+
+        complexity = compute_complexity_score(problem_type, expr, f1, llm_difficulty)
+        hints = [
+            "方向提示：先求一阶导数 f'(x) 并解方程 f'(x) = 0 找出全部驻点。",
+            f"关键线索：一阶导 f'({var_name}) = {f1}，二阶导 f''({var_name}) = {f2}；注意 f'(x₀)=0 不一定就是极值点！",
+            f"局部推导：检查驻点处二阶导符号（或左右一阶导变号），验算得极值结论为：{disp}。",
+        ]
+        return ComputedStandardAnswer(
+            problemType=problem_type,
+            exprSympy=str(expr),
+            exprLatex=expr_latex,
+            standardDisplay=disp,
+            standardLatex=latex_disp,
+            structured={
+                "firstDerivative": str(f1),
+                "secondDerivative": str(f2),
+                "criticalPoints": [str(r) for r in crit_roots],
+                "extremaPoints": extrema_list,
+            },
+            autoHints=hints,
+            verifiedBySympy=True,
+            complexityScore=complexity,
+        )
+
+    if problem_type == "inflection":
+        f1 = sp.simplify(sp.diff(expr, var))
+        f2 = sp.simplify(sp.diff(f1, var))
+        cand_roots = _extract_finite_real_roots(f2, var)
+        inflection_list: list[dict[str, Any]] = []
+        for r in cand_roots:
+            rv = float(sp.N(r))
+            left_s, right_s = _sign_around_point(f2, var, rv)
+            if left_s * right_s < -1e-12:
+                yv = sp.simplify(expr.subs(var, r))
+                inflection_list.append(
+                    {
+                        "x": str(r),
+                        "xFloat": round(rv, 6),
+                        "y": str(yv),
+                        "yFloat": round(float(sp.N(yv)), 6),
+                    }
+                )
+
+        if inflection_list:
+            disp = ", ".join(f"x={item['x']} (y={item['y']})" for item in inflection_list)
+            latex_disp = ",\\; ".join(
+                f"x={sp.latex(sp.sympify(item['x']))}" for item in inflection_list
+            )
+        else:
+            disp = "无拐点 (none)"
+            latex_disp = r"\text{无拐点}"
+
+        complexity = compute_complexity_score(problem_type, expr, f2, llm_difficulty)
+        hints = [
+            "方向提示：先求二阶导数 f''(x)，解方程 f''(x) = 0 找出可能的拐点候选位置。",
+            f"关键线索：二阶导 f''({var_name}) = {f2}；务必检验候选点左右两侧 f''(x) 是否真正发生正负变号！",
+            f"局部推导：经左右变号核验，真正拐点为：{disp}。",
+        ]
+        return ComputedStandardAnswer(
+            problemType=problem_type,
+            exprSympy=str(expr),
+            exprLatex=expr_latex,
+            standardDisplay=disp,
+            standardLatex=latex_disp,
+            structured={
+                "secondDerivative": str(f2),
+                "candidatePoints": [str(r) for r in cand_roots],
+                "inflectionPoints": inflection_list,
+            },
+            autoHints=hints,
+            verifiedBySympy=True,
+            complexityScore=complexity,
+        )
+
+    # definite_integral
+    if lower_bound is None or upper_bound is None:
+        raise ValueError("定积分题型缺少上下限 lowerBound / upperBound")
+    a = parse_math_expr(lower_bound, var_name)
+    b = parse_math_expr(upper_bound, var_name)
+    exact_val = sp.simplify(sp.integrate(expr, (var, a, b)))
+    float_val = float(sp.N(exact_val, 12))
+    antideriv = sp.integrate(expr, var)
+    complexity = compute_complexity_score(problem_type, expr, antideriv, llm_difficulty)
+    hints = [
+        f"方向提示：先求被积函数 {expr_raw} 的一个原函数 F({var_name})，再使用牛顿-莱布尼茨公式 F(b) - F(a)。",
+        f"关键线索：检查是否需要分部积分或对称性简化；原函数参考形式 F({var_name}) = {antideriv}。",
+        f"局部推导：代入上限 {upper_bound} 与下限 {lower_bound} 相减，SymPy 精确验算值为 {exact_val}（≈ {float_val:.6g}）。",
+    ]
+    return ComputedStandardAnswer(
+        problemType=problem_type,
+        exprSympy=str(expr),
+        exprLatex=rf"\int_{{{sp.latex(a)}}}^{{{sp.latex(b)}}} \left({expr_latex}\right)\,d{var_name}",
+        standardDisplay=str(exact_val),
+        standardLatex=sp.latex(exact_val),
+        structured={
+            "lowerBound": str(a),
+            "upperBound": str(b),
+            "exactSympy": str(exact_val),
+            "floatValue": float_val,
+            "antiderivative": str(antideriv),
+        },
+        autoHints=hints,
+        verifiedBySympy=True,
+        complexityScore=complexity,
+    )
+
+
+def _symbolic_or_numeric_equal(expr_a: sp.Expr, expr_b: sp.Expr, var: sp.Symbol, tol: float = 1e-5) -> bool:
+    try:
+        diff = sp.simplify(expr_a - expr_b)
+        if diff == 0:
+            return True
+    except Exception:
+        pass
+
+    # Fallback numeric equivalence check on 6 safe interior test points
+    test_points = [0.23, 0.67, 1.13, 1.57, 2.11, -0.41]
+    valid_hits = 0
+    for pt in test_points:
+        try:
+            va = complex(sp.N(expr_a.subs(var, pt)))
+            vb = complex(sp.N(expr_b.subs(var, pt)))
+            if not (math.isfinite(va.real) and math.isfinite(vb.real)):
+                continue
+            if abs(va.imag) > 1e-6 or abs(vb.imag) > 1e-6:
+                continue
+            valid_hits += 1
+            scale = max(1.0, abs(vb.real))
+            if abs(va.real - vb.real) > tol * scale:
+                return False
+        except Exception:
+            continue
+    return valid_hits >= 3
+
+
+def _parse_point_set(raw: str, var_name: str = "x") -> list[float]:
+    s = raw.strip()
+    if s.lower() in NONE_KEYWORDS:
+        return []
+    # Extract "(x, y)" coordinate pairs -> take x-coordinates first if formatted as pairs
+    pair_matches = re.findall(r"\(\s*([^,()]+?)\s*,\s*[^,()]+?\s*\)", s)
+    tokens = pair_matches if pair_matches else re.split(r"[,，;；\s]+", s)
+
+    vals: list[float] = []
+    for tok in tokens:
+        tok = tok.strip()
+        if not tok:
+            continue
+        tok = re.sub(r"^[a-zA-Z]\d?\s*=\s*", "", tok)
+        if not tok:
+            continue
+        expr = parse_math_expr(tok, var_name)
+        fv = float(sp.N(expr))
+        if math.isfinite(fv) and all(abs(fv - existing) > 1e-4 for existing in vals):
+            vals.append(fv)
+    vals.sort()
+    return vals
+
+
+def grade_student_answer(
+    standard: ComputedStandardAnswer,
+    student_raw: str,
+    var_name: str = "x",
+) -> tuple[bool, str, str]:
+    """Return (is_correct, normalized_student_str, concise_feedback)."""
+    var = sp.Symbol(var_name, real=True)
+    ptype = standard.problemType
+
+    if ptype == "derivative":
+        student_expr = parse_math_expr(student_raw, var_name)
+        std_expr = parse_math_expr(standard.structured["derivativeSympy"], var_name)
+        ok = _symbolic_or_numeric_equal(student_expr, std_expr, var)
+        msg = (
+            "导数表达式与 SymPy 标准解数学等价，击破成功！"
+            if ok
+            else "你的导数表达式在测试点处与标准导数不等价，请检查求导法则、正负号或内层导数。"
+        )
+        return ok, str(student_expr), msg
+
+    if ptype == "definite_integral":
+        student_expr = parse_math_expr(student_raw, var_name)
+        std_expr = parse_math_expr(standard.structured["exactSympy"], var_name)
+        std_float = float(standard.structured["floatValue"])
+        ok = False
+        try:
+            if sp.simplify(student_expr - std_expr) == 0:
+                ok = True
+            else:
+                stu_float = float(sp.N(student_expr))
+                scale = max(1.0, abs(std_float))
+                ok = abs(stu_float - std_float) <= 1e-4 * scale
+        except Exception:
+            ok = False
+        msg = (
+            "定积分结果与 SymPy 验算值一致，破阵成功！"
+            if ok
+            else "积分结果与验算值存在偏差，请核对原函数求取、上下限代入顺序及正负号。"
+        )
+        return ok, str(student_expr), msg
+
+    if ptype in ("extrema", "inflection"):
+        student_pts = _parse_point_set(student_raw, var_name)
+        key = "extremaPoints" if ptype == "extrema" else "inflectionPoints"
+        std_pts = sorted(float(item["xFloat"]) for item in standard.structured[key])
+        ok = len(student_pts) == len(std_pts) and all(
+            abs(a - b) <= 1e-3 for a, b in zip(student_pts, std_pts)
+        )
+        norm_str = "无" if not student_pts else ", ".join(f"{v:g}" for v in student_pts)
+        if ok:
+            msg = "关键点判定完全准确，成功识破黑棋陷阱！"
+        elif not std_pts and student_pts:
+            msg = "提示：这道题属于经典陷阱——请再次确认候选点两侧是否真的发生符号变化！"
+        elif len(student_pts) < len(std_pts):
+            msg = f"数量不匹配：你给出了 {len(student_pts)} 个点，但满足条件的点不止这些，请检查是否漏解。"
+        else:
+            msg = "坐标值或个数与验算结果不符，请复核求导方程的解及二阶导变号条件。"
+        return ok, norm_str, msg
+
+    raise ValueError(f"不支持的题型: {ptype}")
+
+
+def compute_tangent_calibration(expr_raw: str, var_name: str = "x") -> Optional[dict[str, Any]]:
+    """Build Change Tower tangent-calibrator geometry for derivative problems."""
+    try:
+        var = sp.Symbol(var_name, real=True)
+        expr = parse_math_expr(expr_raw, var_name)
+        f1 = sp.diff(expr, var)
+        # Pick a clean finite sample point x0 with non-degenerate slope
+        x0_val: Optional[float] = None
+        y0_val: Optional[float] = None
+        slope_val: Optional[float] = None
+        for cand in (1.0, 0.5, 1.5, 2.0, -1.0, 0.25):
+            try:
+                yv = complex(sp.N(expr.subs(var, cand)))
+                mv = complex(sp.N(f1.subs(var, cand)))
+                if (
+                    abs(yv.imag) < 1e-7
+                    and abs(mv.imag) < 1e-7
+                    and math.isfinite(yv.real)
+                    and math.isfinite(mv.real)
+                    and abs(yv.real) < 60
+                    and abs(mv.real) < 40
+                ):
+                    x0_val = cand
+                    y0_val = round(yv.real, 4)
+                    slope_val = round(mv.real, 4)
+                    break
+            except Exception:
+                continue
+
+        if x0_val is None or y0_val is None or slope_val is None:
+            return None
+
+        x_min, x_max = x0_val - 1.6, x0_val + 1.6
+        pts: list[list[float]] = []
+        steps = 40
+        for i in range(steps + 1):
+            xi = x_min + (x_max - x_min) * (i / steps)
+            try:
+                yi = complex(sp.N(expr.subs(var, xi)))
+                if abs(yi.imag) < 1e-6 and math.isfinite(yi.real) and abs(yi.real) < 80:
+                    pts.append([round(xi, 4), round(yi.real, 4)])
+            except Exception:
+                continue
+
+        if len(pts) < 12:
+            return None
+
+        return {
+            "x0": x0_val,
+            "y0": y0_val,
+            "trueSlope": slope_val,
+            "xMin": round(x_min, 3),
+            "xMax": round(x_max, 3),
+            "curvePoints": pts,
+        }
+    except Exception:
+        return None
+
+
+def evaluate_student_tangent(
+    tangent_data: dict[str, Any],
+    student_raw: str,
+    var_name: str = "x",
+) -> Optional[dict[str, Any]]:
+    """Evaluate student's derivative expression g(x) at x0 to draw real candidate tangent."""
+    try:
+        var = sp.Symbol(var_name, real=True)
+        g = parse_math_expr(student_raw, var_name)
+        x0 = float(tangent_data["x0"])
+        y0 = float(tangent_data["y0"])
+        true_slope = float(tangent_data["trueSlope"])
+        val = complex(sp.N(g.subs(var, x0)))
+        if abs(val.imag) > 1e-6 or not math.isfinite(val.real):
+            return None
+        stu_slope = round(val.real, 4)
+        aligned = abs(stu_slope - true_slope) <= max(1e-3, 0.01 * max(1.0, abs(true_slope)))
+        return {
+            "x0": x0,
+            "y0": y0,
+            "studentSlope": stu_slope,
+            "trueSlope": true_slope,
+            "aligned": aligned,
+            "deltaAngleDeg": round(
+                abs(math.degrees(math.atan(stu_slope) - math.atan(true_slope))),
+                1,
+            ),
+        }
+    except Exception:
+        return None
+
+
+def classify_combat_outcome(
+    standard: ComputedStandardAnswer,
+    student_raw: str,
+    var_name: str,
+    is_correct: bool,
+    wrong_attempts_before: int,
+    tangent_preview: Optional[dict[str, Any]] = None,
+) -> str:
+    """Map exact mathematical grading result to 1 of 4 submit combat choreographies."""
+    if is_correct:
+        return "parry_riposte" if wrong_attempts_before > 0 else "perfect_strike"
+
+    ptype = standard.problemType
+    # Check if student's wrong answer is mathematically "close" -> near_miss_blocked (CLANG!)
+    try:
+        if ptype == "derivative":
+            if tangent_preview is not None and float(tangent_preview.get("deltaAngleDeg", 999)) <= 28.0:
+                return "near_miss_blocked"
+            # Check if sign-only or small constant factor mismatch at x=1
+            var = sp.Symbol(var_name, real=True)
+            stu = parse_math_expr(student_raw, var_name)
+            std = parse_math_expr(standard.structured["derivativeSympy"], var_name)
+            v_stu = float(sp.N(stu.subs(var, 1.1)))
+            v_std = float(sp.N(std.subs(var, 1.1)))
+            if math.isfinite(v_stu) and math.isfinite(v_std) and abs(v_std) > 1e-5:
+                rel = abs(v_stu - v_std) / abs(v_std)
+                if rel <= 0.35 or abs(v_stu + v_std) / abs(v_std) <= 0.08:
+                    return "near_miss_blocked"
+
+        elif ptype == "definite_integral":
+            stu = parse_math_expr(student_raw, var_name)
+            v_stu = float(sp.N(stu))
+            v_std = float(standard.structured["floatValue"])
+            if math.isfinite(v_stu):
+                # Close value OR opposite-sign mistake (classic bounds reversed!)
+                if abs(v_std) > 1e-5 and (
+                    abs(v_stu - v_std) / abs(v_std) <= 0.35
+                    or abs(v_stu + v_std) / abs(v_std) <= 0.08
+                ):
+                    return "near_miss_blocked"
+
+        elif ptype in ("extrema", "inflection"):
+            key = "extremaPoints" if ptype == "extrema" else "inflectionPoints"
+            std_pts = [float(item["xFloat"]) for item in standard.structured[key]]
+            stu_pts = _parse_point_set(student_raw, var_name)
+            # Partial match (found at least 1 valid point, e.g. missed the second root)
+            if std_pts and stu_pts:
+                matched = sum(1 for sp_x in std_pts if any(abs(sp_x - st_x) <= 0.05 for st_x in stu_pts))
+                if matched >= 1:
+                    return "near_miss_blocked"
+    except Exception:
+        pass
+
+    return "trap_punish"
+
+
+def diagnose_mistake_offline(
+    standard: ComputedStandardAnswer,
+    student_raw: str,
+    var_name: str = "x",
+    tangent_preview: Optional[dict[str, Any]] = None,
+) -> Optional[str]:
+    """Deterministic SymPy-grounded offline mistake diagnosis (zero LLM hallucination)."""
+    ptype = standard.problemType
+    var = sp.Symbol(var_name, real=True)
+    try:
+        if ptype == "derivative":
+            stu = parse_math_expr(student_raw, var_name)
+            std = parse_math_expr(standard.structured["derivativeSympy"], var_name)
+            orig = parse_math_expr(standard.exprSympy, var_name)
+
+            # 1. Exact opposite sign
+            if _symbolic_or_numeric_equal(stu, -std, var):
+                return "符号完全相反：你的结果恰好等于标准导数的相反数，请核对减号或三角函数求导（如 cos(x)' = -sin(x)）的正负号。"
+
+            # 2. Check ratio std / stu to detect missing chain-rule inner derivative or constant factor
+            try:
+                ratio = sp.simplify(std / stu)
+                if ratio.is_number and ratio != 1:
+                    return f"系数偏差：你的导函数与标准解恰好差了一个常数倍（倍数为 {ratio}），请检查求导时的系数或复合内层常数因子。"
+                if ratio.free_symbols and len(str(ratio)) <= 18:
+                    return f"疑似漏乘链式法则内层导数：标准解比你的结果多乘了一项因子（结构上相差 {ratio}），复合函数 f(g(x)) 别忘了乘以 g'(x)。"
+            except Exception:
+                pass
+
+            # 3. Product-rule partial miss for u * v
+            if isinstance(orig, sp.Mul):
+                var_factors = [a for a in orig.args if a.free_symbols]
+                if len(var_factors) >= 2:
+                    u = var_factors[0]
+                    v = sp.Mul(*var_factors[1:])
+                    const_part = sp.Mul(*[a for a in orig.args if not a.free_symbols]) if any(not a.free_symbols for a in orig.args) else sp.Integer(1)
+                    du_dv = sp.simplify(const_part * sp.diff(u, var) * sp.diff(v, var))
+                    term1 = sp.simplify(const_part * sp.diff(u, var) * v)
+                    term2 = sp.simplify(const_part * u * sp.diff(v, var))
+                    if _symbolic_or_numeric_equal(stu, du_dv, var):
+                        return "乘法法则误用：乘积求导不是 (uv)' = u'·v'，正确公式为 (uv)' = u'v + uv'。"
+                    if _symbolic_or_numeric_equal(stu, term1, var) or _symbolic_or_numeric_equal(stu, term2, var):
+                        return "乘法法则漏项：你只写出了 (uv)' = u'v + uv' 中的其中一项，请补全另一项求和。"
+
+            # 4. Tangent angle insight
+            if tangent_preview is not None:
+                return (
+                    f"切线校准偏斜 {tangent_preview['deltaAngleDeg']}°：在抽检点 x₀={tangent_preview['x0']} 处，"
+                    f"你的导函数给出斜率 {tangent_preview['studentSlope']}，与曲线真实切线不贴合，建议逐项复查系数与内层导数。"
+                )
+
+        elif ptype in ("extrema", "inflection"):
+            key = "extremaPoints" if ptype == "extrema" else "inflectionPoints"
+            cand_key = "criticalPoints" if ptype == "extrema" else "candidatePoints"
+            label = "极值点" if ptype == "extrema" else "拐点"
+            deriv_label = "一阶导 f'(x)=0" if ptype == "extrema" else "二阶导 f''(x)=0"
+
+            std_pts = sorted(float(item["xFloat"]) for item in standard.structured[key])
+            cand_pts = [float(sp.N(parse_math_expr(c, var_name))) for c in standard.structured.get(cand_key, [])]
+            stu_pts = _parse_point_set(student_raw, var_name)
+
+            if not std_pts and stu_pts:
+                hit_cand = any(any(abs(s - c) <= 1e-2 for c in cand_pts) for s in stu_pts)
+                if hit_cand:
+                    return f"经典陷阱命中：你找到的点确实满足 {deriv_label}，但该点左右两侧导数并未发生正负变号，因此它不是真正的{label}（应填 none）。"
+                return f"本题并无真正{label}，请检查 {deriv_label} 的实根以及两侧变号条件。"
+
+            if std_pts and not stu_pts:
+                return f"本题存在真正的{label}，请解方程 {deriv_label} 并验证其左右是否变号。"
+
+            matched = [s for s in stu_pts if any(abs(s - t) <= 1e-2 for t in std_pts)]
+            if len(matched) == len(stu_pts) and len(stu_pts) < len(std_pts):
+                return f"方向正确但漏解：你找对了 {len(matched)} 个{label}，但方程共有 {len(std_pts)} 个满足变号条件的点，请检查是否漏掉了 x=0 或另一侧实根。"
+            if len(matched) == len(std_pts) and len(stu_pts) > len(std_pts):
+                return f"多写了伪{label}：你已涵盖全部正确点，但多写的点未通过左右变号检验，请剔除伪点。"
+            if len(stu_pts) == len(std_pts) and all(abs(a + b) <= 1e-2 for a, b in zip(sorted(stu_pts), sorted([-x for x in std_pts]))):
+                return "坐标正负号解反了：你的每个结果都恰好与标准坐标互为相反数，请核对移项或因式分解符号。"
+
+        elif ptype == "definite_integral":
+            stu = parse_math_expr(student_raw, var_name)
+            v_stu = float(sp.N(stu))
+            v_std = float(standard.structured["floatValue"])
+            if math.isfinite(v_stu):
+                if abs(v_std) < 1e-6 and v_stu > 0.1:
+                    return "正负面积抵消陷阱：定积分是带符号的代数和，函数图像在 x 轴下方围成的贡献为负值，不能全部按正面积累加！"
+                if abs(v_std) > 1e-5 and abs(v_stu + v_std) / abs(v_std) <= 0.05:
+                    return "符号完全相反：你的结果恰好是标准积分值的相反数，疑似牛顿-莱布尼茨公式 F(b)-F(a) 代反了上下限，或原函数漏了负号。"
+                if abs(v_std) > 1e-5 and abs(v_stu - v_std) / abs(v_std) <= 0.35:
+                    return "数值非常接近标准解，大概率是上下限代入或分部积分第二项的常数系数出现了小误差，建议复核最后两步算术。"
+    except Exception:
+        return None
+    return None

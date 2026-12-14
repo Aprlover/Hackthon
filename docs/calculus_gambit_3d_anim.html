@@ -1,0 +1,1091 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>数理棋局 · 3D 十二动画准则实机效果</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      height: 356px;
+      border-radius: 12px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #111b33 0%, #060913 78%);
+      box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.25);
+      user-select: none;
+      touch-action: pan-y;
+      cursor: grab;
+    }
+    .stage-wrap:active { cursor: grabbing; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .btn-pill {
+      transition: transform 0.12s ease, opacity 0.15s ease, background-color 0.15s ease;
+    }
+    .btn-pill:active { transform: scale(0.95); }
+  </style>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1.5 space-y-2 min-w-0">
+    <!-- Single compact control row -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--card-border)] text-xs">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button id="btn-full" class="btn-pill px-2.5 py-1 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">
+          ▶ 完整3步必杀
+        </button>
+        <button id="btn-strike" class="btn-pill px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
+          ⚡ 激光爆碎
+        </button>
+        <button id="btn-integral" class="btn-pill px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
+          📊 积分浪涌
+        </button>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="btn-slow" class="btn-pill px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]" title="0.35倍速逐帧观察挤压、预备与65ms顿帧">
+          0.35x 慢放审片
+        </button>
+        <button id="btn-fast" class="btn-pill px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]" title="2.5倍速考前速通模式">
+          2.5x 速通
+        </button>
+      </div>
+    </div>
+
+    <!-- 3D Web/Canvas Stage -->
+    <div id="stage-wrap" class="stage-wrap">
+      <canvas id="stage"></canvas>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('stage');
+      const wrap = document.getElementById('stage-wrap');
+      const ctx = canvas.getContext('2d');
+
+      // ---------- Easing Functions (Principle 6: Slow In & Slow Out) ----------
+      const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+      const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const easeOutExpo = (t) => (t === 1 ? 1 : 1 - Math.pow(2, -10 * t));
+      const easeInQuad = (t) => t * t;
+      const easeOutBack = (t) => {
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      };
+      const easeOutElastic = (t) => {
+        if (t === 0 || t === 1) return t;
+        return Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1;
+      };
+
+      // ---------- 3D Vector & Perspective Camera ----------
+      const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      const cross = (a, b) => [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+      ];
+      const norm = (v) => {
+        const l = Math.hypot(v[0], v[1], v[2]) || 1;
+        return [v[0] / l, v[1] / l, v[2] / l];
+      };
+
+      let W = 640, H = 356, dpr = 1;
+      function resize() {
+        const rect = wrap.getBoundingClientRect();
+        W = Math.max(300, Math.round(rect.width));
+        H = Math.max(260, Math.round(rect.height));
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      window.addEventListener('themechange', () => {});
+
+      const cam = {
+        eye: [4.2, 5.2, 6.2],
+        target: [0.0, 0.7, -0.1],
+        fov: 40,
+        userYaw: 0,
+        shakeTrauma: 0,
+        shakeTime: 0,
+        basis: null,
+      };
+
+      function updateCameraBasis() {
+        // Apply subtle drag yaw around target
+        const rel = sub(cam.eye, cam.target);
+        const cy = Math.cos(cam.userYaw), sy = Math.sin(cam.userYaw);
+        let rx = rel[0] * cy - rel[2] * sy;
+        let rz = rel[0] * sy + rel[2] * cy;
+        let eye = [cam.target[0] + rx, cam.eye[1], cam.target[2] + rz];
+
+        // Camera trauma shake (Principle 10: Exaggeration & Weight)
+        const s = cam.shakeTrauma * cam.shakeTrauma;
+        let target = [...cam.target];
+        if (s > 0.0005) {
+          const st = cam.shakeTime * 58;
+          const ox = Math.sin(st * 1.13) * 0.24 * s;
+          const oy = Math.cos(st * 1.67) * 0.20 * s;
+          const oz = Math.sin(st * 0.89) * 0.14 * s;
+          eye[0] += ox; eye[1] += oy; eye[2] += oz;
+          target[0] += ox * 0.45; target[1] += oy * 0.45;
+        }
+
+        const forward = norm(sub(target, eye));
+        const right = norm(cross(forward, [0, 1, 0]));
+        const up = cross(right, forward);
+        const f = (H * 0.5) / Math.tan((cam.fov * Math.PI) / 360);
+        cam.basis = { eye, forward, right, up, f };
+      }
+
+      function project(x, y, z) {
+        const b = cam.basis;
+        const dx = x - b.eye[0], dy = y - b.eye[1], dz = z - b.eye[2];
+        const cz = dx * b.forward[0] + dy * b.forward[1] + dz * b.forward[2];
+        if (cz <= 0.2) return null;
+        const cx = dx * b.right[0] + dy * b.right[1] + dz * b.right[2];
+        const cy = dx * b.up[0] + dy * b.up[1] + dz * b.up[2];
+        const scale = b.f / cz;
+        return { x: W * 0.5 + cx * scale, y: H * 0.52 - cy * scale, z: cz, s: scale };
+      }
+
+      // ---------- 3D Geometry Builders (Lathe Chess Pieces) ----------
+      function buildLatheQuads(profile, segs, pos, scaleY, tiltZ, tiltX, yaw = 0) {
+        // Volume-preserving Squash & Stretch (Principle 1)
+        const sxz = 1 / Math.sqrt(Math.max(0.45, scaleY));
+        const sy = scaleY;
+        const cZ = Math.cos(tiltZ), sZ = Math.sin(tiltZ);
+        const cX = Math.cos(tiltX), sX = Math.sin(tiltX);
+        const cY = Math.cos(yaw), sY = Math.sin(yaw);
+
+        const tf = (vx, vy, vz) => {
+          let x = vx * sxz, y = vy * sy, z = vz * sxz;
+          // Yaw
+          let x0 = x * cY - z * sY, z0 = x * sY + z * cY;
+          x = x0; z = z0;
+          // Tilt Z & X around base pivot (y=0)
+          let x1 = x * cZ - y * sZ, y1 = x * sZ + y * cZ;
+          x = x1; y = y1;
+          let y2 = y * cX - z * sX, z2 = y * sX + z * cX;
+          return [x + pos[0], y2 + pos[1], z2 + pos[2]];
+        };
+
+        const rings = [];
+        for (let i = 0; i < profile.length; i++) {
+          const [r, h] = profile[i];
+          const ring = [];
+          for (let j = 0; j < segs; j++) {
+            const ang = (j / segs) * Math.PI * 2;
+            ring.push(tf(Math.cos(ang) * r, h, Math.sin(ang) * r));
+          }
+          rings.push(ring);
+        }
+
+        const faces = [];
+        for (let i = 0; i < rings.length - 1; i++) {
+          for (let j = 0; j < segs; j++) {
+            const jn = (j + 1) % segs;
+            faces.push([rings[i][j], rings[i][jn], rings[i + 1][jn], rings[i + 1][j]]);
+          }
+        }
+        return faces;
+      }
+
+      // White Rook profile (radius, height)
+      const ROOK_PROFILE = [
+        [0.44, 0.0], [0.46, 0.12], [0.36, 0.24], [0.27, 0.42],
+        [0.24, 1.05], [0.35, 1.24], [0.38, 1.48], [0.30, 1.48],
+      ];
+
+      // Black Obsidian Trap-Knight profile (sharp angular dark crystal crown)
+      const KNIGHT_PROFILE = [
+        [0.46, 0.0], [0.48, 0.14], [0.34, 0.28], [0.26, 0.56],
+        [0.36, 0.96], [0.30, 1.32], [0.16, 1.54], [0.02, 1.62],
+      ];
+
+      function shadePoly(pts, baseRgb, rimRgb, lightDir, emissiveBoost = 0) {
+        const e1 = sub(pts[1], pts[0]);
+        const e2 = sub(pts[2], pts[0]);
+        const n = norm(cross(e1, e2));
+        // Backface check relative to camera
+        const center = [
+          (pts[0][0] + pts[2][0]) * 0.5,
+          (pts[0][1] + pts[2][1]) * 0.5,
+          (pts[0][2] + pts[2][2]) * 0.5,
+        ];
+        const toCam = norm(sub(cam.basis.eye, center));
+        let ndv = dot(n, toCam);
+        const normal = ndv < 0 ? [-n[0], -n[1], -n[2]] : n;
+        ndv = Math.abs(ndv);
+
+        const diff = Math.max(0, dot(normal, lightDir));
+        const rim = Math.pow(1 - clamp(ndv, 0, 1), 2.2);
+        const halfV = norm([lightDir[0] + toCam[0], lightDir[1] + toCam[1], lightDir[2] + toCam[2]]);
+        const spec = Math.pow(Math.max(0, dot(normal, halfV)), 20) * 0.65;
+
+        const r = clamp(Math.round(baseRgb[0] * (0.28 + diff * 0.72) + rimRgb[0] * rim * 0.75 + 255 * spec + rimRgb[0] * emissiveBoost), 0, 255);
+        const g = clamp(Math.round(baseRgb[1] * (0.28 + diff * 0.72) + rimRgb[1] * rim * 0.75 + 255 * spec + rimRgb[1] * emissiveBoost), 0, 255);
+        const b = clamp(Math.round(baseRgb[2] * (0.28 + diff * 0.72) + rimRgb[2] * rim * 0.75 + 255 * spec + rimRgb[2] * emissiveBoost), 0, 255);
+        return `rgb(${r},${g},${b})`;
+      }
+
+      // ---------- Simulation State & Particle Pools ----------
+      const LIGHT_DIR = norm([-0.55, 0.85, 0.45]);
+      const ROOK_START = [-2.7, 0, 1.7];
+      const ROOK_FIRE = [-1.85, 0, 0.75];
+      const KNIGHT_POS = [1.85, 0, -0.75];
+
+      const state = {
+        mode: 'full', // full | strike | integral
+        speed: 1.0,
+        t: 0,
+        duration: 5.2,
+        hitstopLeft: 0,
+        flashAlpha: 0,
+        rook: { pos: [...ROOK_START], sy: 1, tiltZ: 0, tiltX: 0, charge: 0 },
+        knight: { alive: true, sy: 1, shake: 0, hitGlow: 0 },
+        laser: { active: false, progress: 0, widthMul: 1, alpha: 0 },
+        integralReveal: 0,
+        slammed: false,
+        shattered: false,
+        waveRings: [],
+        shards: [],
+        sparks: [],
+        chargeParticles: [],
+        dust: [],
+        principleLabel: '等待出招',
+        phaseBadge: '第2局 · 拐点的伪装',
+      };
+
+      // Ambient drifting gold dust (Principle 12: Appeal)
+      for (let i = 0; i < 28; i++) {
+        state.dust.push({
+          x: (Math.random() - 0.5) * 7.2,
+          y: 0.3 + Math.random() * 3.0,
+          z: (Math.random() - 0.5) * 7.2,
+          vy: 0.08 + Math.random() * 0.14,
+          phase: Math.random() * Math.PI * 2,
+          size: 1.0 + Math.random() * 1.5,
+        });
+      }
+
+      function spawnShockwave(x, z, color, maxR = 2.4) {
+        state.waveRings.push({ x, z, r: 0.25, maxR, alpha: 1, color });
+      }
+
+      function spawnSparks(pos, count, color, speedMin, speedMax, dirBias = [0, 0.8, 0]) {
+        for (let i = 0; i < count; i++) {
+          const theta = Math.random() * Math.PI * 2;
+          const sp = lerp(speedMin, speedMax, Math.random());
+          state.sparks.push({
+            x: pos[0], y: pos[1], z: pos[2],
+            vx: Math.cos(theta) * sp + dirBias[0] * (0.4 + Math.random()),
+            vy: (1.8 + Math.random() * 3.6) + dirBias[1],
+            vz: Math.sin(theta) * sp + dirBias[2] * (0.4 + Math.random()),
+            life: 1.0,
+            decay: 0.9 + Math.random() * 0.8,
+            color,
+            size: 1.6 + Math.random() * 2.2,
+          });
+        }
+      }
+
+      function shatterKnight() {
+        state.knight.alive = false;
+        state.shards = [];
+        const blastDir = norm(sub(KNIGHT_POS, ROOK_FIRE));
+        // 26 3D irregular obsidian & glowing-ember shards (Principle 10: Exaggeration)
+        for (let i = 0; i < 26; i++) {
+          const h = 0.15 + Math.random() * 1.35;
+          const ang = Math.random() * Math.PI * 2;
+          const rad = Math.random() * 0.34;
+          const speed = 2.8 + Math.random() * 5.2;
+          state.shards.push({
+            x: KNIGHT_POS[0] + Math.cos(ang) * rad,
+            y: h,
+            z: KNIGHT_POS[2] + Math.sin(ang) * rad,
+            vx: blastDir[0] * speed * (0.65 + Math.random() * 0.8) + (Math.random() - 0.5) * 3.8,
+            vy: 2.2 + Math.random() * 4.8,
+            vz: blastDir[2] * speed * (0.65 + Math.random() * 0.8) + (Math.random() - 0.5) * 3.8,
+            rx: Math.random() * 6, ry: Math.random() * 6,
+            vrx: (Math.random() - 0.5) * 14,
+            vry: (Math.random() - 0.5) * 14,
+            size: 0.12 + Math.random() * 0.16,
+            ember: Math.random() < 0.45,
+            life: 1.0,
+          });
+        }
+        spawnShockwave(KNIGHT_POS[0], KNIGHT_POS[2], '#ff3355', 3.1);
+        spawnShockwave(KNIGHT_POS[0], KNIGHT_POS[2], '#00e5ff', 2.2);
+        spawnSparks([KNIGHT_POS[0], 0.95, KNIGHT_POS[2]], 38, '#ff6b4a', 1.5, 5.5, [blastDir[0] * 3, 1.2, blastDir[2] * 3]);
+        spawnSparks([KNIGHT_POS[0], 0.95, KNIGHT_POS[2]], 22, '#00f0ff', 1.0, 4.2, [blastDir[0] * 2, 1.5, blastDir[2] * 2]);
+      }
+
+      function resetSequence(mode) {
+        state.mode = mode;
+        state.t = mode === 'strike' ? 1.15 : mode === 'integral' ? 3.25 : 0;
+        state.hitstopLeft = 0;
+        state.flashAlpha = 0;
+        state.slammed = mode !== 'full';
+        state.shattered = mode === 'integral';
+        state.rook = {
+          pos: mode === 'full' ? [...ROOK_START] : [...ROOK_FIRE],
+          sy: 1, tiltZ: 0, tiltX: 0, charge: 0,
+        };
+        state.knight = { alive: mode !== 'integral', sy: 1, shake: 0, hitGlow: 0 };
+        state.laser = { active: false, progress: 0, widthMul: 1, alpha: 0 };
+        state.integralReveal = 0;
+        state.waveRings = [];
+        state.shards = [];
+        state.sparks = [];
+        state.chargeParticles = [];
+        cam.shakeTrauma = 0;
+      }
+
+      // ---------- Cubic Function y = f(x) in 3D Space ----------
+      // World x in [-2.6, 2.6] maps math u in [-1.1, 2.5], curve sits along z = -1.45
+      function curveY(u) {
+        // Scaled visually clean cubic with clear local max at u=0, local min at u=2
+        const raw = 0.26 * (u * u * u - 3 * u * u) + 1.55;
+        return clamp(raw, 0.35, 2.65);
+      }
+
+      // ---------- Timeline Update (12 Principles Choreography) ----------
+      function updateTimeline(dt) {
+        // Hitstop freezes main choreography for 65ms on exact impact!
+        if (state.hitstopLeft > 0) {
+          state.hitstopLeft -= dt;
+          state.flashAlpha = Math.max(0, state.flashAlpha - dt * 3.8);
+          cam.shakeTime += dt;
+          return;
+        }
+
+        const simDt = dt * state.speed;
+        state.t += simDt;
+        cam.shakeTime += dt;
+        cam.shakeTrauma = Math.max(0, cam.shakeTrauma - dt * 1.45);
+        state.flashAlpha = Math.max(0, state.flashAlpha - dt * 4.2);
+
+        const t = state.t;
+
+        // Default camera targets
+        let goalEye = [4.1, 5.1, 6.2];
+        let goalTarget = [0.0, 0.78, -0.15];
+        let goalFov = 40;
+
+        // --- ACT 1 (0.00 - 1.15s): Arcs + Squash & Stretch + Heavy Slam ---
+        if (t < 1.15) {
+          state.phaseBadge = '步骤 1/3 · 白棋弧线落位';
+          if (t < 0.22) {
+            const p = easeInOutCubic(t / 0.22);
+            state.principleLabel = '准则①② 预备蓄力 + 挤压形变 (Anticipation & Squash)';
+            state.rook.pos = [...ROOK_START];
+            state.rook.sy = lerp(1.0, 0.74, p);
+            state.rook.tiltZ = lerp(0, 0.14, p);
+          } else if (t < 0.78) {
+            const p = (t - 0.22) / 0.56;
+            const ep = easeInOutCubic(p);
+            // Parabolic arc with slight hang-time near apex
+            const arcY = Math.sin(p * Math.PI) * 2.15;
+            state.principleLabel = '准则⑦ 抛物线弧线跃迁 + 滞空拉伸 (Arcs & Stretch)';
+            state.rook.pos = [
+              lerp(ROOK_START[0], ROOK_FIRE[0], ep),
+              arcY,
+              lerp(ROOK_START[2], ROOK_FIRE[2], ep),
+            ];
+            state.rook.sy = 1.0 + Math.sin(p * Math.PI) * 0.26;
+            state.rook.tiltZ = lerp(-0.22, 0.22, p);
+          } else {
+            const p = clamp((t - 0.78) / 0.37, 0, 1);
+            state.rook.pos = [...ROOK_FIRE];
+            if (!state.slammed) {
+              state.slammed = true;
+              cam.shakeTrauma = 0.52;
+              spawnShockwave(ROOK_FIRE[0], ROOK_FIRE[2], '#00e5ff', 2.2);
+              spawnSparks([ROOK_FIRE[0], 0.08, ROOK_FIRE[2]], 18, '#ffd166', 1.2, 3.6, [0, 0.4, 0]);
+            }
+            state.principleLabel = '准则①⑤ 重砸落地挤压回弹 + 冲击波 (Follow Through)';
+            state.rook.sy = p < 0.25 ? lerp(0.70, 1.12, p / 0.25) : lerp(1.12, 1.0, easeOutElastic((p - 0.25) / 0.75));
+            state.rook.tiltZ = lerp(0.18, 0, easeOutCubic(p));
+          }
+        }
+        // --- ACT 2 (1.15 - 3.25s): Staging Camera + Anticipation + Laser + 65ms Hitstop + Shatter ---
+        else if (t < 3.25) {
+          state.phaseBadge = '步骤 2/3 · 二阶导定理反驳';
+          state.rook.pos = [...ROOK_FIRE];
+
+          // Staging Hero Camera Push (Principle 3: Staging)
+          const camIn = easeInOutCubic(clamp((t - 1.15) / 0.52, 0, 1));
+          const camOut = easeInOutCubic(clamp((t - 2.85) / 0.40, 0, 1));
+          const stageWeight = camIn * (1 - camOut);
+          goalEye = [lerp(4.1, -1.65, stageWeight), lerp(5.1, 2.75, stageWeight), lerp(6.2, 5.15, stageWeight)];
+          goalTarget = [lerp(0.0, 0.45, stageWeight), lerp(0.78, 0.92, stageWeight), lerp(-0.15, -0.25, stageWeight)];
+          goalFov = lerp(40, 33, stageWeight);
+
+          if (t < 1.92) {
+            const p = easeInOutCubic(clamp((t - 1.30) / 0.62, 0, 1));
+            state.principleLabel = '准则②③ 舞台英雄推镜 + 后仰聚能前摇 (Staging & Anticipation)';
+            state.rook.sy = lerp(1.0, 0.79, p);
+            state.rook.tiltZ = lerp(0, 0.25, p); // Lean back away from target
+            state.rook.charge = p;
+            state.knight.shake = p * 0.03;
+            // Inward suction particles around Rook crown
+            if (Math.random() < 0.65 && p > 0.15) {
+              const a = Math.random() * Math.PI * 2;
+              const dist = 0.8 + Math.random() * 0.7;
+              state.chargeParticles.push({
+                x: ROOK_FIRE[0] + Math.cos(a) * dist,
+                y: 1.35 + (Math.random() - 0.5) * 0.9,
+                z: ROOK_FIRE[2] + Math.sin(a) * dist,
+                life: 1.0,
+              });
+            }
+          } else if (t < 2.02) {
+            // Blistering fast laser travel (0.10s)
+            const p = easeOutExpo((t - 1.92) / 0.10);
+            state.principleLabel = '准则⑨ 快打慢收 · 切线激光瞬贯 (Timing)';
+            state.rook.sy = lerp(0.79, 1.16, p);
+            state.rook.tiltZ = lerp(0.25, -0.16, p);
+            state.rook.charge = 1.0;
+            state.laser = { active: true, progress: p, widthMul: 1.35, alpha: 1 };
+            state.knight.hitGlow = p;
+          } else {
+            // Exact impact trigger -> 65ms HITSTOP + SHATTER!
+            if (!state.shattered) {
+              state.shattered = true;
+              state.hitstopLeft = 0.065; // Real 65ms Hitstop!
+              state.flashAlpha = 0.85;
+              cam.shakeTrauma = 1.0;
+              state.laser = { active: true, progress: 1, widthMul: 2.5, alpha: 1 };
+              shatterKnight();
+            }
+            const p = clamp((t - 2.02) / 1.23, 0, 1);
+            state.principleLabel = '准则⑨⑩ 65ms 打击顿帧 + 镜头震动 + 26块黑棋3D爆碎 (Hitstop & Exaggeration)';
+            // Recoil slide & elastic recovery (Principle 5: Follow Through)
+            const recoil = Math.exp(-p * 6.5) * Math.cos(p * 18) * 0.22;
+            const recoilDir = norm(sub(ROOK_FIRE, KNIGHT_POS));
+            state.rook.pos = [
+              ROOK_FIRE[0] + recoilDir[0] * Math.max(0, recoil),
+              0,
+              ROOK_FIRE[2] + recoilDir[2] * Math.max(0, recoil),
+            ];
+            state.rook.sy = 1 + Math.exp(-p * 6) * Math.sin(p * 20) * 0.14;
+            state.rook.tiltZ = Math.exp(-p * 5) * 0.22;
+            state.rook.charge = Math.max(0, 1 - p * 3.5);
+            // FOV punch recovery
+            goalFov -= Math.exp(-p * 9) * 3.8;
+            // Laser fade out
+            const lp = clamp((t - 2.02) / 0.36, 0, 1);
+            state.laser = {
+              active: lp < 1,
+              progress: 1,
+              widthMul: lerp(2.5, 0.2, easeOutCubic(lp)),
+              alpha: 1 - lp,
+            };
+          }
+        }
+        // --- ACT 3 (3.25 - 5.20s): Integral Energy Prisms Wave Surge (Secondary Action) ---
+        else {
+          state.phaseBadge = '步骤 3/3 · 定积分能量阵破局';
+          state.rook.pos = [...ROOK_FIRE];
+          state.rook.sy = 1 + Math.sin(t * 2.6) * 0.015;
+          state.rook.tiltZ = 0;
+          state.laser.active = false;
+
+          const p = clamp((t - 3.25) / 1.15, 0, 1);
+          state.integralReveal = p;
+          if (p < 0.99) {
+            state.principleLabel = '准则⑥⑧ 定积分3D光柱波浪浪涌 + 弹性回弹 (Secondary Action)';
+          } else {
+            state.principleLabel = '准则⑫ 破局通关 · 待机微光呼吸与浮尘 (Appeal · 可拖拽视角)';
+          }
+
+          // Gentle panoramic float
+          goalEye = [4.1 + Math.sin(t * 0.55) * 0.35, 5.15, 6.15 + Math.cos(t * 0.45) * 0.25];
+          goalTarget = [0.0, 0.85, -0.35];
+          goalFov = 40;
+        }
+
+        // Smooth camera tracking
+        const camLerp = 1 - Math.exp(-dt * 7.5);
+        for (let i = 0; i < 3; i++) {
+          cam.eye[i] = lerp(cam.eye[i], goalEye[i], camLerp);
+          cam.target[i] = lerp(cam.target[i], goalTarget[i], camLerp);
+        }
+        cam.fov = lerp(cam.fov, goalFov, camLerp);
+
+        // Update charge suction particles
+        for (let i = state.chargeParticles.length - 1; i >= 0; i--) {
+          const cp = state.chargeParticles[i];
+          cp.x = lerp(cp.x, ROOK_FIRE[0], dt * 7);
+          cp.y = lerp(cp.y, 1.38, dt * 7);
+          cp.z = lerp(cp.z, ROOK_FIRE[2], dt * 7);
+          cp.life -= dt * 2.6;
+          if (cp.life <= 0) state.chargeParticles.splice(i, 1);
+        }
+
+        // Update 3D tumbling shards with gravity & chessboard bounce
+        const physDt = simDt;
+        for (let i = state.shards.length - 1; i >= 0; i--) {
+          const sh = state.shards[i];
+          sh.vy -= 17.5 * physDt;
+          sh.x += sh.vx * physDt;
+          sh.y += sh.vy * physDt;
+          sh.z += sh.vz * physDt;
+          sh.rx += sh.vrx * physDt;
+          sh.ry += sh.vry * physDt;
+          if (sh.y < sh.size * 0.45) {
+            sh.y = sh.size * 0.45;
+            if (Math.abs(sh.vy) > 1.2) {
+              sh.vy = -sh.vy * 0.44;
+              sh.vx *= 0.72;
+              sh.vz *= 0.72;
+              sh.vrx *= 0.7;
+              sh.vry *= 0.7;
+            } else {
+              sh.vy = 0;
+              sh.vx *= 0.85;
+              sh.vz *= 0.85;
+              sh.vrx *= 0.8;
+              sh.vry *= 0.8;
+            }
+          }
+          sh.life -= physDt * 0.36;
+          if (sh.life <= 0) state.shards.splice(i, 1);
+        }
+
+        // Update sparks
+        for (let i = state.sparks.length - 1; i >= 0; i--) {
+          const sp = state.sparks[i];
+          sp.vy -= 14 * physDt;
+          sp.x += sp.vx * physDt;
+          sp.y += sp.vy * physDt;
+          sp.z += sp.vz * physDt;
+          if (sp.y < 0.02) { sp.y = 0.02; sp.vy = -sp.vy * 0.35; sp.vx *= 0.7; sp.vz *= 0.7; }
+          sp.life -= sp.decay * physDt;
+          if (sp.life <= 0) state.sparks.splice(i, 1);
+        }
+
+        // Update shockwaves
+        for (let i = state.waveRings.length - 1; i >= 0; i--) {
+          const wr = state.waveRings[i];
+          wr.r = lerp(wr.r, wr.maxR, physDt * 5.2);
+          wr.alpha -= physDt * 1.45;
+          if (wr.alpha <= 0) state.waveRings.splice(i, 1);
+        }
+
+        // Update ambient dust
+        for (const d of state.dust) {
+          d.y += d.vy * dt;
+          if (d.y > 3.5) d.y = 0.25;
+        }
+      }
+
+      // ---------- Drawing Helpers ----------
+      function fillQuad3D(pts, fillStyle, strokeStyle = null, lineWidth = 1) {
+        const p2 = pts.map((p) => project(p[0], p[1], p[2]));
+        if (p2.some((p) => !p)) return;
+        ctx.beginPath();
+        ctx.moveTo(p2[0].x, p2[0].y);
+        for (let i = 1; i < p2.length; i++) ctx.lineTo(p2[i].x, p2[i].y);
+        ctx.closePath();
+        if (fillStyle) { ctx.fillStyle = fillStyle; ctx.fill(); }
+        if (strokeStyle) { ctx.strokeStyle = strokeStyle; ctx.lineWidth = lineWidth; ctx.stroke(); }
+      }
+
+      function drawChessboard() {
+        // Outer brushed-gold beveled pedestal rim
+        fillQuad3D(
+          [[-3.68, -0.14, -3.68], [3.68, -0.14, -3.68], [3.68, -0.14, 3.68], [-3.68, -0.14, 3.68]],
+          '#0c101c', 'rgba(212,175,55,0.55)', 1.5
+        );
+        fillQuad3D(
+          [[-3.56, -0.02, -3.56], [3.56, -0.02, -3.56], [3.56, -0.02, 3.56], [-3.56, -0.02, 3.56]],
+          '#111827', 'rgba(212,175,55,0.75)', 1.2
+        );
+
+        // 7x7 obsidian-slate grid
+        const N = 7, half = 3.5;
+        for (let ix = 0; ix < N; ix++) {
+          for (let iz = 0; iz < N; iz++) {
+            const x0 = -half + ix, z0 = -half + iz;
+            const cx = x0 + 0.5, cz = z0 + 0.5;
+            const light = (ix + iz) % 2 === 0;
+            let fill = light ? 'rgba(30, 42, 66, 0.92)' : 'rgba(11, 16, 29, 0.96)';
+
+            // Highlight crimson tile under Black Knight
+            const distK = Math.hypot(cx - KNIGHT_POS[0], cz - KNIGHT_POS[2]);
+            if (distK < 0.72) {
+              const glow = state.knight.alive ? 0.35 + 0.15 * Math.sin(state.t * 5) : 0.14;
+              fill = `rgba(220, 38, 72, ${glow})`;
+            }
+            // Highlight tiles swept by laser
+            if (state.laser.active) {
+              const lx = lerp(ROOK_FIRE[0], KNIGHT_POS[0], state.laser.progress);
+              const lz = lerp(ROOK_FIRE[2], KNIGHT_POS[2], state.laser.progress);
+              // Distance to segment
+              const vx = lx - ROOK_FIRE[0], vz = lz - ROOK_FIRE[2];
+              const len2 = vx * vx + vz * vz + 0.0001;
+              const u = clamp(((cx - ROOK_FIRE[0]) * vx + (cz - ROOK_FIRE[2]) * vz) / len2, 0, 1);
+              const px = ROOK_FIRE[0] + u * vx, pz = ROOK_FIRE[2] + u * vz;
+              if (Math.hypot(cx - px, cz - pz) < 0.62) {
+                fill = `rgba(0, 229, 255, ${0.35 * state.laser.alpha})`;
+              }
+            }
+
+            fillQuad3D(
+              [[x0, 0, z0], [x0 + 1, 0, z0], [x0 + 1, 0, z0 + 1], [x0, 0, z0 + 1]],
+              fill, 'rgba(148, 163, 184, 0.09)', 0.7
+            );
+          }
+        }
+
+        // Glowing cyan coordinate axes X / Y on board
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const ax1 = project(-3.3, 0.02, 0), ax2 = project(3.3, 0.02, 0);
+        const az1 = project(0, 0.02, -3.3), az2 = project(0, 0.02, 3.3);
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.38)';
+        ctx.lineWidth = 1.6;
+        if (ax1 && ax2) { ctx.beginPath(); ctx.moveTo(ax1.x, ax1.y); ctx.lineTo(ax2.x, ax2.y); ctx.stroke(); }
+        if (az1 && az2) { ctx.beginPath(); ctx.moveTo(az1.x, az1.y); ctx.lineTo(az2.x, az2.y); ctx.stroke(); }
+        ctx.restore();
+
+        // Shockwave rings (Principle 8: Secondary Action)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (const wr of state.waveRings) {
+          ctx.beginPath();
+          const segs = 32;
+          let started = false;
+          for (let i = 0; i <= segs; i++) {
+            const a = (i / segs) * Math.PI * 2;
+            const pt = project(wr.x + Math.cos(a) * wr.r, 0.03, wr.z + Math.sin(a) * wr.r);
+            if (!pt) continue;
+            if (!started) { ctx.moveTo(pt.x, pt.y); started = true; } else ctx.lineTo(pt.x, pt.y);
+          }
+          ctx.strokeStyle = wr.color;
+          ctx.globalAlpha = clamp(wr.alpha, 0, 1);
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawIntegralAndCurve() {
+        const zPlane = -1.45;
+        const bars = 12;
+
+        // 1. 3D Integral Energy Prisms (staggered wave surge with easeOutBack)
+        if (state.integralReveal > 0.001) {
+          const prismFaces = [];
+          for (let i = 0; i < bars; i++) {
+            const stagger = i / (bars + 4);
+            const localP = clamp((state.integralReveal - stagger * 0.55) / 0.45, 0, 1);
+            if (localP <= 0) continue;
+            const grow = Math.max(0.01, easeOutBack(localP));
+            const u0 = -0.2 + (i / bars) * 2.2;
+            const u1 = -0.2 + ((i + 0.84) / bars) * 2.2;
+            const x0 = -1.6 + (i / bars) * 3.1;
+            const x1 = -1.6 + ((i + 0.84) / bars) * 3.1;
+            const h = curveY((u0 + u1) * 0.5) * grow;
+            const z0 = zPlane - 0.24, z1 = zPlane + 0.24;
+
+            // Front, side, top translucent emerald-cyan faces
+            const quads = [
+              { pts: [[x0, 0, z1], [x1, 0, z1], [x1, h, z1], [x0, h, z1]], fill: 'rgba(16, 215, 195, 0.24)', stroke: 'rgba(52, 245, 220, 0.55)' },
+              { pts: [[x1, 0, z0], [x1, 0, z1], [x1, h, z1], [x1, h, z0]], fill: 'rgba(0, 180, 216, 0.18)', stroke: 'rgba(0, 229, 255, 0.45)' },
+              { pts: [[x0, h, z0], [x1, h, z0], [x1, h, z1], [x0, h, z1]], fill: 'rgba(94, 255, 236, 0.48)', stroke: 'rgba(180, 255, 248, 0.85)' },
+            ];
+            for (const q of quads) {
+              const p0 = project(q.pts[0][0], q.pts[0][1], q.pts[0][2]);
+              const p2 = project(q.pts[2][0], q.pts[2][1], q.pts[2][2]);
+              if (p0 && p2) prismFaces.push({ ...q, depth: (p0.z + p2.z) * 0.5 });
+            }
+          }
+          prismFaces.sort((a, b) => b.depth - a.depth);
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          for (const f of prismFaces) fillQuad3D(f.pts, f.fill, f.stroke, 0.9);
+          ctx.restore();
+        }
+
+        // 2. Floating Luminous 3D Cubic Curve y = f(x)
+        const steps = 42;
+        const curvePts = [];
+        for (let i = 0; i <= steps; i++) {
+          const frac = i / steps;
+          const u = lerp(-1.05, 2.55, frac);
+          const wx = lerp(-2.45, 2.45, frac);
+          const wy = curveY(u);
+          const pt = project(wx, wy, zPlane);
+          if (pt) curvePts.push(pt);
+        }
+        if (curvePts.length > 2) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          // Outer neon bloom pass
+          ctx.beginPath();
+          ctx.moveTo(curvePts[0].x, curvePts[0].y);
+          for (let i = 1; i < curvePts.length; i++) ctx.lineTo(curvePts[i].x, curvePts[i].y);
+          ctx.strokeStyle = 'rgba(0, 229, 255, 0.28)';
+          ctx.lineWidth = 8;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          // Core electric line
+          ctx.strokeStyle = '#7bf8ff';
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          // Stationary point indicator at local maximum u = 0
+          const maxPt = project(lerp(-2.45, 2.45, (0 - (-1.05)) / 3.6), curveY(0), zPlane);
+          if (maxPt) {
+            ctx.beginPath();
+            ctx.arc(maxPt.x, maxPt.y, 4.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.font = '600 12px system-ui, sans-serif';
+            ctx.fillStyle = 'rgba(186, 248, 255, 0.92)';
+            ctx.fillText('y = f(x)', maxPt.x + 12, maxPt.y - 10);
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawPiecesAndShards() {
+        const drawList = [];
+
+        // Soft contact shadows under pieces (Principle 11: Solid Drawing)
+        const drawShadow = (pos, radius, alpha) => {
+          const p = project(pos[0], 0.01, pos[2]);
+          if (!p) return;
+          ctx.save();
+          ctx.fillStyle = `rgba(0,0,0,${alpha})`;
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, radius * p.s, radius * p.s * 0.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        };
+        drawShadow(state.rook.pos, Math.max(0.25, 0.56 - state.rook.pos[1] * 0.11), clamp(0.55 - state.rook.pos[1] * 0.16, 0.12, 0.55));
+        if (state.knight.alive) drawShadow(KNIGHT_POS, 0.58, 0.6);
+
+        // Build White Rook faces
+        const rookFaces = buildLatheQuads(
+          ROOK_PROFILE, 12,
+          state.rook.pos,
+          state.rook.sy,
+          state.rook.tiltZ,
+          state.rook.tiltX,
+          state.t * 0.12
+        );
+        for (const pts of rookFaces) {
+          const p0 = project(pts[0][0], pts[0][1], pts[0][2]);
+          const p2 = project(pts[2][0], pts[2][1], pts[2][2]);
+          if (!p0 || !p2) continue;
+          const color = shadePoly(pts, [225, 240, 255], [0, 235, 255], LIGHT_DIR, state.rook.charge * 0.32);
+          drawList.push({ pts, fill: color, stroke: 'rgba(180,245,255,0.22)', depth: (p0.z + p2.z) * 0.5 });
+        }
+
+        // Build Black Obsidian Knight faces
+        if (state.knight.alive) {
+          const kx = KNIGHT_POS[0] + (Math.random() - 0.5) * state.knight.shake;
+          const kz = KNIGHT_POS[2] + (Math.random() - 0.5) * state.knight.shake;
+          const knightFaces = buildLatheQuads(
+            KNIGHT_PROFILE, 8,
+            [kx, 0, kz],
+            state.knight.sy,
+            0, 0, -0.4
+          );
+          for (const pts of knightFaces) {
+            const p0 = project(pts[0][0], pts[0][1], pts[0][2]);
+            const p2 = project(pts[2][0], pts[2][1], pts[2][2]);
+            if (!p0 || !p2) continue;
+            const color = shadePoly(pts, [42, 46, 62], [255, 51, 85], LIGHT_DIR, state.knight.hitGlow * 0.55);
+            drawList.push({ pts, fill: color, stroke: 'rgba(255,75,110,0.34)', depth: (p0.z + p2.z) * 0.5 });
+          }
+        }
+
+        // Build 3D Shattered Obsidian Shards
+        for (const sh of state.shards) {
+          const s = sh.size;
+          const cr = Math.cos(sh.rx), sr = Math.sin(sh.rx);
+          const cy = Math.cos(sh.ry), sy = Math.sin(sh.ry);
+          const verts = [
+            [-s, -s * 0.6, 0], [s, -s * 0.4, s * 0.5], [0, s, -s * 0.4], [-s * 0.4, s * 0.3, -s]
+          ].map(([vx, vy, vz]) => {
+            const x1 = vx * cy - vz * sy, z1 = vx * sy + vz * cy;
+            const y2 = vy * cr - z1 * sr, z2 = vy * sr + z1 * cr;
+            return [sh.x + x1, sh.y + y2, sh.z + z2];
+          });
+          const pCenter = project(sh.x, sh.y, sh.z);
+          if (!pCenter) continue;
+          const alpha = clamp(sh.life, 0, 1);
+          const fill = sh.ember
+            ? `rgba(255, 84, 72, ${alpha})`
+            : `rgba(38, 44, 64, ${alpha})`;
+          const stroke = sh.ember
+            ? `rgba(255, 224, 130, ${alpha})`
+            : `rgba(255, 65, 105, ${alpha * 0.7})`;
+          drawList.push({ pts: [verts[0], verts[1], verts[2]], fill, stroke, depth: pCenter.z });
+        }
+
+        // Depth-sort back to front
+        drawList.sort((a, b) => b.depth - a.depth);
+        for (const item of drawList) {
+          fillQuad3D(item.pts, item.fill, item.stroke, 0.8);
+        }
+
+        // Floating Crimson Tag above Black Knight
+        if (state.knight.alive) {
+          const tagPt = project(KNIGHT_POS[0], 1.98, KNIGHT_POS[2]);
+          if (tagPt) {
+            ctx.save();
+            const tw = 56, th = 20;
+            ctx.fillStyle = 'rgba(185, 28, 58, 0.88)';
+            ctx.strokeStyle = 'rgba(255, 130, 150, 0.9)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(tagPt.x - tw / 2, tagPt.y - th / 2, tw, th, 5);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '600 12px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('伪极值', tagPt.x, tagPt.y + 0.5);
+            ctx.restore();
+          }
+        }
+      }
+
+      function drawEnergyAndParticles() {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        // Charge core glow on Rook crown during Anticipation
+        if (state.rook.charge > 0.02) {
+          const cPt = project(state.rook.pos[0], state.rook.pos[1] + 1.42, state.rook.pos[2]);
+          if (cPt) {
+            const rad = (8 + state.rook.charge * 22) * (1 + Math.sin(state.t * 42) * 0.12);
+            const g = ctx.createRadialGradient(cPt.x, cPt.y, 1, cPt.x, cPt.y, rad);
+            g.addColorStop(0, `rgba(255,255,255,${state.rook.charge})`);
+            g.addColorStop(0.35, `rgba(0,229,255,${state.rook.charge * 0.85})`);
+            g.addColorStop(1, 'rgba(0,229,255,0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(cPt.x, cPt.y, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Suction charge particles
+        for (const cp of state.chargeParticles) {
+          const p = project(cp.x, cp.y, cp.z);
+          if (!p) continue;
+          ctx.fillStyle = `rgba(125, 249, 255, ${clamp(cp.life, 0, 1)})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Electric Cyan Tangent Laser Beam
+        if (state.laser.active && state.laser.alpha > 0.01) {
+          const pStart = project(state.rook.pos[0], state.rook.pos[1] + 1.38, state.rook.pos[2]);
+          const endX = lerp(state.rook.pos[0], KNIGHT_POS[0], state.laser.progress);
+          const endY = lerp(state.rook.pos[1] + 1.38, 0.92, state.laser.progress);
+          const endZ = lerp(state.rook.pos[2], KNIGHT_POS[2], state.laser.progress);
+          const pEnd = project(endX, endY, endZ);
+          if (pStart && pEnd) {
+            ctx.lineCap = 'round';
+            // Outer bloom aura
+            ctx.strokeStyle = `rgba(0, 229, 255, ${0.35 * state.laser.alpha})`;
+            ctx.lineWidth = 18 * state.laser.widthMul;
+            ctx.beginPath(); ctx.moveTo(pStart.x, pStart.y); ctx.lineTo(pEnd.x, pEnd.y); ctx.stroke();
+            // Mid cyan glow
+            ctx.strokeStyle = `rgba(56, 240, 255, ${0.85 * state.laser.alpha})`;
+            ctx.lineWidth = 7 * state.laser.widthMul;
+            ctx.beginPath(); ctx.moveTo(pStart.x, pStart.y); ctx.lineTo(pEnd.x, pEnd.y); ctx.stroke();
+            // Hot white core
+            ctx.strokeStyle = `rgba(255, 255, 255, ${state.laser.alpha})`;
+            ctx.lineWidth = 2.8 * state.laser.widthMul;
+            ctx.beginPath(); ctx.moveTo(pStart.x, pStart.y); ctx.lineTo(pEnd.x, pEnd.y); ctx.stroke();
+
+            // Impact flare orb
+            const flareR = 26 * state.laser.widthMul;
+            const fg = ctx.createRadialGradient(pEnd.x, pEnd.y, 1, pEnd.x, pEnd.y, flareR);
+            fg.addColorStop(0, `rgba(255,255,255,${state.laser.alpha})`);
+            fg.addColorStop(0.4, `rgba(0,229,255,${0.7 * state.laser.alpha})`);
+            fg.addColorStop(1, 'rgba(0,229,255,0)');
+            ctx.fillStyle = fg;
+            ctx.beginPath(); ctx.arc(pEnd.x, pEnd.y, flareR, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+
+        // Flying sparks
+        for (const sp of state.sparks) {
+          const p = project(sp.x, sp.y, sp.z);
+          if (!p) continue;
+          ctx.fillStyle = sp.color;
+          ctx.globalAlpha = clamp(sp.life, 0, 1);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, sp.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Ambient golden dust motes
+        ctx.globalAlpha = 1;
+        for (const d of state.dust) {
+          const p = project(d.x + Math.sin(state.t + d.phase) * 0.15, d.y, d.z);
+          if (!p) continue;
+          const a = 0.22 + 0.18 * Math.sin(state.t * 2 + d.phase);
+          ctx.fillStyle = `rgba(245, 208, 110, ${a})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, d.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Hitstop Impact White Flash Frame (Principle 9 & 10)
+        if (state.flashAlpha > 0.01) {
+          ctx.save();
+          ctx.fillStyle = `rgba(210, 250, 255, ${state.flashAlpha * 0.42})`;
+          ctx.fillRect(0, 0, W, H);
+          ctx.restore();
+        }
+      }
+
+      function drawStageHUD() {
+        ctx.save();
+        const pad = 12;
+        const cardW = Math.min(205, (W - pad * 3) / 2);
+        const cardH = 44;
+
+        // Left Translucent Cyan Theorem Card
+        ctx.fillStyle = 'rgba(10, 20, 38, 0.78)';
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(pad, pad, cardW, cardH, 8); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = '#38e8ff';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillText(cardW < 175 ? '定理 · 已验算' : '定理依据 · SymPy 已验算', pad + 8, pad + 17);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = '600 12px ui-monospace, monospace';
+        ctx.fillText(cardW < 175 ? "f''(0)<0 ⇒ 极大值" : "f''(0) = -6 < 0 ⇒ 极大值", pad + 8, pad + 34);
+
+        // Right Translucent Crimson Fallacy Card (switches to green Shattered after hit!)
+        const rx = W - pad - cardW;
+        const broken = !state.knight.alive;
+        ctx.fillStyle = broken ? 'rgba(8, 36, 28, 0.80)' : 'rgba(38, 12, 22, 0.78)';
+        ctx.strokeStyle = broken ? 'rgba(16, 185, 129, 0.7)' : 'rgba(255, 51, 85, 0.65)';
+        ctx.beginPath(); ctx.roundRect(rx, pad, cardW, cardH, 8); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = broken ? '#34d399' : '#ff5c7a';
+        ctx.font = '600 12px system-ui, sans-serif';
+        ctx.fillText(broken ? '✓ 谬误已击碎' : '黑棋谬误', rx + 8, pad + 17);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = '600 12px ui-monospace, monospace';
+        ctx.fillText(broken ? (cardW < 175 ? '积分能量阵解锁' : '∫₀² f(x)dx 能量阵已解锁') : "f'(0)=0 必为极小值?", rx + 8, pad + 34);
+
+        // Bottom live Animation Principle callout strip
+        const barY = H - 36;
+        ctx.fillStyle = 'rgba(7, 11, 22, 0.82)';
+        ctx.strokeStyle = 'rgba(212, 175, 55, 0.35)';
+        ctx.beginPath(); ctx.roundRect(pad, barY, W - pad * 2, 26, 7); ctx.fill(); ctx.stroke();
+
+        if (W >= 540) {
+          ctx.fillStyle = '#facc15';
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillText(state.phaseBadge, pad + 10, barY + 17);
+
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '500 12px system-ui, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(state.principleLabel, W - pad - 10, barY + 17);
+        } else {
+          ctx.fillStyle = '#facc15';
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(state.principleLabel, W * 0.5, barY + 17);
+        }
+        ctx.restore();
+      }
+
+      // ---------- Main Loop ----------
+      let lastTs = performance.now();
+      function frame(ts) {
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+
+        updateTimeline(dt);
+        updateCameraBasis();
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+
+        // Subtle spotlight halo behind board
+        const bg = ctx.createRadialGradient(W * 0.5, H * 0.45, 20, W * 0.5, H * 0.48, W * 0.58);
+        bg.addColorStop(0, 'rgba(0, 180, 220, 0.10)');
+        bg.addColorStop(0.55, 'rgba(14, 22, 42, 0.04)');
+        bg.addColorStop(1, 'rgba(4, 6, 14, 0)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        drawChessboard();
+        drawIntegralAndCurve();
+        drawPiecesAndShards();
+        drawEnergyAndParticles();
+        drawStageHUD();
+
+        requestAnimationFrame(frame);
+      }
+
+      // ---------- Drag to Orbit Camera ----------
+      let dragging = false, dragX = 0;
+      wrap.addEventListener('pointerdown', (e) => { dragging = true; dragX = e.clientX; });
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - dragX;
+        dragX = e.clientX;
+        cam.userYaw = clamp(cam.userYaw + dx * 0.006, -0.55, 0.55);
+      });
+      window.addEventListener('pointerup', () => { dragging = false; });
+
+      // ---------- Controls ----------
+      const btnFull = document.getElementById('btn-full');
+      const btnStrike = document.getElementById('btn-strike');
+      const btnIntegral = document.getElementById('btn-integral');
+      const btnSlow = document.getElementById('btn-slow');
+      const btnFast = document.getElementById('btn-fast');
+
+      function updateSpeedButtons() {
+        btnSlow.classList.toggle('border-[var(--primary)]', state.speed < 0.9);
+        btnSlow.classList.toggle('text-[var(--foreground)]', state.speed < 0.9);
+        btnFast.classList.toggle('border-[var(--primary)]', state.speed > 1.5);
+        btnFast.classList.toggle('text-[var(--foreground)]', state.speed > 1.5);
+      }
+
+      btnFull.addEventListener('click', () => resetSequence('full'));
+      btnStrike.addEventListener('click', () => resetSequence('strike'));
+      btnIntegral.addEventListener('click', () => resetSequence('integral'));
+      btnSlow.addEventListener('click', () => {
+        state.speed = state.speed < 0.9 ? 1.0 : 0.35;
+        updateSpeedButtons();
+      });
+      btnFast.addEventListener('click', () => {
+        state.speed = state.speed > 1.5 ? 1.0 : 2.5;
+        updateSpeedButtons();
+      });
+
+      resetSequence('full');
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

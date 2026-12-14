@@ -1,0 +1,150 @@
+[
+  {
+    "tempId": "gb-d1",
+    "problemType": "derivative",
+    "tags": ["求导", "多项式", "变化率", "切线"],
+    "stem": "求函数 f(x) = x^2 + 2*x 的导数 f'(x)。",
+    "exprSympy": "x**2 + 2*x",
+    "variable": "x",
+    "llmDifficultyEstimate": 1,
+    "openingTaunt": "变化塔的斜率指针偏了，先算准基础导数吧。"
+  },
+  {
+    "tempId": "gb-d2",
+    "problemType": "derivative",
+    "tags": ["求导", "链式法则", "复合函数", "三角函数"],
+    "stem": "求复合函数 y = sin(x^2) 的导数 y'。",
+    "exprSympy": "sin(x**2)",
+    "variable": "x",
+    "llmDifficultyEstimate": 2,
+    "openingTaunt": "我把内层导数藏得很深，没人找得到。"
+  },
+  {
+    "tempId": "gb-d3",
+    "problemType": "derivative",
+    "tags": ["求导", "链式法则", "指数函数", "乘法法则"],
+    "stem": "求函数 y = x * exp(2*x) 的导数 y'。",
+    "exprSympy": "x * exp(2*x)",
+    "variable": "x",
+    "llmDifficultyEstimate": 3,
+    "openingTaunt": "乘积叠上链式法则，漏掉一项齿轮就会卡死。"
+  },
+  {
+    "tempId": "gb-d4",
+    "problemType": "derivative",
+    "tags": ["求导", "对数函数", "链式法则"],
+    "stem": "求函数 y = ln(x^2 + 1) 的导数 y'。",
+    "exprSympy": "log(x**2 + 1)",
+    "variable": "x",
+    "llmDifficultyEstimate": 2,
+    "openingTaunt": "分母与分子内层导数缺一不可。"
+  },
+  {
+    "tempId": "gb-e1",
+    "problemType": "extrema",
+    "tags": ["极值", "单调性", "驻点"],
+    "stem": "求函数 f(x) = x^2 - 4*x + 3 的极值点 x。",
+    "exprSympy": "x**2 - 4*x + 3",
+    "variable": "x",
+    "llmDifficultyEstimate": 1,
+    "openingTaunt": "找出控制站唯一的真正稳态谷底。"
+  },
+  {
+    "tempId": "gb-e2",
+    "problemType": "extrema",
+    "tags": ["极值", "驻点", "二阶导", "单调性"],
+    "stem": "求函数 f(x) = x^3 - 3*x^2 + 2 的极值点 x（多个用逗号隔开）。",
+    "exprSympy": "x**3 - 3*x**2 + 2",
+    "variable": "x",
+    "llmDifficultyEstimate": 2,
+    "openingTaunt": "导数为零的地方，我说是极小值就是极小值。"
+  },
+  {
+    "tempId": "gb-e3",
+    "problemType": "extrema",
+    "tags": ["极值", "伪极值", "陷阱"],
+    "stem": "判断函数 f(x) = x^3 的极值点（若无极值请填 none）。",
+    "exprSympy": "x**3",
+    "variable": "x",
+    "llmDifficultyEstimate": 3,
+    "openingTaunt": "f'(0)=0 就在眼前，这里难道不是极值点吗？"
+  },
+  {
+    "tempId": "gb-i1",
+    "problemType": "inflection",
+    "tags": ["凹凸", "拐点", "二阶导"],
+    "stem": "求曲线 y = x^3 - 3*x^2 + 1 的拐点横坐标 x。",
+    "exprSympy": "x**3 - 3*x**2 + 1",
+    "variable": "x",
+    "llmDifficultyEstimate": 2,
+    "openingTaunt": "曲率廊道的唯一翻转点藏在哪里？"
+  },
+  {
+    "tempId": "gb-i2",
+    "problemType": "inflection",
+    "tags": ["凹凸", "拐点", "二阶导"],
+    "stem": "求曲线 y = x^4 - 6*x^2 的拐点横坐标 x（多个用逗号隔开）。",
+    "exprSympy": "x**4 - 6*x**2",
+    "variable": "x",
+    "llmDifficultyEstimate": 3,
+    "openingTaunt": "左右两个拐点对称潜伏，符号别算反。"
+  },
+  {
+    "tempId": "gb-i3",
+    "problemType": "inflection",
+    "tags": ["凹凸", "拐点", "陷阱"],
+    "stem": "判断曲线 y = x^4 的拐点横坐标（若无拐点请填 none）。",
+    "exprSympy": "x**4",
+    "variable": "x",
+    "llmDifficultyEstimate": 3,
+    "openingTaunt": "二阶导为零就是拐点，谁敢说不是？"
+  },
+  {
+    "tempId": "gb-g1",
+    "problemType": "definite_integral",
+    "tags": ["定积分", "面积", "牛顿莱布尼茨"],
+    "stem": "计算定积分 ∫_0^2 (3*x^2 + 2*x) dx。",
+    "exprSympy": "3*x**2 + 2*x",
+    "variable": "x",
+    "lowerBound": "0",
+    "upperBound": "2",
+    "llmDifficultyEstimate": 1,
+    "openingTaunt": "能源站基础充能，上下限别代反。"
+  },
+  {
+    "tempId": "gb-g2",
+    "problemType": "definite_integral",
+    "tags": ["定积分", "正负面积", "三角函数"],
+    "stem": "计算定积分 ∫_0^(2*pi) sin(x) dx。",
+    "exprSympy": "sin(x)",
+    "variable": "x",
+    "lowerBound": "0",
+    "upperBound": "2*pi",
+    "llmDifficultyEstimate": 2,
+    "openingTaunt": "轴下面的面积，我全都偷偷算成正的。"
+  },
+  {
+    "tempId": "gb-g3",
+    "problemType": "definite_integral",
+    "tags": ["定积分", "正负面积", "净能量"],
+    "stem": "计算定积分 ∫_-1^2 x dx。",
+    "exprSympy": "x",
+    "variable": "x",
+    "lowerBound": "-1",
+    "upperBound": "2",
+    "llmDifficultyEstimate": 1,
+    "openingTaunt": "负区间的能量消耗可不能当成补给。"
+  },
+  {
+    "tempId": "gb-g4",
+    "problemType": "definite_integral",
+    "tags": ["定积分", "分部积分", "综合"],
+    "stem": "计算定积分 ∫_0^pi x * sin(x) dx。",
+    "exprSympy": "x * sin(x)",
+    "variable": "x",
+    "lowerBound": "0",
+    "upperBound": "pi",
+    "llmDifficultyEstimate": 4,
+    "openingTaunt": "分部积分的终局能源锁，算准才能恢复供能。"
+  }
+]

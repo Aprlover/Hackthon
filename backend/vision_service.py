@@ -1,0 +1,604 @@
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+import json
+import re
+from typing import Any, Optional
+
+import requests
+
+from .config import (
+    IMAGE_API_KEY,
+    IMAGE_BASE_URL,
+    IMAGE_MODEL,
+    IMAGE_TIMEOUT_SECONDS,
+    LLM_TIMEOUT_SECONDS,
+    VISION_API_KEY,
+    VISION_BASE_URL,
+    VISION_MODEL,
+)
+from .schemas import (
+    BLACK_PIECE_META,
+    BattleProblemItem,
+    BattleStateResponse,
+    ComputedStandardAnswer,
+    ExtractImageResponse,
+    ExtractedProblemInput,
+    FailureComicPack,
+    FailureComicPanel,
+    ProblemType,
+    RecognizeAnswerResponse,
+    StoryMissionItem,
+    StoryPack,
+)
+
+
+def _strip_json_fences(text: str) -> str:
+    s = text.strip()
+    m = re.search(r"```(?:json)?\s*([\s\S]*?)```", s)
+    if m:
+        s = m.group(1).strip()
+    # Extract outermost JSON object if VLM added leading/trailing prose
+    start = s.find("{")
+    end = s.rfind("}")
+    if start != -1 and end > start:
+        return s[start : end + 1]
+    return s
+
+
+def _clean_vlm_sympy_expr(raw: str) -> str:
+    """Normalize common LaTeX / Unicode artifacts VLMs occasionally emit inside exprSympy."""
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    s = s.strip("$").strip()
+    # Strip leading f(x)= / y= / y'=
+    s = re.sub(r"^[a-zA-Z]('|\(x\)|'\(x\))?\s*=\s*", "", s)
+    # Convert simple \frac{a}{b} -> ((a)/(b))
+    for _ in range(3):
+        next_s = re.sub(r"\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}", r"((\1)/(\2))", s)
+        if next_s == s:
+            break
+        s = next_s
+    # Convert \sqrt{a} -> sqrt(a) (repeat for nested roots)
+    for _ in range(3):
+        next_s = re.sub(r"\\sqrt\s*\{([^{}]+)\}", r"sqrt(\1)", s)
+        if next_s == s:
+            break
+        s = next_s
+    # Convert e^{...} -> exp(...)
+    s = re.sub(r"\be\s*\^\s*\{([^{}]+)\}", r"exp(\1)", s)
+    s = re.sub(r"\be\s*\^\s*\(([^()]+)\)", r"exp(\1)", s)
+    s = re.sub(r"\be\s*\^\s*([a-zA-Z0-9]+)", r"exp(\1)", s)
+    # Common LaTeX commands -> SymPy (order longer tokens like \arctan before \tan)
+    replacements = [
+        (r"\left", ""),
+        (r"\right", ""),
+        (r"\cdot", "*"),
+        (r"\times", "*"),
+        (r"\arcsin", "asin"),
+        (r"\arccos", "acos"),
+        (r"\arctan", "atan"),
+        (r"\arccot", "acot"),
+        (r"\sin", "sin"),
+        (r"\cos", "cos"),
+        (r"\tan", "tan"),
+        (r"\cot", "cot"),
+        (r"\sec", "sec"),
+        (r"\csc", "csc"),
+        (r"\ln", "log"),
+        (r"\log", "log"),
+        (r"\pi", "pi"),
+        ("π", "pi"),
+        ("×", "*"),
+        ("·", "*"),
+        ("−", "-"),
+        ("–", "-"),
+        ("{", "("),
+        ("}", ")"),
+        ("^", "**"),
+    ]
+    for old, new in replacements:
+        s = s.replace(old, new)
+    return s.strip()
+
+
+def _normalize_data_url(image_base64: str) -> str:
+    raw = image_base64.strip()
+    if raw.startswith("data:image/"):
+        return raw
+    return f"data:image/jpeg;base64,{raw}"
+
+
+def _extract_message_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, dict) and block.get("text"):
+                parts.append(str(block["text"]))
+            elif isinstance(block, str):
+                parts.append(block)
+        return "\n".join(parts)
+    return str(content or "")
+
+
+def _call_chat_completion(messages: list[dict[str, Any]], require_json: bool = True) -> str:
+    if not VISION_API_KEY:
+        raise RuntimeError(
+            "未配置 VISION_API_KEY。请在 E:\\hackmaster\\.env 中填入阿里云百炼 (qwen-vl-max)、智谱 (glm-4v-plus) 或 OpenAI 兼容 API Key。"
+        )
+    url = f"{VISION_BASE_URL}/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {VISION_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload: dict[str, Any] = {
+        "model": VISION_MODEL,
+        "messages": messages,
+        "temperature": 0.15,
+    }
+    if "qwen" in VISION_MODEL.lower():
+        # Disable slow chain-of-thought on Qwen3.x multimodal calls: drops latency from >30s to ~2-4s
+        payload["enable_thinking"] = False
+    if require_json:
+        payload["response_format"] = {"type": "json_object"}
+
+    resp = requests.post(url, headers=headers, json=payload, timeout=LLM_TIMEOUT_SECONDS)
+    # Auto-fallback: some multimodal endpoints reject response_format=json_object or enable_thinking
+    if resp.status_code == 400 and (require_json or "enable_thinking" in payload):
+        payload.pop("response_format", None)
+        if "enable_thinking" in resp.text:
+            payload.pop("enable_thinking", None)
+        resp = requests.post(url, headers=headers, json=payload, timeout=LLM_TIMEOUT_SECONDS)
+
+    if resp.status_code >= 400:
+        raise RuntimeError(f"视觉模型请求失败 (HTTP {resp.status_code}): {resp.text[:260]}")
+    data = resp.json()
+    return _extract_message_text(data["choices"][0]["message"]["content"])
+
+
+EXTRACT_SYSTEM_PROMPT = """你是一位严谨的大学高等数学教研助手。你的任务是从学生上传的作业照片中拆分出每道题目，并严格按 JSON 输出。
+
+第一版仅支持 4 类一元微积分题型（其他题型一律标记为 unsupported）：
+1. "derivative"：求一元函数一阶导数
+2. "extrema"：求一元函数单调区间/极值点/极值
+3. "inflection"：求一元函数凹凸区间/拐点
+4. "definite_integral"：计算一元函数定积分（必须提取 lowerBound 与 upperBound）
+5. "unsupported"：极限、不定积分、级数、证明题、微分方程、多元函数、应用题等
+
+要求：
+- exprSympy 必须是合法的 Python SymPy 语法（乘号用 *，幂用 **，指数用 exp(...)，自然对数用 log(...)，开根号用 sqrt(...)，反三角函数用 atan(...)/asin(...)/acos(...)，圆周率用 pi，函数参数一律带圆括号如 atan(sqrt(x))）。
+- openingTaunt 为棋盘黑棋开场台词（不超过24字），只能黑棋自吹或针对数学陷阱本身，严禁嘲讽或贬低学生。
+- 对 unsupported 的题目，必须写明 unsupportedReason（为何暂不支持），并在 aiUnverifiedSolution 给出简洁文字解答（将标注未验算）。
+- 严格输出如下 JSON 格式，不要输出任何额外解释：
+{
+  "problems": [
+    {
+      "tempId": "q1",
+      "problemType": "derivative",
+      "stem": "中文题干",
+      "exprSympy": "sin(x**2)",
+      "variable": "x",
+      "lowerBound": null,
+      "upperBound": null,
+      "llmDifficultyEstimate": 2,
+      "openingTaunt": "我把内层导数藏得很深，没人找得到。",
+      "unsupportedReason": "",
+      "aiUnverifiedSolution": ""
+    }
+  ]
+}"""
+
+
+def extract_problems_from_image(image_base64: str) -> ExtractImageResponse:
+    """In-memory VLM extraction only; image bytes are never saved to disk."""
+    data_url = _normalize_data_url(image_base64)
+    messages = [
+        {"role": "system", "content": EXTRACT_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "请识别并拆分这张作业图片中的所有高等数学题目，严格按 JSON 返回。"},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ],
+        },
+    ]
+    raw = _call_chat_completion(messages, require_json=True)
+    parsed = json.loads(_strip_json_fences(raw))
+    items = parsed.get("problems", [])
+
+    supported: list[ExtractedProblemInput] = []
+    unsupported: list[ExtractedProblemInput] = []
+    for idx, raw_item in enumerate(items):
+        if not isinstance(raw_item, dict):
+            continue
+        raw_item = dict(raw_item)
+        raw_item.setdefault("tempId", f"q{idx + 1}")
+        # Coerce null strings cleanly so Pydantic validation never trips on VLM nulls
+        for str_field in ("exprSympy", "openingTaunt", "unsupportedReason", "aiUnverifiedSolution"):
+            if raw_item.get(str_field) is None:
+                raw_item[str_field] = ""
+        if raw_item.get("variable") in (None, ""):
+            raw_item["variable"] = "x"
+        if raw_item.get("llmDifficultyEstimate") is None:
+            raw_item["llmDifficultyEstimate"] = 2
+        if raw_item.get("problemType") not in ("derivative", "extrema", "inflection", "definite_integral", "unsupported"):
+            raw_item["problemType"] = "unsupported"
+        if raw_item["problemType"] != "unsupported":
+            raw_item["exprSympy"] = _clean_vlm_sympy_expr(str(raw_item.get("exprSympy", "")))
+            if raw_item.get("lowerBound") is not None:
+                raw_item["lowerBound"] = _clean_vlm_sympy_expr(str(raw_item["lowerBound"]))
+            if raw_item.get("upperBound") is not None:
+                raw_item["upperBound"] = _clean_vlm_sympy_expr(str(raw_item["upperBound"]))
+
+        item = ExtractedProblemInput.model_validate(raw_item)
+        if item.problemType == "unsupported":
+            if not item.unsupportedReason:
+                item.unsupportedReason = "当前第一版仅支持一元函数求导、极值、凹凸拐点与定积分计算。"
+            unsupported.append(item)
+        else:
+            if not item.openingTaunt:
+                item.openingTaunt = BLACK_PIECE_META[item.problemType]["defaultOpening"]
+            supported.append(item)
+
+    return ExtractImageResponse(
+        supportedProblems=supported,
+        unsupportedProblems=unsupported,
+        modelUsed=VISION_MODEL,
+    )
+
+
+def recognize_answer_from_image(image_base64: str, problem_type: ProblemType) -> RecognizeAnswerResponse:
+    """Recognize student's handwritten final answer & brief step summary; never saves image."""
+    data_url = _normalize_data_url(image_base64)
+    type_hint = {
+        "derivative": "请重点提取最终的导数表达式（SymPy语法，如 2*x*cos(x**2)）。",
+        "extrema": "请重点提取学生得出的极值点横坐标（多个用英文逗号隔开，如 0, 2；若写无极值则返回 none）。",
+        "inflection": "请重点提取学生得出的拐点横坐标（多个用英文逗号隔开，如 -1, 1；若写无拐点则返回 none）。",
+        "definite_integral": "请重点提取定积分的最终结果（SymPy语法，如 pi 或 16/3）。",
+    }[problem_type]
+
+    prompt = (
+        f"请识别学生手写作业照片中的解答。{type_hint}\n"
+        "严格返回 JSON：\n"
+        '{"recognizedText": "学生最终答案原始写法", "recognizedSympy": "可由SymPy解析的标准格式", '
+        '"processSummary": "用1-2句客观概括学生手写步骤，便于错因定位"}'
+    )
+    messages = [
+        {"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": data_url}}]}
+    ]
+    raw = _call_chat_completion(messages, require_json=True)
+    parsed = json.loads(_strip_json_fences(raw))
+    rec_text = str(parsed.get("recognizedText") or "").strip()
+    rec_sympy_raw = str(parsed.get("recognizedSympy") or rec_text).strip()
+    rec_sympy = (
+        rec_sympy_raw
+        if problem_type in ("extrema", "inflection") and rec_sympy_raw.lower() in ("none", "无")
+        else _clean_vlm_sympy_expr(rec_sympy_raw)
+    )
+    return RecognizeAnswerResponse(
+        recognizedText=rec_text,
+        recognizedSympy=rec_sympy or rec_text,
+        processSummary=str(parsed.get("processSummary") or "").strip(),
+    )
+
+
+def generate_mistake_diagnosis(
+    stem: str,
+    standard: ComputedStandardAnswer,
+    student_answer: str,
+    process_summary: str,
+) -> Optional[str]:
+    """Use LLM if configured to point out likely error step; falls back cleanly offline."""
+    if not VISION_API_KEY:
+        return None
+    prompt = (
+        f"题目：{stem}\n"
+        f"SymPy 验算关键结果：{standard.standardDisplay}\n"
+        f"学生提交答案：{student_answer}\n"
+        f"学生手写步骤概要：{process_summary or '未提供手写过程'}\n"
+        "请用 1-2 句温和、客观的中文指出最可能出错的步骤，不要直接剧透最终标准答案，不要嘲讽学生。"
+    )
+    try:
+        return _call_chat_completion(
+            [{"role": "user", "content": prompt}],
+            require_json=False,
+        ).strip()
+    except Exception:
+        return None
+
+
+def build_verified_explanation(stem: str, standard: ComputedStandardAnswer) -> str:
+    """Deterministic SymPy-grounded explanation template (always accurate offline too)."""
+    pt = standard.problemType
+    st = standard.structured
+    if pt == "derivative":
+        return (
+            f"1. 原函数：f(x) = {standard.exprSympy}\n"
+            f"2. 应用基本求导公式与复合/乘积法则逐步展开。\n"
+            f"3. SymPy 独立验算结果：f'(x) = {st['derivativeSympy']}"
+        )
+    if pt == "extrema":
+        return (
+            f"1. 一阶导数（SymPy 验算）：f'(x) = {st['firstDerivative']}\n"
+            f"2. 令 f'(x) = 0 得实驻点：{', '.join(st['criticalPoints']) or '无实驻点'}\n"
+            f"3. 二阶导数（SymPy 验算）：f''(x) = {st['secondDerivative']}，结合左右单调性变号检验。\n"
+            f"4. 极值结论：{standard.standardDisplay}"
+        )
+    if pt == "inflection":
+        return (
+            f"1. 二阶导数（SymPy 验算）：f''(x) = {st['secondDerivative']}\n"
+            f"2. 令 f''(x) = 0 得候选点：{', '.join(st['candidatePoints']) or '无实根'}\n"
+            f"3. 逐点检验左右两侧 f''(x) 是否真正变号（不变号则非拐点）。\n"
+            f"4. 拐点结论：{standard.standardDisplay}"
+        )
+    return (
+        f"1. 被积函数：{standard.exprSympy}，积分区间 [{st['lowerBound']}, {st['upperBound']}]\n"
+        f"2. 原函数参考（SymPy 验算）：F(x) = {st['antiderivative']}\n"
+        f"3. 按牛顿-莱布尼茨公式 F(b) - F(a) 计算得精确值：{st['exactSympy']}（≈ {st['floatValue']:.6g}）"
+    )
+
+
+AREA_BY_TYPE: dict[str, tuple[str, str]] = {
+    "derivative": ("change_tower", "变化塔"),
+    "extrema": ("extrema_station", "极值控制站"),
+    "inflection": ("curvature_corridor", "曲率廊道"),
+    "definite_integral": ("integral_plant", "积分能源站"),
+}
+
+
+def build_fallback_story(problems: list[BattleProblemItem], goal_text: str = "") -> StoryPack:
+    """Instant zero-latency deterministic StoryPack matching exact problem types."""
+    types_present = list(dict.fromkeys(p.problemType for p in problems))
+    areas_cn = "与".join(AREA_BY_TYPE[t][1] for t in types_present[:2])
+    episode_title = f"失衡的{areas_cn}" if not goal_text else f"阿克西姆危机 · {goal_text[:16]}"
+    opening = f"阿克西姆的{areas_cn}检测到逻辑异常，请秩序修复者逐一校准数学法则。"
+
+    missions: list[StoryMissionItem] = []
+    for idx, p in enumerate(problems):
+        area_id, area_cn = AREA_BY_TYPE[p.problemType]
+        missions.append(
+            StoryMissionItem(
+                problemId=p.problemId,
+                areaId=area_id,
+                title=f"阶段 {idx + 1} · 修复{area_cn}",
+                brief=f"通过解决本题恢复{area_cn}的秩序运行。",
+                openingTaunt=p.openingTaunt,
+            )
+        )
+
+    return StoryPack(
+        worldId="axiom",
+        episodeTitle=episode_title,
+        opening=opening,
+        missions=missions,
+        endings={
+            "restored": f"{areas_cn}已全部恢复精准运转，阿克西姆秩序重归稳定。",
+            "assisted": f"{areas_cn}已重新启动，标注红印的节点仍需后续独立复测。",
+            "unresolved": f"{areas_cn}的异常尚未完全消除，谬误节点已录入错题本待再战。",
+        },
+        source="preset_fallback",
+    )
+
+
+def generate_story_pack(problems: list[BattleProblemItem], goal_text: str = "") -> StoryPack:
+    """Controlled AI Story Director with strict Pydantic validation & instant fallback."""
+    fallback = build_fallback_story(problems, goal_text)
+    if not VISION_API_KEY:
+        return fallback
+
+    compact_probs = [
+        {
+            "problemId": p.problemId,
+            "areaId": AREA_BY_TYPE[p.problemType][0],
+            "problemType": p.problemType,
+            "pieceName": p.pieceName,
+            "difficulty": p.estimatedDifficulty,
+        }
+        for p in problems
+    ]
+    prompt = (
+        "你是阿克西姆文明（数学秩序世界）的剧情导演。请根据给定题目列表生成短篇任务剧情 JSON。\n"
+        f"学习目标：{goal_text or '高数作业秩序修复'}\n"
+        f"题目列表：{json.dumps(compact_probs, ensure_ascii=False)}\n"
+        "严格要求：\n"
+        "1. 严禁修改 problemId 和 areaId，每个 problemId 必须恰好出现一次。\n"
+        "2. 每条台词 <= 28 字，黑棋只自吹或针对数学陷阱，严禁嘲讽学生。\n"
+        "3. 输出 JSON 格式：\n"
+        '{"worldId":"axiom","episodeTitle":"<=18字","opening":"<=45字",'
+        '"missions":[{"problemId":"...","areaId":"...","title":"<=14字","brief":"<=30字","openingTaunt":"<=26字"}],'
+        '"endings":{"restored":"<=40字","assisted":"<=40字","unresolved":"<=40字"}}'
+    )
+    try:
+        raw = _call_chat_completion([{"role": "user", "content": prompt}], require_json=True)
+        parsed = json.loads(_strip_json_fences(raw))
+        parsed["source"] = "llm"
+        story = StoryPack.model_validate(parsed)
+        expected_ids = [p.problemId for p in problems]
+        if [m.problemId for m in story.missions] != expected_ids:
+            return fallback
+        return story
+    except Exception:
+        return fallback
+
+
+def _call_image_generation(prompt: str) -> Optional[str]:
+    """Call OpenAI-compatible image generation API (e.g. gpt-image-1 / dall-e-3)."""
+    if not IMAGE_API_KEY:
+        return None
+    url = f"{IMAGE_BASE_URL}/images/generations"
+    headers = {
+        "Authorization": f"Bearer {IMAGE_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload: dict[str, Any] = {
+        "model": IMAGE_MODEL,
+        "prompt": prompt,
+        "n": 1,
+        "size": "1024x1024",
+    }
+    low_model = IMAGE_MODEL.lower()
+    if "gpt-image" not in low_model and "qwen-image" not in low_model:
+        payload["response_format"] = "b64_json"
+
+    resp = requests.post(url, headers=headers, json=payload, timeout=IMAGE_TIMEOUT_SECONDS)
+    if resp.status_code == 400 and "response_format" in payload:
+        payload.pop("response_format", None)
+        resp = requests.post(url, headers=headers, json=payload, timeout=IMAGE_TIMEOUT_SECONDS)
+    if resp.status_code >= 400:
+        raise RuntimeError(f"生图模型请求失败 (HTTP {resp.status_code}): {resp.text[:220]}")
+    data = resp.json()
+    item = (data.get("data") or [{}])[0]
+    if item.get("b64_json"):
+        return f"data:image/png;base64,{item['b64_json']}"
+    if item.get("url"):
+        return str(item["url"])
+    return None
+
+
+def build_failure_comic_spec(
+    battle: BattleStateResponse,
+    missed_topics: list[str],
+) -> list[dict[str, Any]]:
+    """Build 4 story-aware comic panels & image prompts grounded in current battle story & mistakes."""
+    episode_title = (battle.storyPack.episodeTitle if battle.storyPack else battle.title) or "阿克西姆秩序之战"
+    opening = (battle.storyPack.opening if battle.storyPack else "") or "阿克西姆的数学设施发生失衡"
+    areas = list(dict.fromkeys(AREA_BY_TYPE[p.problemType][1] for p in battle.problems))
+    area_str = "、".join(areas[:2]) if areas else "变化塔"
+    topic_str = "、".join(missed_topics) if missed_topics else "关键推导节点"
+    goal_hint = battle.goalText or episode_title
+
+    style_prefix = (
+        "Crisp modern Persona-5 / anime cel-shaded graphic novel comic panel, "
+        "dark obsidian navy, champagne gold, crimson & cyan accents, expressive lighting, "
+        "NO text, NO speech bubbles, NO watermarks. Scene: "
+    )
+
+    return [
+        {
+            "panelIndex": 1,
+            "caption": f"第一格 · {area_str}枢纽停转",
+            "speaker": "铁笼谬误君主",
+            "bubble": f"「在『{episode_title}』中护盾耗尽了——今晚的谬误，暂时守住了这片棋盘。」",
+            "fallbackImage": "/assets/comic_fail_1.jpg",
+            "promptSummary": f"《{episode_title}》{area_str}停转，铁笼谬误君主黑影笼罩棋盘",
+            "imagePrompt": (
+                f"{style_prefix}The grand golden clockwork gears and cyan astrolabe rings of "
+                f"the mathematical metropolis Axiom ({area_str}, story: {opening}) grinding to a halt "
+                f"with crimson alarm sparks as the imposing dark obsidian Iron Cage King looms over a marble chessboard."
+            ),
+        },
+        {
+            "panelIndex": 2,
+            "caption": "第二格 · 定位失手节点",
+            "speaker": "秩序修复者",
+            "bubble": f"「可恶……在【{topic_str}】这里被陷阱带偏了节奏，护盾没扛住反击！」",
+            "fallbackImage": "/assets/comic_fail_2.jpg",
+            "promptSummary": f"秩序修复者针对「{topic_str}」失手，白车护盾出现裂纹",
+            "imagePrompt": (
+                f"{style_prefix}Close-up of a young scholar-mage in a dark navy coat with champagne-gold trim "
+                f"kneeling beside a cracked white porcelain chess rook, analyzing shattered glowing crimson "
+                f"mathematical curves representing a calculus trap ({topic_str}, goal: {goal_hint})."
+            ),
+        },
+        {
+            "panelIndex": 3,
+            "caption": "第三格 · 残局红印入本",
+            "speaker": "阿克西姆档案库",
+            "bubble": f"「『{episode_title}』失误点已打上【残局红印】归档——别慌，SymPy 完整验算解析依然全部解锁！」",
+            "fallbackImage": "/assets/comic_fail_3.jpg",
+            "promptSummary": f"《公理法典》自动拓印「残局红印」封存错题与验算轨迹",
+            "imagePrompt": (
+                f"{style_prefix}Dramatic top-down comic close-up of an ancient dark-navy grimoire snapping open, "
+                f"a glowing crimson chess-piece wax seal stamping onto illuminated parchment covered with "
+                f"golden geometric calculus graphs and neat derivation lines."
+            ),
+        },
+        {
+            "panelIndex": 4,
+            "caption": "第四格 · 重握白棋再战",
+            "speaker": "秩序修复者",
+            "bubble": f"「看懂 SymPy 推导步骤，下一局在{area_str}无伤把这些红印一个个全部洗掉！」",
+            "fallbackImage": "/assets/comic_fail_4.jpg",
+            "promptSummary": f"秩序修复者重握白车，眼神燃起青金光芒准备再战{area_str}",
+            "imagePrompt": (
+                f"{style_prefix}Determined comeback close-up of the young scholar-mage rising to his feet "
+                f"with glowing cyan eyes, firmly gripping an intact white porcelain chess rook radiating bright "
+                f"golden-cyan light against dark obsidian storm clouds above {area_str}."
+            ),
+        },
+    ]
+
+
+def generate_failure_comic_pack(
+    battle: BattleStateResponse,
+    missed_topics: list[str],
+) -> FailureComicPack:
+    """
+    Generate story-aware 4-panel failure comic in advance.
+    Uses configured GPT/OpenAI-compatible image model when IMAGE_API_KEY is set;
+    falls back cleanly to local story-scripted Axiom comic panels offline.
+    """
+    episode_title = (battle.storyPack.episodeTitle if battle.storyPack else battle.title) or "阿克西姆秩序之战"
+    specs = build_failure_comic_spec(battle, missed_topics)
+
+    if not IMAGE_API_KEY:
+        return FailureComicPack(
+            battleId=battle.battleId,
+            status="fallback",
+            source="preset_fallback",
+            modelUsed="preset_fallback",
+            episodeTitle=episode_title,
+            panels=[
+                FailureComicPanel(
+                    panelIndex=s["panelIndex"],
+                    caption=s["caption"],
+                    speaker=s["speaker"],
+                    bubble=s["bubble"],
+                    imageUrl=s["fallbackImage"],
+                    promptSummary=s["promptSummary"],
+                    source="preset_fallback",
+                )
+                for s in specs
+            ],
+        )
+
+    def _gen_one(spec: dict[str, Any]) -> FailureComicPanel:
+        try:
+            url = _call_image_generation(spec["imagePrompt"])
+            if url:
+                return FailureComicPanel(
+                    panelIndex=spec["panelIndex"],
+                    caption=spec["caption"],
+                    speaker=spec["speaker"],
+                    bubble=spec["bubble"],
+                    imageUrl=url,
+                    promptSummary=spec["promptSummary"],
+                    source="ai_generated",
+                )
+        except Exception:
+            pass
+        return FailureComicPanel(
+            panelIndex=spec["panelIndex"],
+            caption=spec["caption"],
+            speaker=spec["speaker"],
+            bubble=spec["bubble"],
+            imageUrl=spec["fallbackImage"],
+            promptSummary=spec["promptSummary"],
+            source="preset_fallback",
+        )
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        panels = list(pool.map(_gen_one, specs))
+
+    any_ai = any(p.source == "ai_generated" for p in panels)
+    return FailureComicPack(
+        battleId=battle.battleId,
+        status="ready" if any_ai else "fallback",
+        source="ai_generated" if any_ai else "preset_fallback",
+        modelUsed=IMAGE_MODEL if any_ai else "preset_fallback",
+        episodeTitle=episode_title,
+        panels=panels,
+    )

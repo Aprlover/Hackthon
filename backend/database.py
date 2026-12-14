@@ -1,0 +1,212 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+from .config import DB_PATH
+from .schemas import BattleStateResponse, ProfileSummaryResponse, ThemeId
+
+
+def _connect() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db() -> None:
+    with _connect() as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS battles (
+                battle_id TEXT PRIMARY KEY,
+                state_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS wrong_notebook (
+                entry_id TEXT PRIMARY KEY,
+                battle_id TEXT NOT NULL,
+                problem_type TEXT NOT NULL,
+                stem TEXT NOT NULL,
+                expr_sympy TEXT NOT NULL,
+                standard_display TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                red_mark INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS user_profile (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                total_battles INTEGER NOT NULL DEFAULT 0,
+                real_homework_battles INTEGER NOT NULL DEFAULT 0,
+                total_solved INTEGER NOT NULL DEFAULT 0,
+                specimen_json TEXT NOT NULL DEFAULT '{}',
+                unlocked_themes_json TEXT NOT NULL DEFAULT '["obsidian_cyan"]',
+                selected_theme TEXT NOT NULL DEFAULT 'obsidian_cyan'
+            );
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO user_profile (id, specimen_json, unlocked_themes_json, selected_theme)
+            VALUES (1, '{"derivative":0,"extrema":0,"inflection":0,"definite_integral":0}', '["obsidian_cyan"]', 'obsidian_cyan')
+            """
+        )
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def save_battle(battle: BattleStateResponse, meta: Optional[dict[str, Any]] = None) -> None:
+    now = _now_iso()
+    payload = battle.model_dump()
+    if meta:
+        payload["_meta"] = meta
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO battles (battle_id, state_json, created_at, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(battle_id) DO UPDATE SET state_json = excluded.state_json, updated_at = excluded.updated_at
+            """,
+            (battle.battleId, json.dumps(payload, ensure_ascii=False), now, now),
+        )
+
+
+def load_battle(battle_id: str) -> tuple[Optional[BattleStateResponse], dict[str, Any]]:
+    with _connect() as conn:
+        row = conn.execute("SELECT state_json FROM battles WHERE battle_id = ?", (battle_id,)).fetchone()
+        if not row:
+            return None, {}
+        data = json.loads(row["state_json"])
+        meta = data.pop("_meta", {})
+        return BattleStateResponse.model_validate(data), meta
+
+
+def add_wrong_notebook_entry(
+    entry_id: str,
+    battle_id: str,
+    problem_type: str,
+    stem: str,
+    expr_sympy: str,
+    standard_display: str,
+    reason: str,
+) -> None:
+    with _connect() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO wrong_notebook
+            (entry_id, battle_id, problem_type, stem, expr_sympy, standard_display, reason, red_mark, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+            """,
+            (entry_id, battle_id, problem_type, stem, expr_sympy, standard_display, reason, _now_iso()),
+        )
+
+
+def list_wrong_notebook() -> list[dict[str, Any]]:
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM wrong_notebook ORDER BY red_mark DESC, created_at DESC LIMIT 60"
+        ).fetchall()
+        return [
+            {
+                "entryId": r["entry_id"],
+                "battleId": r["battle_id"],
+                "problemType": r["problem_type"],
+                "stem": r["stem"],
+                "exprSympy": r["expr_sympy"],
+                "standardDisplay": r["standard_display"],
+                "reason": r["reason"],
+                "redMark": bool(r["red_mark"]),
+                "createdAt": r["created_at"],
+            }
+            for r in rows
+        ]
+
+
+def clear_red_mark(entry_id: str) -> bool:
+    with _connect() as conn:
+        cur = conn.execute("UPDATE wrong_notebook SET red_mark = 0 WHERE entry_id = ?", (entry_id,))
+        return cur.rowcount > 0
+
+
+def clear_red_mark_by_type(problem_type: str, exclude_battle_id: str) -> None:
+    """Clear the oldest active red mark from a previous battle when solved cleanly."""
+    with _connect() as conn:
+        row = conn.execute(
+            """
+            SELECT entry_id FROM wrong_notebook
+            WHERE problem_type = ? AND red_mark = 1 AND battle_id != ?
+            ORDER BY created_at ASC LIMIT 1
+            """,
+            (problem_type, exclude_battle_id),
+        ).fetchone()
+        if row:
+            conn.execute("UPDATE wrong_notebook SET red_mark = 0 WHERE entry_id = ?", (row["entry_id"],))
+
+
+def get_profile() -> ProfileSummaryResponse:
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
+        red_cnt = conn.execute("SELECT COUNT(*) AS c FROM wrong_notebook WHERE red_mark = 1").fetchone()["c"]
+        return ProfileSummaryResponse(
+            totalBattlesCompleted=row["total_battles"],
+            realHomeworkCompleted=row["real_homework_battles"],
+            totalProblemsSolved=row["total_solved"],
+            specimenCabinet=json.loads(row["specimen_json"]),
+            unlockedThemes=json.loads(row["unlocked_themes_json"]),
+            selectedTheme=row["selected_theme"],
+            redMarkCount=red_cnt,
+        )
+
+
+def record_problem_solved(problem_type: str) -> None:
+    with _connect() as conn:
+        row = conn.execute("SELECT specimen_json FROM user_profile WHERE id = 1").fetchone()
+        cabinet = json.loads(row["specimen_json"])
+        cabinet[problem_type] = int(cabinet.get(problem_type, 0)) + 1
+        conn.execute(
+            "UPDATE user_profile SET total_solved = total_solved + 1, specimen_json = ? WHERE id = 1",
+            (json.dumps(cabinet, ensure_ascii=False),),
+        )
+
+
+def record_battle_completed(source_type: str, stars: int) -> list[ThemeId]:
+    """Update profile counters & unlock themes: 3-star -> black_gold; 3 real homeworks -> crimson_flame."""
+    newly_unlocked: list[ThemeId] = []
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
+        total_b = row["total_battles"] + 1
+        real_b = row["real_homework_battles"] + (1 if source_type == "photo_homework" else 0)
+        themes: list[ThemeId] = json.loads(row["unlocked_themes_json"])
+
+        if stars >= 3 and "black_gold" not in themes:
+            themes.append("black_gold")
+            newly_unlocked.append("black_gold")
+        if real_b >= 3 and "crimson_flame" not in themes:
+            themes.append("crimson_flame")
+            newly_unlocked.append("crimson_flame")
+
+        conn.execute(
+            """
+            UPDATE user_profile
+            SET total_battles = ?, real_homework_battles = ?, unlocked_themes_json = ?
+            WHERE id = 1
+            """,
+            (total_b, real_b, json.dumps(themes)),
+        )
+    return newly_unlocked
+
+
+def select_theme(theme_id: ThemeId) -> ProfileSummaryResponse:
+    prof = get_profile()
+    if theme_id not in prof.unlockedThemes:
+        raise ValueError(f"配色主题 '{theme_id}' 尚未解锁")
+    with _connect() as conn:
+        conn.execute("UPDATE user_profile SET selected_theme = ? WHERE id = 1", (theme_id,))
+    return get_profile()

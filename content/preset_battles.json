@@ -1,0 +1,144 @@
+[
+  {
+    "presetId": "preset-01-derivative",
+    "title": "示范局 1 · 链式幽灵象（求导专场）",
+    "subtitle": "从幂函数到复合函数链式法则，3 题热身",
+    "problems": [
+      {
+        "tempId": "p1-1",
+        "problemType": "derivative",
+        "stem": "求函数 f(x) = x^3 - 4*x^2 + 5*x - 2 的导数 f'(x)。",
+        "exprSympy": "x**3 - 4*x**2 + 5*x - 2",
+        "variable": "x",
+        "llmDifficultyEstimate": 1,
+        "openingTaunt": "多项式求导看似简单，系数和次数可别写混。"
+      },
+      {
+        "tempId": "p1-2",
+        "problemType": "derivative",
+        "stem": "求复合函数 y = sin(x^2) 的导数 y'。",
+        "exprSympy": "sin(x**2)",
+        "variable": "x",
+        "llmDifficultyEstimate": 2,
+        "openingTaunt": "我把内层导数藏得很深，没人找得到。"
+      },
+      {
+        "tempId": "p1-3",
+        "problemType": "derivative",
+        "stem": "求函数 y = x^2 * exp(2*x) 的导数 y'。",
+        "exprSympy": "x**2 * exp(2*x)",
+        "variable": "x",
+        "llmDifficultyEstimate": 3,
+        "openingTaunt": "乘法法则叠上链式法则，漏掉一项就满盘皆输。"
+      }
+    ]
+  },
+  {
+    "presetId": "preset-02-extrema",
+    "title": "示范局 2 · 伪极值骑士（单调与极值）",
+    "subtitle": "锁定驻点、用二阶导识破极大极小与伪极值陷阱",
+    "problems": [
+      {
+        "tempId": "p2-1",
+        "problemType": "extrema",
+        "stem": "求函数 f(x) = x^2 - 6*x + 5 的极值点（填 x 值，多个用逗号隔开）。",
+        "exprSympy": "x**2 - 6*x + 5",
+        "variable": "x",
+        "llmDifficultyEstimate": 1,
+        "openingTaunt": "先热热身，找出抛物线的唯一谷底。"
+      },
+      {
+        "tempId": "p2-2",
+        "problemType": "extrema",
+        "stem": "求函数 f(x) = x^3 - 3*x^2 + 2 的极值点 x（填极值点 x，多个用逗号隔开）。",
+        "exprSympy": "x**3 - 3*x**2 + 2",
+        "variable": "x",
+        "llmDifficultyEstimate": 2,
+        "openingTaunt": "导数为零的地方，我说是极小值就是极小值。"
+      },
+      {
+        "tempId": "p2-3",
+        "problemType": "extrema",
+        "stem": "判断函数 f(x) = x^3 的极值点（若无极值请填 none）。",
+        "exprSympy": "x**3",
+        "variable": "x",
+        "llmDifficultyEstimate": 3,
+        "openingTaunt": "f'(0)=0 就在眼前，这里难道不是极值点吗？"
+      }
+    ]
+  },
+  {
+    "presetId": "preset-03-inflection",
+    "title": "示范局 3 · 拐点幻影车（凹凸与拐点）",
+    "subtitle": "二阶导数零点与左右变号判定",
+    "problems": [
+      {
+        "tempId": "p3-1",
+        "problemType": "inflection",
+        "stem": "求曲线 y = x^3 - 3*x^2 + 1 的拐点横坐标 x。",
+        "exprSympy": "x**3 - 3*x**2 + 1",
+        "variable": "x",
+        "llmDifficultyEstimate": 2,
+        "openingTaunt": "找出凹凸翻转的唯一临界坐标。"
+      },
+      {
+        "tempId": "p3-2",
+        "problemType": "inflection",
+        "stem": "求曲线 y = x^4 - 6*x^2 的拐点横坐标 x（多个用逗号隔开）。",
+        "exprSympy": "x**4 - 6*x**2",
+        "variable": "x",
+        "llmDifficultyEstimate": 3,
+        "openingTaunt": "两个拐点一左一右，符号算反就中招。"
+      },
+      {
+        "tempId": "p3-3",
+        "problemType": "inflection",
+        "stem": "判断曲线 y = x^4 的拐点横坐标（若无拐点请填 none）。",
+        "exprSympy": "x**4",
+        "variable": "x",
+        "llmDifficultyEstimate": 3,
+        "openingTaunt": "二阶导为零就是拐点，谁敢说不是？"
+      }
+    ]
+  },
+  {
+    "presetId": "preset-04-integral",
+    "title": "示范局 4 · 终局铁笼王（定积分与综合）",
+    "subtitle": "从多项式定积分到分部积分综合结算",
+    "problems": [
+      {
+        "tempId": "p4-1",
+        "problemType": "definite_integral",
+        "stem": "计算定积分 ∫_0^2 (3*x^2 + 2*x) dx。",
+        "exprSympy": "3*x**2 + 2*x",
+        "variable": "x",
+        "lowerBound": "0",
+        "upperBound": "2",
+        "llmDifficultyEstimate": 1,
+        "openingTaunt": "牛顿-莱布尼茨第一关，上下限别代反。"
+      },
+      {
+        "tempId": "p4-2",
+        "problemType": "definite_integral",
+        "stem": "计算定积分 ∫_0^(2*pi) sin(x) dx。",
+        "exprSympy": "sin(x)",
+        "variable": "x",
+        "lowerBound": "0",
+        "upperBound": "2*pi",
+        "llmDifficultyEstimate": 2,
+        "openingTaunt": "轴下面的面积，我全都偷偷算成正的。"
+      },
+      {
+        "tempId": "p4-3",
+        "problemType": "definite_integral",
+        "stem": "计算定积分 ∫_0^pi x * sin(x) dx。",
+        "exprSympy": "x * sin(x)",
+        "variable": "x",
+        "lowerBound": "0",
+        "upperBound": "pi",
+        "llmDifficultyEstimate": 4,
+        "openingTaunt": "分部积分的终局铁笼，这一步过不去就别想将死。"
+      }
+    ]
+  }
+]

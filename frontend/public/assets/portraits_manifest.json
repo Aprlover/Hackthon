@@ -1,0 +1,14 @@
+{
+  "ready": true,
+  "model": "user_curated_anime",
+  "files": [
+    "hero_calm.png",
+    "hero_sweat.png",
+    "hero_angry.png",
+    "hero_smug.png",
+    "rival_smug.png",
+    "rival_panic.png",
+    "rival_angry.png",
+    "rival_defeat.png"
+  ]
+}
