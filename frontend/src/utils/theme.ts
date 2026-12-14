@@ -28,7 +28,7 @@ export function useAppTheme(): { theme: AppTheme; toggleTheme: () => void; setTh
   const setTheme = useCallback((next: AppTheme) => {
     document.documentElement.dataset.theme = next
     const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', next === 'light' ? '#F6F7F9' : '#09090B')
+    if (meta) meta.setAttribute('content', next === 'light' ? '#ffffff' : '#09090B')
     try {
       window.localStorage.setItem(THEME_KEY, next)
     } catch {

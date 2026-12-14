@@ -45,16 +45,16 @@
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
 
-  /* Crisp Paper-White Minimalist Light Mode */
-  --bg-canvas: #f5f6f8;
+  /* Crisp Pure-White Minimalist Light Mode */
+  --bg-canvas: #ffffff;
   --bg-surface: #ffffff;
-  --bg-surface-hover: #fafbfc;
-  --bg-elevated: #eff1f5;
-  --bg-input: #f8f9fb;
-  --bg-nav: rgba(255, 255, 255, 0.94);
+  --bg-surface-hover: #fafafa;
+  --bg-elevated: #f5f5f7;
+  --bg-input: #ffffff;
+  --bg-nav: rgba(255, 255, 255, 0.96);
 
-  --border-subtle: rgba(15, 23, 42, 0.08);
-  --border-strong: rgba(15, 23, 42, 0.15);
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.18);
 
   --text-primary: #111318;
   --text-secondary: #525866;
