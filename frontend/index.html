@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light" class="theme-light">
   <head>
     <meta charset="UTF-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#09090B" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="only light" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -21,12 +21,13 @@
     <script>
       (function () {
         try {
-          var isLight = localStorage.getItem('axiom_theme') === 'light';
+          var isDark = localStorage.getItem('axiom_theme_v2') === 'dark';
+          var isLight = !isDark;
           var t = isLight ? 'light' : 'dark';
           var root = document.documentElement;
           root.dataset.theme = t;
           root.classList.toggle('theme-light', isLight);
-          root.classList.toggle('theme-dark', !isLight);
+          root.classList.toggle('theme-dark', isDark);
           root.style.colorScheme = isLight ? 'only light' : 'dark';
           root.style.backgroundColor = isLight ? '#ffffff' : '#09090b';
           var cs = document.querySelector('meta[name="color-scheme"]');
@@ -34,7 +35,7 @@
           var tc = document.querySelector('meta[name="theme-color"]');
           if (tc) tc.setAttribute('content', isLight ? '#ffffff' : '#09090B');
         } catch (e) {
-          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.dataset.theme = 'light';
         }
       })();
     </script>

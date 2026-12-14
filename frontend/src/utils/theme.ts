@@ -2,17 +2,17 @@ import { useCallback, useEffect, useState } from 'react'
 
 export type AppTheme = 'dark' | 'light'
 
-const THEME_KEY = 'axiom_theme'
+const THEME_KEY = 'axiom_theme_v2'
 const THEME_EVENT = 'axiom-theme-change'
 
 function readStoredTheme(): AppTheme {
-  if (typeof window === 'undefined') return 'dark'
+  if (typeof window === 'undefined') return 'light'
   const attr = document.documentElement.dataset.theme
   if (attr === 'light' || attr === 'dark') return attr
   try {
-    return window.localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
+    return window.localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'
   } catch {
-    return 'dark'
+    return 'light'
   }
 }
 

@@ -1,7 +1,47 @@
 @import "tailwindcss";
 
 :root,
-:root[data-theme="dark"] {
+:root[data-theme="light"],
+html.theme-light {
+  color-scheme: only light;
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+
+  /* Crisp Pure-White Minimalist Light Mode (Default) */
+  --bg-canvas: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #fafafa;
+  --bg-elevated: #f5f5f7;
+  --bg-input: #ffffff;
+  --bg-nav: rgba(255, 255, 255, 0.96);
+
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.18);
+
+  --text-primary: #111318;
+  --text-secondary: #525866;
+  --text-muted: #868c98;
+
+  --accent: #6346f5;
+  --accent-hover: #5336e8;
+  --accent-soft: rgba(99, 70, 245, 0.1);
+  --accent-fg: #ffffff;
+
+  --pill-active-bg: #111318;
+  --pill-active-fg: #ffffff;
+
+  --semantic-ok: #15803d;
+  --semantic-ok-soft: rgba(22, 163, 74, 0.1);
+  --semantic-warn: #b45309;
+  --semantic-warn-soft: rgba(217, 119, 6, 0.11);
+  --semantic-err: #be123c;
+  --semantic-err-soft: rgba(225, 29, 72, 0.1);
+
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+}
+
+:root[data-theme="dark"],
+html.theme-dark {
   color-scheme: dark;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
@@ -38,45 +78,6 @@
   --semantic-err-soft: rgba(244, 63, 94, 0.13);
 
   --card-shadow: none;
-}
-
-:root[data-theme="light"],
-html.theme-light {
-  color-scheme: only light;
-  --sat: env(safe-area-inset-top, 0px);
-  --sab: env(safe-area-inset-bottom, 0px);
-
-  /* Crisp Pure-White Minimalist Light Mode */
-  --bg-canvas: #ffffff;
-  --bg-surface: #ffffff;
-  --bg-surface-hover: #fafafa;
-  --bg-elevated: #f5f5f7;
-  --bg-input: #ffffff;
-  --bg-nav: rgba(255, 255, 255, 0.96);
-
-  --border-subtle: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.18);
-
-  --text-primary: #111318;
-  --text-secondary: #525866;
-  --text-muted: #868c98;
-
-  --accent: #6346f5;
-  --accent-hover: #5336e8;
-  --accent-soft: rgba(99, 70, 245, 0.1);
-  --accent-fg: #ffffff;
-
-  --pill-active-bg: #111318;
-  --pill-active-fg: #ffffff;
-
-  --semantic-ok: #15803d;
-  --semantic-ok-soft: rgba(22, 163, 74, 0.1);
-  --semantic-warn: #b45309;
-  --semantic-warn-soft: rgba(217, 119, 6, 0.11);
-  --semantic-err: #be123c;
-  --semantic-err-soft: rgba(225, 29, 72, 0.1);
-
-  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
 }
 
 html,
