@@ -159,58 +159,66 @@ export function TangentCalibrator({ data, preview }: Props) {
   const effectiveAligned = Boolean(preview?.aligned || (tiltMode && tiltLocked))
 
   return (
-    <div className="rounded-xl border border-cyan-400/30 bg-slate-950/75 p-3 space-y-2">
+    <div className="rounded-[12px] ui-elevated p-3 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-1.5 font-medium text-cyan-300">
-          <span className={`inline-block w-2 h-2 rounded-full ${effectiveAligned ? 'bg-emerald-400' : 'bg-cyan-400 animate-pulse'}`} />
-          变化塔 · 切线校准器（x₀ = {data.x0}）
+        <div className="flex items-center gap-1.5 font-semibold ui-text-primary tabular-nums">
+          <span
+            className="inline-block w-2 h-2 rounded-full"
+            style={{ background: effectiveAligned ? 'var(--semantic-ok)' : 'var(--accent)' }}
+          />
+          切线校准器 · x₀ = {data.x0}
         </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleToggleTiltMode}
-            className={`px-2 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
-              tiltMode
-                ? 'bg-amber-400/20 border-amber-300/70 text-amber-200'
-                : 'bg-cyan-500/15 border-cyan-400/45 text-cyan-200 hover:bg-cyan-500/25'
-            }`}
-          >
-            <Smartphone className="w-3.5 h-3.5" />
-            {tiltMode ? '退出实感倾角' : '📱 倾斜手机对齐切线'}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleToggleTiltMode}
+          className={`px-2.5 py-1 rounded-[8px] text-[11px] font-medium flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap ${
+            tiltMode ? 'ui-pill-active' : 'ui-surface-interactive ui-text-primary'
+          }`}
+        >
+          <Smartphone className="w-3.5 h-3.5" strokeWidth={1.8} />
+          {tiltMode ? '退出倾角校准' : '倾斜手机校准'}
+        </button>
       </div>
 
       {/* Live Status Strip */}
-      <div className="text-[11px] flex flex-wrap items-center justify-between gap-1.5">
+      <div className="text-[11px] flex flex-wrap items-center justify-between gap-1.5 tabular-nums">
         {tiltMode ? (
           tiltLocked ? (
-            <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/55 text-emerald-200 font-semibold flex items-center gap-1">
+            <span
+              className="px-2 py-0.5 rounded-[6px] font-medium flex items-center gap-1"
+              style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+            >
               <Sparkles className="w-3 h-3" />
-              ✓ 实感切线已咬合！此处瞬时斜率 f&apos;({data.x0}) ≈ {data.trueSlope}（请推导出通式提交）
+              已咬合 · 瞬时斜率 f&apos;({data.x0}) ≈ {data.trueSlope}
             </span>
           ) : (
-            <span className="text-amber-200 flex items-center gap-1">
-              <Compass className="w-3.5 h-3.5 animate-spin" style={{ animationDuration: '4s' }} />
-              {sensorActive ? '左右倾斜手机' : '拖动滑块或倾斜手机'}，让金色切线贴合曲线（偏差 {deltaTiltDeg.toFixed(1)}°）
+            <span className="ui-text-secondary flex items-center gap-1">
+              <Compass className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+              {sensorActive ? '倾斜手机' : '拖动滑块或倾斜手机'}对齐切线（偏差 {deltaTiltDeg.toFixed(1)}°）
             </span>
           )
         ) : preview ? (
           preview.aligned ? (
-            <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 font-medium">
-              ✓ 切线严丝合缝 · 齿轮咬合启动
+            <span
+              className="px-2 py-0.5 rounded-[6px] font-medium"
+              style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+            >
+              切线对齐 · 齿轮咬合启动
             </span>
           ) : (
-            <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-400/50 text-rose-300 font-medium">
-              ✗ 切线偏斜 {preview.deltaAngleDeg}°（你的斜率 {preview.studentSlope}）· 传动卡死
+            <span
+              className="px-2 py-0.5 rounded-[6px] font-medium"
+              style={{ background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }}
+            >
+              偏斜 {preview.deltaAngleDeg}°（斜率 {preview.studentSlope}）
             </span>
           )
         ) : (
-          <span className="text-slate-400">可先用「倾斜手机」感受斜率直觉，或直接提交导函数驱动切线</span>
+          <span className="ui-text-muted">可用手机倾角感知斜率，或直接提交导函数</span>
         )}
       </div>
 
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[138px] rounded-lg bg-[#070d1c] border border-slate-800">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[138px] rounded-[10px] bg-[#0c0c10] border border-[var(--border-subtle)]">
         {/* Subtle coordinate grid */}
         <line x1={padX} y1={H - padY} x2={W - padX} y2={H - padY} stroke="rgba(148,163,184,0.18)" strokeWidth="1" />
         <line x1={cx} y1={padY} x2={cx} y2={H - padY} stroke="rgba(0,229,255,0.22)" strokeDasharray="3 3" strokeWidth="1" />
@@ -285,8 +293,8 @@ export function TangentCalibrator({ data, preview }: Props) {
       {/* Real-time Gyroscope / Desktop Fallback Angle Slider Controls */}
       {tiltMode && (
         <div className="space-y-1.5 pt-0.5">
-          <div className="flex items-center gap-2 text-[11px] text-slate-300">
-            <span className="shrink-0 font-mono text-amber-300">-78°</span>
+          <div className="flex items-center gap-2 text-[11px] ui-text-secondary tabular-nums">
+            <span className="shrink-0 font-mono">-78°</span>
             <input
               type="range"
               min={-78}
@@ -299,9 +307,9 @@ export function TangentCalibrator({ data, preview }: Props) {
                 setTiltDeg(Number(e.target.value))
               }}
               aria-label="切线倾角校准滑块"
-              className="flex-1 accent-amber-400 cursor-pointer"
+              className="flex-1 accent-[#7C5CFF] cursor-pointer"
             />
-            <span className="shrink-0 font-mono text-amber-300">+78°</span>
+            <span className="shrink-0 font-mono">+78°</span>
             {tiltLocked && (
               <button
                 type="button"
@@ -310,14 +318,14 @@ export function TangentCalibrator({ data, preview }: Props) {
                   lockedOnceRef.current = false
                   setTiltDeg(0)
                 }}
-                className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200 flex items-center gap-1 cursor-pointer"
+                className="px-2 py-0.5 rounded-[6px] ui-surface-interactive ui-text-primary flex items-center gap-1 cursor-pointer"
                 title="重新校准"
               >
                 <RotateCcw className="w-3 h-3" /> 重测
               </button>
             )}
           </div>
-          {sensorNotice && <div className="text-[10px] text-slate-400">{sensorNotice}</div>}
+          {sensorNotice && <div className="text-[10px] ui-text-muted">{sensorNotice}</div>}
         </div>
       )}
     </div>

@@ -1914,7 +1914,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
   return (
     <div
       data-no-rubber="true"
-      className={`relative w-full rounded-xl overflow-hidden border border-amber-400/40 bg-[#071020] shadow-[0_18px_55px_rgba(0,0,0,0.82)] transition-all duration-300 ${
+      className={`relative w-full rounded-[14px] overflow-hidden border border-[var(--border-strong)] bg-[#09090d] transition-all duration-300 ${
         props.fillHeight
           ? 'h-full min-h-[220px]'
           : props.theaterMode
@@ -1994,11 +1994,11 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
           <button
             type="button"
             onClick={() => setShowDirectorBar((v) => !v)}
-            className="px-2 py-1 sm:py-0.5 rounded bg-black/80 hover:bg-slate-900 border border-amber-400/40 text-[11px] text-amber-200 cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
-            title={showDirectorBar ? '收起演示控制台' : '展开演示控制台'}
+            className="px-2 py-1 sm:py-0.5 rounded-[7px] bg-black/75 hover:bg-black/90 border border-white/15 text-[11px] text-white/90 font-medium cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
+            title={showDirectorBar ? '收起演示台' : '展开演示台'}
           >
-            <span className="sm:hidden">{showDirectorBar ? '收起' : '🎬 演示'}</span>
-            <span className="hidden sm:inline">{showDirectorBar ? '收起演示控制台' : '🎬 演示控制台'}</span>
+            <span className="sm:hidden">{showDirectorBar ? '收起' : '演示'}</span>
+            <span className="hidden sm:inline">{showDirectorBar ? '收起演示台' : '演示台'}</span>
           </button>
         </div>
       </div>

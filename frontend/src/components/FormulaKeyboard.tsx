@@ -159,7 +159,7 @@ export function FormulaKeyboard({
           type="button"
           disabled={submitting}
           onClick={() => insertAtCursor(k.insert, k.cursorBack || 0)}
-          className="min-w-[42px] min-h-[40px] md:min-w-[34px] md:min-h-[32px] px-2.5 py-1.5 md:py-1 rounded-lg md:rounded-md bg-slate-900/95 hover:bg-slate-800 border border-slate-700/80 text-sm md:text-xs font-mono text-cyan-200 transition active:scale-95 cursor-pointer disabled:opacity-40"
+          className="min-w-[42px] min-h-[40px] md:min-w-[34px] md:min-h-[32px] px-2.5 py-1.5 md:py-1 rounded-[8px] ui-elevated hover:border-[var(--border-strong)] text-sm md:text-xs font-mono ui-text-primary transition active:scale-95 cursor-pointer disabled:opacity-40"
         >
           {k.label}
         </button>
@@ -168,19 +168,19 @@ export function FormulaKeyboard({
         type="button"
         disabled={submitting}
         onClick={backspaceAtCursor}
-        className="min-w-[42px] min-h-[40px] md:min-w-[34px] md:min-h-[32px] px-2.5 py-1.5 md:py-1 rounded-lg md:rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-300 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+        className="min-w-[42px] min-h-[40px] md:min-w-[34px] md:min-h-[32px] px-2.5 py-1.5 md:py-1 rounded-[8px] ui-elevated hover:border-[var(--border-strong)] text-xs ui-text-secondary flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
         title="退格"
       >
-        <Delete className="w-4 h-4 md:w-3.5 md:h-3.5" />
+        <Delete className="w-4 h-4 md:w-3.5 md:h-3.5" strokeWidth={1.8} />
       </button>
       <button
         type="button"
         disabled={submitting}
         onClick={() => onChange('')}
-        className="min-w-[42px] min-h-[40px] md:min-w-[34px] md:min-h-[32px] px-2.5 py-1.5 md:py-1 rounded-lg md:rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs text-slate-400 flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+        className="min-w-[42px] min-h-[40px] md:min-w-[34px] md:min-h-[32px] px-2.5 py-1.5 md:py-1 rounded-[8px] ui-elevated hover:border-[var(--border-strong)] text-xs ui-text-muted flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
         title="清空"
       >
-        <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5" />
+        <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5" strokeWidth={1.8} />
       </button>
     </div>
   )
@@ -199,17 +199,17 @@ export function FormulaKeyboard({
               if (e.key === 'Enter' && value.trim() && !submitting) onSubmit()
             }}
             placeholder={placeholder}
-            className="flex-1 min-w-0 px-3 py-2 md:px-3.5 md:py-2.5 rounded-lg bg-slate-950/90 border border-slate-700 focus:border-cyan-400 focus:outline-none text-sm font-mono text-slate-100 placeholder:text-slate-500"
+            className="flex-1 min-w-0 px-3 py-2 md:px-3.5 md:py-2.5 rounded-[10px] ui-input text-sm font-mono tabular-nums"
           />
           {compactMobile && (
             <button
               type="button"
               disabled={submitting}
               onClick={() => setSheetOpen(true)}
-              className="md:hidden shrink-0 h-[38px] px-2.5 rounded-lg border border-cyan-400/45 bg-cyan-500/15 text-cyan-200 text-xs font-medium flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-40 whitespace-nowrap"
-              title="弹出数学公式键盘"
+              className="md:hidden shrink-0 h-[38px] px-2.5 rounded-[10px] ui-elevated ui-text-primary text-xs font-medium flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-40 whitespace-nowrap"
+              title="数学符号键盘"
             >
-              <Keyboard className="w-4 h-4" />
+              <Keyboard className="w-4 h-4" strokeWidth={1.8} />
               <span>符号</span>
             </button>
           )}
@@ -220,59 +220,59 @@ export function FormulaKeyboard({
             type="button"
             disabled={recognizingPhoto || submitting}
             onClick={() => fileRef.current?.click()}
-            className="flex-1 md:flex-none min-h-[38px] md:min-h-[42px] px-3 py-2 md:py-2.5 rounded-lg border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 text-xs font-medium flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="flex-1 md:flex-none min-h-[38px] md:min-h-[42px] px-3 py-2 md:py-2.5 rounded-[10px] ui-surface-interactive ui-text-primary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
-            <Camera className="w-4 h-4 shrink-0" />
-            {recognizingPhoto ? '识图中...' : '拍照交答案'}
+            <Camera className="w-4 h-4 shrink-0 ui-text-secondary" strokeWidth={1.8} />
+            {recognizingPhoto ? '识图中' : '拍照交答案'}
           </button>
           <button
             type="button"
             disabled={!value.trim() || submitting}
             onClick={onSubmit}
-            className="flex-1 md:flex-none min-h-[38px] md:min-h-[42px] px-4 py-2 md:py-2.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-40 whitespace-nowrap"
+            className="flex-1 md:flex-none min-h-[38px] md:min-h-[42px] px-4 py-2 md:py-2.5 rounded-[10px] ui-btn-accent font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap"
           >
-            <Send className="w-3.5 h-3.5 shrink-0" />
-            {submitting ? '验算/切换中...' : '提交核验'}
+            <Send className="w-3.5 h-3.5 shrink-0" strokeWidth={1.9} />
+            {submitting ? '验算中' : '提交核验'}
           </button>
         </div>
       </div>
 
       {/* Live KaTeX Math Preview */}
       {previewLatex && (
-        <div className="px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/90 flex items-center gap-2 text-xs text-slate-400 overflow-x-auto">
-          <span className="shrink-0 text-[10px] md:text-[11px] text-cyan-400/80">预览：</span>
-          <span className="text-cyan-100">
+        <div className="px-2.5 py-1 md:px-3 md:py-1.5 rounded-[8px] ui-elevated flex items-center gap-2 text-xs ui-text-muted overflow-x-auto">
+          <span className="shrink-0 text-[10px] md:text-[11px]">预览</span>
+          <span className="ui-text-primary">
             <MathLatex latex={previewLatex} />
           </span>
         </div>
       )}
 
-      {/* Inline Formula Keys (Always visible on Desktop; on compactMobile shown via native popup sheet!) */}
+      {/* Inline Formula Keys */}
       <div className={compactMobile ? 'hidden md:block' : 'block'}>{keyPadButtons}</div>
 
-      {/* Native Mobile Floating Formula Keyboard Sheet (Portaled to document.body to escape backdrop-filter stacking context!) */}
+      {/* Native Mobile Floating Formula Keyboard Sheet (Portaled to document.body) */}
       {compactMobile &&
         sheetOpen &&
         typeof document !== 'undefined' &&
         createPortal(
           <div
             data-no-rubber="true"
-            className="md:hidden fixed inset-0 z-[90] bg-black/70 backdrop-blur-xs flex flex-col justify-end"
+            className="md:hidden fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex flex-col justify-end"
             onClick={() => setSheetOpen(false)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full axiom-card rounded-t-2xl border-t border-cyan-400/45 p-3.5 space-y-3 bg-[#091022]/98 shadow-2xl safe-bottom"
+              className="w-full ui-surface rounded-t-2xl p-4 space-y-3 shadow-2xl safe-bottom"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
-                  <Keyboard className="w-4 h-4" />
+                <span className="text-xs font-semibold ui-text-primary flex items-center gap-1.5">
+                  <Keyboard className="w-4 h-4" style={{ color: 'var(--accent)' }} strokeWidth={1.8} />
                   数学公式键盘
                 </span>
                 <button
                   type="button"
                   onClick={() => setSheetOpen(false)}
-                  className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-300 flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded-[8px] ui-elevated text-xs ui-text-secondary flex items-center gap-1 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" /> 收起
                 </button>
@@ -283,12 +283,12 @@ export function FormulaKeyboard({
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 placeholder={placeholder}
-                className="w-full px-3 py-2.5 rounded-lg bg-slate-950 border border-cyan-500/50 focus:outline-none text-sm font-mono text-white"
+                className="w-full px-3 py-2.5 rounded-[10px] ui-input text-sm font-mono tabular-nums"
               />
 
               {previewLatex && (
-                <div className="px-3 py-1.5 rounded-lg bg-slate-950/90 border border-slate-800 flex items-center gap-2 text-xs text-cyan-100 overflow-x-auto">
-                  <span className="shrink-0 text-[11px] text-cyan-400/80">公式预览：</span>
+                <div className="px-3 py-1.5 rounded-[8px] ui-elevated flex items-center gap-2 text-xs ui-text-primary overflow-x-auto">
+                  <span className="shrink-0 text-[11px] ui-text-muted">预览</span>
                   <MathLatex latex={previewLatex} />
                 </div>
               )}
@@ -302,10 +302,10 @@ export function FormulaKeyboard({
                   setSheetOpen(false)
                   onSubmit()
                 }}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 font-bold text-sm flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                className="w-full h-10 rounded-[10px] ui-btn-accent font-semibold text-sm flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
               >
-                <Send className="w-4 h-4" />
-                {submitting ? '验算/切换中...' : '确认并提交核验'}
+                <Send className="w-4 h-4" strokeWidth={1.9} />
+                {submitting ? '验算中' : '提交核验'}
               </button>
             </div>
           </div>,

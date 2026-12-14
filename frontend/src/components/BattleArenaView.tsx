@@ -1,16 +1,20 @@
 import {
   Activity,
   ArrowLeft,
+  Check,
   CheckCircle2,
+  Compass,
   Eye,
   EyeOff,
   Flame,
   Heart,
   HelpCircle,
+  Moon,
   Pause,
   Play,
   ShieldAlert,
   Sparkles,
+  Sun,
   Trophy,
   X,
 } from 'lucide-react'
@@ -25,6 +29,7 @@ import type {
   StoryPack,
   TangentPreview,
 } from '../types'
+import { useAppTheme } from '../utils/theme'
 import type { HeroMood, InGameDialogueData, RivalMood } from './AnimeDialogueBox'
 import { AxiomBoard3D } from './AxiomBoard3D'
 import { ExecutionFinisher } from './ExecutionFinisher'
@@ -40,6 +45,7 @@ interface Props {
 }
 
 export function BattleArenaView({ initialBattle, onExit }: Props) {
+  const { theme, toggleTheme } = useAppTheme()
   const [battle, setBattle] = useState<BattleState>(initialBattle)
   const [story, setStory] = useState<StoryPack | null>(initialBattle.storyPack || null)
   const [comicPack, setComicPack] = useState<FailureComicPack | null>(null)
@@ -408,47 +414,54 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
           theaterMode ? 'md:max-w-7xl' : 'md:max-w-5xl'
         } mx-auto px-2.5 md:px-5 pt-1.5 pb-1 md:py-4 flex flex-col md:block gap-2 md:space-y-3.5 transition-all duration-300 safe-top safe-bottom`}
       >
-        {/* Top Compact HUD Bar (Single crisp row on mobile; spacious bar on desktop) */}
-        <div className="shrink-0 axiom-card rounded-xl px-2.5 py-1.5 md:px-3.5 md:py-2.5 flex items-center justify-between gap-1.5 md:gap-2 text-xs">
-          <div className="flex items-center gap-1.5 md:gap-2 min-w-0">
+        {/* Top Minimalist HUD Bar (Refined SaaS style, tabular-nums, Dark/Light switch) */}
+        <div className="shrink-0 ui-surface rounded-[14px] px-2.5 py-1.5 md:px-3.5 md:py-2 flex items-center justify-between gap-1.5 md:gap-2 text-xs">
+          <div className="flex items-center gap-1.5 md:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={onExit}
-              className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 cursor-pointer shrink-0"
-              title="返回世界地图"
+              className="w-8 h-8 rounded-[9px] ui-elevated hover:border-[var(--border-strong)] ui-text-secondary hover:ui-text-primary flex items-center justify-center cursor-pointer shrink-0 transition"
+              title="返回工作台"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" strokeWidth={1.8} />
             </button>
             <div className="hidden md:block min-w-0">
-              <div className="font-bold text-white truncate">{story?.episodeTitle || battle.title}</div>
-              <div className="text-[11px] text-slate-400">
-                {battle.mode === 'challenge' ? '挑战模式 · 满分触发 2D 动画处决' : '练习模式 · 超时不扣血'}
+              <div className="font-semibold ui-text-primary truncate">{story?.episodeTitle || battle.title}</div>
+              <div className="text-[11px] ui-text-muted">
+                {battle.mode === 'challenge' ? '挑战模式 · 无伤通关解锁处决' : '练习模式 · 超时不扣血'}
               </div>
             </div>
           </div>
 
           {/* HP, Combo, Timer & Controls */}
-          <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 md:gap-2 shrink-0 tabular-nums">
             {battle.mode === 'challenge' && (
-              <div className="flex items-center gap-1 px-2 py-1 md:px-2.5 rounded-lg bg-rose-500/15 border border-rose-500/35 text-rose-300 font-mono text-[11px] md:text-xs">
-                <Heart className="w-3 h-3 md:w-3.5 md:h-3.5 fill-rose-500 text-rose-500" />
+              <div
+                className="flex items-center gap-1 px-2 py-1 md:px-2.5 rounded-[8px] font-semibold text-[11px] md:text-xs"
+                style={{ background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }}
+              >
+                <Heart className="w-3 h-3 md:w-3.5 md:h-3.5 fill-current" />
                 {battle.hp}/{battle.maxHp}
               </div>
             )}
 
             {battle.combo > 0 && (
-              <div className="flex items-center gap-0.5 px-2 py-1 md:px-2.5 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-300 font-mono font-bold text-[11px] md:text-xs">
+              <div
+                className="flex items-center gap-0.5 px-2 py-1 md:px-2.5 rounded-[8px] font-semibold text-[11px] md:text-xs"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
                 <Flame className="w-3 h-3 md:w-3.5 md:h-3.5" />
                 x{battle.combo}
               </div>
             )}
 
             <div
-              className={`px-2 py-1 md:px-2.5 rounded-lg font-mono font-bold border text-[11px] md:text-xs ${
+              className="px-2 py-1 md:px-2.5 rounded-[8px] font-semibold text-[11px] md:text-xs ui-elevated ui-text-primary"
+              style={
                 urgencyRatio > 0 && !focusMode
-                  ? 'bg-rose-500/20 border-rose-400 text-rose-200'
-                  : 'bg-slate-900 border-slate-700 text-cyan-200'
-              }`}
+                  ? { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)', borderColor: 'transparent' }
+                  : undefined
+              }
             >
               {formatSec(timeLeft)}
             </div>
@@ -456,20 +469,19 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             <button
               type="button"
               onClick={() => setPaused((p) => !p)}
-              className="px-2 py-1 md:px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 flex items-center gap-1 cursor-pointer"
+              className="h-7 md:h-8 px-2 md:px-2.5 rounded-[8px] ui-elevated ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer transition"
               title={paused ? '继续' : '暂停'}
             >
-              {paused ? <Play className="w-3.5 h-3.5 text-emerald-400" /> : <Pause className="w-3.5 h-3.5 text-amber-300" />}
+              {paused ? <Play className="w-3.5 h-3.5" style={{ color: 'var(--semantic-ok)' }} /> : <Pause className="w-3.5 h-3.5" />}
               <span className="hidden md:inline">{paused ? '继续' : '暂停'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setFocusMode((f) => !f)}
-              className={`hidden sm:flex px-2 py-1 rounded-lg border cursor-pointer ${
-                focusMode ? 'border-emerald-400 bg-emerald-500/15 text-emerald-200' : 'border-slate-700 text-slate-400'
-              }`}
-              title="弱化倒计时视觉提醒，专注草稿纸计算"
+              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-[8px] ui-elevated ui-text-secondary hover:ui-text-primary cursor-pointer transition"
+              style={focusMode ? { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' } : undefined}
+              title="专注模式"
             >
               {focusMode ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
             </button>
@@ -478,27 +490,41 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             <button
               type="button"
               onClick={cycleSpeedMode}
-              className="md:hidden px-2 py-1 rounded-lg border border-cyan-400/50 bg-cyan-500/20 text-cyan-200 font-bold text-[11px] cursor-pointer whitespace-nowrap"
-              title="点击切换动画倍速 (1x / 2x / 速通)"
+              className="md:hidden h-7 px-2 rounded-[8px] ui-pill-active font-semibold text-[11px] cursor-pointer whitespace-nowrap"
+              title="切换动画倍速"
             >
-              {speedMode === 'skip' ? '⚡速通' : speedMode}
+              {speedMode === 'skip' ? '速通' : speedMode}
             </button>
 
-            {/* Desktop 3-Way Animation Speed Toggle: 1x / 2x / Skip */}
-            <div className="hidden md:flex rounded-lg overflow-hidden border border-slate-700 bg-slate-950">
+            {/* Desktop 3-Way Animation Speed Toggle */}
+            <div
+              className="hidden md:flex p-0.5 rounded-[9px] border border-[var(--border-subtle)]"
+              style={{ background: 'var(--bg-elevated)' }}
+            >
               {(['1x', '2x', 'skip'] as SpeedMode[]).map((sm) => (
                 <button
                   key={sm}
                   type="button"
                   onClick={() => setSpeedMode(sm)}
-                  className={`px-2 py-1 text-[11px] font-medium cursor-pointer ${
-                    speedMode === sm ? 'bg-cyan-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-white'
+                  className={`px-2 py-1 rounded-[7px] text-[11px] font-medium cursor-pointer transition ${
+                    speedMode === sm ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
                   }`}
                 >
-                  {sm === 'skip' ? '⚡速通' : sm}
+                  {sm === 'skip' ? '速通' : sm}
                 </button>
               ))}
             </div>
+
+            {/* Dark / Light Switch */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
+              title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
+              className="w-7 h-7 md:w-8 md:h-8 rounded-[8px] ui-elevated ui-text-secondary hover:ui-text-primary flex items-center justify-center cursor-pointer shrink-0 transition"
+            >
+              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" strokeWidth={1.8} /> : <Moon className="w-3.5 h-3.5" strokeWidth={1.8} />}
+            </button>
           </div>
         </div>
 
@@ -551,69 +577,80 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
 
         {/* Active Problem Card OR Streamlined Settlement Screen */}
         {!settlement && currentProb ? (
-          <div className="shrink-0 axiom-card rounded-2xl p-3 md:p-5 space-y-2 md:space-y-4">
+          <div className="shrink-0 ui-surface rounded-[16px] p-3 md:p-5 space-y-2 md:space-y-3.5">
             <div className="flex items-center justify-between gap-1.5 text-xs">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 font-medium text-[11px] md:text-xs truncate">
+              <div className="flex items-center gap-1.5 min-w-0 tabular-nums">
+                <span
+                  className="px-2 py-0.5 rounded-[6px] font-semibold text-[11px] md:text-xs truncate"
+                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
                   #{currentProb.originalNumber} · {currentProb.pieceName}
                 </span>
-                <span className="hidden sm:inline-flex px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 whitespace-nowrap">
-                  ✓ SymPy 已验算标准解
+                <span
+                  className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-medium whitespace-nowrap"
+                  style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                >
+                  <Check className="w-3 h-3" strokeWidth={2.2} />
+                  SymPy 已验算
                 </span>
                 {animatingAdvance && (
-                  <span className="px-2 py-0.5 rounded bg-amber-400/20 border border-amber-400/45 text-amber-200 text-[11px] animate-pulse whitespace-nowrap">
-                    ⚔ 推进中...
+                  <span
+                    className="px-2 py-0.5 rounded-[6px] text-[11px] font-medium animate-pulse whitespace-nowrap"
+                    style={{ background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }}
+                  >
+                    推进中
                   </span>
                 )}
               </div>
 
-              {/* Mobile Quick Overlay Badges (Scaffold + Tangent Calibrator + Hints/Reveal) */}
+              {/* Mobile Quick Overlay Badges (Clean Monochrome Icons, 0 Emoji) */}
               <div className="flex md:hidden items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowScaffold((v) => !v)}
-                  className={`px-2 py-1 rounded-lg border text-[11px] font-medium cursor-pointer whitespace-nowrap ${
-                    showScaffold
-                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
-                      : 'bg-slate-900 border-slate-700 text-emerald-300'
+                  className={`px-2 py-1 rounded-[8px] text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                    showScaffold ? 'ui-pill-active' : 'ui-elevated ui-text-primary'
                   }`}
-                  title="零扣血第一步思路提示（不剧透答案）"
+                  title="零扣血第一步思路"
                 >
-                  🧭 思路
+                  <Compass className="w-3 h-3" style={showScaffold ? undefined : { color: 'var(--semantic-ok)' }} />
+                  思路
                 </button>
                 {currentProb.mechanicId === 'tangent_calibration' && currentProb.tangentData && (
                   <button
                     type="button"
                     onClick={() => setMobileSheet('tangent')}
-                    className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                    className="px-2 py-1 rounded-[8px] ui-elevated text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ui-text-primary"
+                    style={
                       tangentPreview?.aligned
-                        ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                        ? { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
                         : tangentPreview
-                          ? 'bg-rose-500/20 border-rose-400/60 text-rose-200'
-                          : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'
-                    }`}
+                          ? { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
+                          : undefined
+                    }
                   >
-                    <Activity className="w-3 h-3" />
+                    <Activity className="w-3 h-3" style={!tangentPreview ? { color: 'var(--accent)' } : undefined} />
                     切线图
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setMobileSheet('intel')}
-                  className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                  className="px-2 py-1 rounded-[8px] ui-elevated text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ui-text-secondary"
+                  style={
                     currentProb.hintsUnlocked > 0 || revealedInfo || feedbackBanner?.kind === 'err'
-                      ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
-                      : 'bg-slate-900 border-slate-700 text-slate-300'
-                  }`}
+                      ? { background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }
+                      : undefined
+                  }
                 >
                   <HelpCircle className="w-3 h-3" />
-                  提示{currentProb.hintsUnlocked > 0 ? `(${currentProb.hintsUnlocked})` : '/解析'}
+                  提示{currentProb.hintsUnlocked > 0 ? `(${currentProb.hintsUnlocked})` : ''}
                 </button>
               </div>
 
               {/* Desktop Difficulty Selector */}
-              <div className="hidden md:flex items-center gap-1.5 text-slate-400 shrink-0">
-                <span>估计难度：</span>
+              <div className="hidden md:flex items-center gap-1.5 ui-text-muted shrink-0 tabular-nums">
+                <span>难度</span>
                 {[1, 2, 3, 4, 5].map((lvl) => (
                   <button
                     key={lvl}
@@ -622,10 +659,8 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                       const updated = await api.adjustDifficulty(battle.battleId, currentProb.problemId, lvl)
                       setBattle(updated)
                     }}
-                    className={`w-6 h-6 rounded text-[11px] font-mono cursor-pointer ${
-                      currentProb.estimatedDifficulty === lvl
-                        ? 'bg-amber-400 text-slate-950 font-bold'
-                        : 'bg-slate-900 border border-slate-700 text-slate-400'
+                    className={`w-6 h-6 rounded-[6px] text-[11px] font-semibold cursor-pointer transition ${
+                      currentProb.estimatedDifficulty === lvl ? 'ui-pill-active' : 'ui-elevated ui-text-muted hover:ui-text-primary'
                     }`}
                   >
                     {lvl}
@@ -634,87 +669,92 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               </div>
             </div>
 
-            {/* Crisp HTML + KaTeX Problem Statement (Compact on mobile so entire battle fits 1 screen!) */}
+            {/* Crisp HTML + KaTeX Problem Statement */}
             <div className="space-y-1.5 md:space-y-2">
-              <div className="text-xs md:text-lg font-bold text-white leading-snug line-clamp-2 md:line-clamp-none">
+              <div className="text-xs md:text-base font-semibold ui-text-primary leading-snug line-clamp-2 md:line-clamp-none">
                 {currentProb.stem}
               </div>
-              <div className="px-2.5 py-1.5 md:px-3.5 md:py-2.5 rounded-lg bg-slate-950/90 border border-slate-800 overflow-x-auto text-cyan-100 text-sm md:text-base">
+              <div className="px-3 py-2 md:px-4 md:py-2.5 rounded-[10px] ui-elevated overflow-x-auto ui-text-primary text-sm md:text-base">
                 <MathLatex latex={displayFormulaLatex} displayMode />
               </div>
             </div>
 
-            {/* Zero-Penalty First-Step Thinking Scaffold (Solves "0->1 don't know where to start"!) */}
+            {/* Zero-Penalty First-Step Thinking Scaffold */}
             {showScaffold && currentProb.hints[0] && (
-              <div className="px-2.5 py-1.5 md:px-3 md:py-2 rounded-lg bg-emerald-500/12 border border-emerald-400/40 text-[11px] md:text-xs text-emerald-100 flex items-start justify-between gap-2">
-                <div>
-                  <span className="font-bold text-emerald-300">🧭 第一步思路脚手架（不扣血 · 不留红印）：</span>
-                  {currentProb.hints[0]}
+              <div
+                className="px-3 py-2 rounded-[10px] text-[11px] md:text-xs flex items-start justify-between gap-2"
+                style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+              >
+                <div className="leading-relaxed">
+                  <span className="font-semibold">第一步思路（不扣血）：</span>
+                  <span className="ui-text-primary">{currentProb.hints[0]}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowScaffold(false)}
-                  className="shrink-0 text-emerald-300/75 hover:text-white cursor-pointer"
+                  className="shrink-0 ui-text-muted hover:ui-text-primary cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
             )}
 
-            {/* Desktop Inline Change Tower Tangent Calibrator (Mobile opens via "切线图" badge overlay!) */}
+            {/* Desktop Inline Change Tower Tangent Calibrator */}
             {currentProb.mechanicId === 'tangent_calibration' && currentProb.tangentData && (
               <div className="hidden md:block">
                 <TangentCalibrator data={currentProb.tangentData} preview={tangentPreview} />
               </div>
             )}
 
-            {/* Mobile 1-Line Compact Feedback Pill (Tap to open full diagnosis overlay!) */}
+            {/* Mobile 1-Line Compact Feedback Pill */}
             {feedbackBanner && (
               <button
                 type="button"
                 onClick={() => setMobileSheet('intel')}
-                className={`md:hidden w-full text-left px-2.5 py-1.5 rounded-lg border text-[11px] flex items-center justify-between gap-2 cursor-pointer ${
+                className="md:hidden w-full text-left px-3 py-1.5 rounded-[9px] text-[11px] flex items-center justify-between gap-2 cursor-pointer font-medium"
+                style={
                   feedbackBanner.kind === 'ok'
-                    ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
+                    ? { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
                     : feedbackBanner.kind === 'err'
-                      ? 'bg-rose-500/15 border-rose-500/50 text-rose-200'
-                      : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
-                }`}
+                      ? { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
+                      : { background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }
+                }
               >
-                <span className="font-semibold truncate">{feedbackBanner.title} · {feedbackBanner.detail}</span>
-                <span className="shrink-0 underline opacity-85">详情</span>
+                <span className="truncate">{feedbackBanner.title} · {feedbackBanner.detail}</span>
+                <span className="shrink-0 underline">详情</span>
               </button>
             )}
 
             {/* Desktop Full Feedback Banner */}
             {feedbackBanner && (
               <div
-                className={`hidden md:block p-3 rounded-xl border text-xs space-y-1.5 ${
+                className="hidden md:block p-3 rounded-[10px] text-xs space-y-1.5"
+                style={
                   feedbackBanner.kind === 'ok'
-                    ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
+                    ? { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
                     : feedbackBanner.kind === 'err'
-                      ? 'bg-rose-500/15 border-rose-500/50 text-rose-200'
-                      : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
-                }`}
+                      ? { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
+                      : { background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }
+                }
               >
-                <div className="font-bold">{feedbackBanner.title}</div>
-                <div>{feedbackBanner.detail}</div>
+                <div className="font-semibold">{feedbackBanner.title}</div>
+                <div className="ui-text-primary">{feedbackBanner.detail}</div>
                 {feedbackBanner.ruleHint && (
-                  <div className="pt-1.5 text-amber-100 border-t border-white/10">
-                    <span className="font-semibold text-amber-300">✓ SymPy 规则错因分析：</span>
+                  <div className="pt-1.5 border-t border-[var(--border-subtle)] ui-text-primary">
+                    <span className="font-semibold" style={{ color: 'var(--semantic-warn)' }}>SymPy 规则错因：</span>
                     {feedbackBanner.ruleHint}
                   </div>
                 )}
                 {feedbackBanner.aiMistake && (
-                  <div className="pt-1 text-slate-200 border-t border-white/10">
-                    <span className="font-semibold text-cyan-300">AI 错因推测（未验算）：</span>
+                  <div className="pt-1 border-t border-[var(--border-subtle)] ui-text-secondary">
+                    <span className="font-semibold" style={{ color: 'var(--accent)' }}>AI 错因推测（未验算）：</span>
                     {feedbackBanner.aiMistake}
                   </div>
                 )}
               </div>
             )}
 
-            {/* Dual Answer Input: Native popup Formula Keyboard on mobile; full inline keyboard on desktop */}
+            {/* Dual Answer Input */}
             <FormulaKeyboard
               value={answerInput}
               onChange={setAnswerInput}
@@ -732,18 +772,19 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               }
             />
 
-            {/* Desktop Inline Hints & Reveal Answer (Mobile opens via "提示/解析" sheet!) */}
-            <div className="hidden md:flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800 text-xs">
+            {/* Desktop Inline Hints & Reveal Answer */}
+            <div className="hidden md:flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)] text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowScaffold((v) => !v)}
-                  className="px-2.5 py-1 rounded-lg border border-emerald-400/45 bg-emerald-500/12 text-emerald-200 hover:bg-emerald-500/20 cursor-pointer"
+                  className="px-2.5 py-1 rounded-[8px] ui-elevated ui-text-primary hover:border-[var(--border-strong)] flex items-center gap-1.5 cursor-pointer transition"
                 >
-                  🧭 {showScaffold ? '收起第一步思路' : '第一步思路脚手架（不扣血）'}
+                  <Compass className="w-3.5 h-3.5" style={{ color: 'var(--semantic-ok)' }} />
+                  {showScaffold ? '收起思路' : '第一步思路（不扣血）'}
                 </button>
                 {currentProb.hintsUnlocked > 0 && (
-                  <span className="text-amber-300 flex items-center gap-1">
+                  <span className="flex items-center gap-1 tabular-nums" style={{ color: 'var(--semantic-warn)' }}>
                     <HelpCircle className="w-3.5 h-3.5" />
                     已解锁 {currentProb.hintsUnlocked}/3 级提示
                   </span>
@@ -752,16 +793,20 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               <button
                 type="button"
                 onClick={handleReveal}
-                className="px-3 py-1 rounded-lg border border-slate-700 text-slate-400 hover:text-amber-200 cursor-pointer"
+                className="px-3 py-1 rounded-[8px] ui-elevated ui-text-secondary hover:ui-text-primary cursor-pointer transition"
               >
-                查看完整解析（记入错题红印）
+                查看完整解析（记红印）
               </button>
             </div>
 
             {currentProb.hintsUnlocked > 0 && (
               <div className="hidden md:block space-y-1.5">
                 {currentProb.hints.slice(0, currentProb.hintsUnlocked).map((h, i) => (
-                  <div key={i} className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-400/25 text-xs text-amber-100">
+                  <div
+                    key={i}
+                    className="px-3 py-2 rounded-[9px] text-xs ui-text-primary"
+                    style={{ background: 'var(--semantic-warn-soft)' }}
+                  >
                     {h}
                   </div>
                 ))}
@@ -769,76 +814,85 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             )}
 
             {revealedInfo && (
-              <div className="hidden md:block p-3.5 rounded-xl bg-slate-950/90 border border-cyan-400/35 space-y-1.5 text-xs">
-                <div className="text-cyan-300 font-bold">SymPy 验算关键结果：{revealedInfo.display}</div>
-                <pre className="whitespace-pre-wrap font-sans text-slate-200 leading-relaxed">{revealedInfo.explanation}</pre>
-                <div className="text-[11px] text-slate-400">{revealedInfo.notice}</div>
+              <div className="hidden md:block p-3.5 rounded-[12px] ui-elevated space-y-1.5 text-xs">
+                <div className="font-semibold" style={{ color: 'var(--accent)' }}>
+                  SymPy 验算结果：{revealedInfo.display}
+                </div>
+                <pre className="whitespace-pre-wrap font-sans ui-text-primary leading-relaxed">{revealedInfo.explanation}</pre>
+                <div className="text-[11px] ui-text-muted">{revealedInfo.notice}</div>
               </div>
             )}
           </div>
         ) : (
-          /* Streamlined Settlement Screen (Internally scrollable on mobile so 3D board + settlement fit single screen!) */
+          /* Streamlined Settlement Screen */
           settlement && (
-            <div className="shrink-0 max-h-[48dvh] md:max-h-none overflow-y-auto md:overflow-visible axiom-card axiom-glow-cyan rounded-2xl p-4 md:p-6 space-y-4 md:space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3 md:pb-4">
+            <div className="shrink-0 max-h-[48dvh] md:max-h-none overflow-y-auto md:overflow-visible ui-surface rounded-[16px] p-4 md:p-6 space-y-4 md:space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3 md:pb-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <Trophy className="w-4 h-4 md:w-5 md:h-5 text-amber-400" />
-                    <span className="text-xs font-bold tracking-widest text-amber-300 uppercase">
+                    <Trophy className="w-4 h-4 md:w-5 md:h-5" style={{ color: 'var(--semantic-warn)' }} />
+                    <span className="text-xs font-semibold tracking-wider uppercase" style={{ color: 'var(--semantic-warn)' }}>
                       {'★'.repeat(settlement.stars)}{'☆'.repeat(Math.max(0, 3 - settlement.stars))} · {settlement.verdict}
                     </span>
                   </div>
-                  <h2 className="text-lg md:text-2xl font-black text-white">{settlement.endingTitle}</h2>
-                  <p className="text-xs md:text-sm text-slate-300">{settlement.endingNarrative}</p>
+                  <h2 className="text-lg md:text-2xl font-bold ui-text-primary">{settlement.endingTitle}</h2>
+                  <p className="text-xs md:text-sm ui-text-secondary">{settlement.endingNarrative}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {settlement.triggerFullExecution && (
                     <button
                       type="button"
                       onClick={() => setShowFinisher(true)}
-                      className="px-3 py-2 rounded-lg bg-amber-400/20 border border-amber-400/50 text-amber-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-2 rounded-[9px] ui-surface-interactive ui-text-primary text-xs font-medium flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5" /> 重放满分处决
+                      <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--semantic-warn)' }} /> 重放处决
                     </button>
                   )}
                   {settlement.triggerFailureComic && (
                     <button
                       type="button"
                       onClick={() => setShowFailureComic(true)}
-                      className="px-3 py-2 rounded-lg bg-rose-500/20 border border-rose-500/50 text-rose-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                      className="px-3 py-2 rounded-[9px] ui-surface-interactive ui-text-primary text-xs font-medium flex items-center gap-1.5 cursor-pointer"
                     >
-                      <ShieldAlert className="w-3.5 h-3.5" /> 重看失败漫画
+                      <ShieldAlert className="w-3.5 h-3.5" style={{ color: 'var(--semantic-err)' }} /> 重看漫画
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={onExit}
-                    className="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs cursor-pointer"
+                    className="px-4 py-2 rounded-[9px] ui-btn-accent font-semibold text-xs cursor-pointer"
                   >
-                    返回阿克西姆地图
+                    返回工作台
                   </button>
                 </div>
               </div>
 
               {/* Verified Solutions & Red Marks */}
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-300">本局棋谱与 SymPy 验算解析</div>
+                <div className="text-xs font-semibold ui-text-secondary">本局棋谱与 SymPy 验算解析</div>
                 {battle.problems.map((p) => (
-                  <details key={p.problemId} className="rounded-xl bg-slate-950/80 border border-slate-800 p-3 md:p-3.5 text-xs">
-                    <summary className="cursor-pointer flex items-center justify-between gap-2 font-medium text-slate-100">
+                  <details key={p.problemId} className="rounded-[12px] ui-elevated p-3 md:p-3.5 text-xs">
+                    <summary className="cursor-pointer flex items-center justify-between gap-2 font-medium ui-text-primary">
                       <span className="flex items-center gap-2 min-w-0">
                         {p.redMark ? (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-semibold shrink-0">残局红印</span>
+                          <span
+                            className="px-1.5 py-0.5 rounded-[6px] font-medium shrink-0"
+                            style={{ background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }}
+                          >
+                            残局红印
+                          </span>
                         ) : (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--semantic-ok)' }} />
                         )}
                         <span className="truncate">{p.stem}</span>
                       </span>
-                      <span className="text-cyan-300 font-mono shrink-0">{p.standardAnswer.standardDisplay}</span>
+                      <span className="font-mono shrink-0 tabular-nums" style={{ color: 'var(--accent)' }}>
+                        {p.standardAnswer.standardDisplay}
+                      </span>
                     </summary>
-                    <div className="mt-2.5 pt-2.5 border-t border-slate-800 space-y-1.5">
-                      <pre className="whitespace-pre-wrap font-sans text-slate-300 leading-relaxed">{p.aiExplanation}</pre>
-                      <div className="text-[11px] text-slate-500">{p.explanationNotice}</div>
+                    <div className="mt-2.5 pt-2.5 border-t border-[var(--border-subtle)] space-y-1.5">
+                      <pre className="whitespace-pre-wrap font-sans ui-text-secondary leading-relaxed">{p.aiExplanation}</pre>
+                      <div className="text-[11px] ui-text-muted">{p.explanationNotice}</div>
                     </div>
                   </details>
                 ))}
@@ -851,21 +905,31 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
         {mobileSheet && currentProb && (
           <div
             data-no-rubber="true"
-            className="md:hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end"
+            className="md:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end"
             onClick={() => setMobileSheet(null)}
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-h-[80dvh] axiom-card rounded-t-2xl border-t border-cyan-400/40 p-4 flex flex-col gap-3 bg-[#091022]/98 safe-bottom overflow-y-auto"
+              className="w-full max-h-[80dvh] ui-surface rounded-t-2xl p-4 flex flex-col gap-3 safe-bottom overflow-y-auto shadow-2xl"
             >
-              <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                <span className="text-xs font-bold text-cyan-300">
-                  {mobileSheet === 'tangent' ? '📐 变化塔 · 切线校准器' : '💡 错因反馈 · 提示与解析'}
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
+                <span className="text-xs font-semibold ui-text-primary flex items-center gap-1.5">
+                  {mobileSheet === 'tangent' ? (
+                    <>
+                      <Activity className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                      变化塔 · 切线校准器
+                    </>
+                  ) : (
+                    <>
+                      <HelpCircle className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                      错因反馈 · 提示与解析
+                    </>
+                  )}
                 </span>
                 <button
                   type="button"
                   onClick={() => setMobileSheet(null)}
-                  className="p-1 rounded-lg bg-slate-900 text-slate-400 cursor-pointer"
+                  className="w-7 h-7 rounded-[8px] ui-elevated flex items-center justify-center ui-text-secondary cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -877,33 +941,34 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                 <div className="space-y-3 text-xs">
                   {feedbackBanner && (
                     <div
-                      className={`p-3 rounded-xl border space-y-1.5 ${
+                      className="p-3 rounded-[10px] space-y-1.5"
+                      style={
                         feedbackBanner.kind === 'ok'
-                          ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-200'
+                          ? { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
                           : feedbackBanner.kind === 'err'
-                            ? 'bg-rose-500/15 border-rose-500/50 text-rose-200'
-                            : 'bg-amber-500/15 border-amber-400/40 text-amber-200'
-                      }`}
+                            ? { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
+                            : { background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }
+                      }
                     >
-                      <div className="font-bold">{feedbackBanner.title}</div>
-                      <div>{feedbackBanner.detail}</div>
+                      <div className="font-semibold">{feedbackBanner.title}</div>
+                      <div className="ui-text-primary">{feedbackBanner.detail}</div>
                       {feedbackBanner.ruleHint && (
-                        <div className="pt-1.5 text-amber-100 border-t border-white/10">
-                          <span className="font-semibold text-amber-300">✓ SymPy 规则错因：</span>
+                        <div className="pt-1.5 border-t border-[var(--border-subtle)] ui-text-primary">
+                          <span className="font-semibold" style={{ color: 'var(--semantic-warn)' }}>SymPy 规则错因：</span>
                           {feedbackBanner.ruleHint}
                         </div>
                       )}
                       {feedbackBanner.aiMistake && (
-                        <div className="pt-1 text-slate-200 border-t border-white/10">
-                          <span className="font-semibold text-cyan-300">AI 错因推测（未验算）：</span>
+                        <div className="pt-1 border-t border-[var(--border-subtle)] ui-text-secondary">
+                          <span className="font-semibold" style={{ color: 'var(--accent)' }}>AI 错因推测（未验算）：</span>
                           {feedbackBanner.aiMistake}
                         </div>
                       )}
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2 bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
-                    <span className="text-slate-400">调整本题估计难度：</span>
+                  <div className="flex items-center justify-between gap-2 ui-elevated rounded-[10px] p-2.5 tabular-nums">
+                    <span className="ui-text-secondary">估计难度</span>
                     <div className="flex items-center gap-1">
                       {[1, 2, 3, 4, 5].map((lvl) => (
                         <button
@@ -913,10 +978,8 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                             const updated = await api.adjustDifficulty(battle.battleId, currentProb.problemId, lvl)
                             setBattle(updated)
                           }}
-                          className={`w-7 h-7 rounded text-xs font-mono cursor-pointer ${
-                            currentProb.estimatedDifficulty === lvl
-                              ? 'bg-amber-400 text-slate-950 font-bold'
-                              : 'bg-slate-900 border border-slate-700 text-slate-400'
+                          className={`w-7 h-7 rounded-[7px] text-xs font-semibold cursor-pointer ${
+                            currentProb.estimatedDifficulty === lvl ? 'ui-pill-active' : 'ui-surface ui-text-muted'
                           }`}
                         >
                           {lvl}
@@ -927,28 +990,36 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
 
                   {currentProb.hintsUnlocked > 0 ? (
                     <div className="space-y-1.5">
-                      <div className="text-amber-300 font-semibold">已解锁 {currentProb.hintsUnlocked}/3 级提示：</div>
+                      <div className="font-semibold tabular-nums" style={{ color: 'var(--semantic-warn)' }}>
+                        已解锁 {currentProb.hintsUnlocked}/3 级提示
+                      </div>
                       {currentProb.hints.slice(0, currentProb.hintsUnlocked).map((h, i) => (
-                        <div key={i} className="px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-400/25 text-amber-100">
+                        <div
+                          key={i}
+                          className="px-3 py-2 rounded-[9px] ui-text-primary"
+                          style={{ background: 'var(--semantic-warn-soft)' }}
+                        >
                           {h}
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-slate-400">答错或超时后会自动解锁渐进提示，也可直接查看完整解析。</p>
+                    <p className="ui-text-muted">答错或超时后自动解锁渐进提示，也可直接查看完整解析。</p>
                   )}
 
                   {revealedInfo ? (
-                    <div className="p-3 rounded-xl bg-slate-950/90 border border-cyan-400/35 space-y-1.5">
-                      <div className="text-cyan-300 font-bold">SymPy 验算关键结果：{revealedInfo.display}</div>
-                      <pre className="whitespace-pre-wrap font-sans text-slate-200 leading-relaxed">{revealedInfo.explanation}</pre>
-                      <div className="text-[11px] text-slate-400">{revealedInfo.notice}</div>
+                    <div className="p-3 rounded-[10px] ui-elevated space-y-1.5">
+                      <div className="font-semibold" style={{ color: 'var(--accent)' }}>
+                        SymPy 验算结果：{revealedInfo.display}
+                      </div>
+                      <pre className="whitespace-pre-wrap font-sans ui-text-primary leading-relaxed">{revealedInfo.explanation}</pre>
+                      <div className="text-[11px] ui-text-muted">{revealedInfo.notice}</div>
                     </div>
                   ) : (
                     <button
                       type="button"
                       onClick={handleReveal}
-                      className="w-full py-2.5 rounded-xl border border-amber-400/45 bg-amber-500/10 text-amber-200 font-semibold cursor-pointer"
+                      className="w-full h-10 rounded-[10px] ui-surface-interactive ui-text-primary font-semibold cursor-pointer"
                     >
                       查看完整解析（记入错题红印）
                     </button>

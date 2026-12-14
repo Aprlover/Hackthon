@@ -98,7 +98,7 @@ export function RubberBandViewport({ children, className = '', maxPull = 115 }: 
   return (
     <div
       ref={containerRef}
-      className="h-[100dvh] md:h-auto md:min-h-screen w-full overflow-hidden md:overflow-visible bg-[#060913] relative"
+      className="h-[100dvh] md:h-auto md:min-h-screen w-full overflow-hidden md:overflow-visible ui-canvas relative"
     >
       <div
         style={{

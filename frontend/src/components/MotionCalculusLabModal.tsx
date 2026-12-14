@@ -350,28 +350,28 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
   const content = (
     <div
       data-no-rubber="true"
-      className="fixed inset-0 z-[95] bg-black/82 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4"
+      className="fixed inset-0 z-[95] bg-black/60 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-xl max-h-[90dvh] axiom-card rounded-t-2xl md:rounded-2xl border-t md:border border-indigo-400/45 bg-[#080f22]/98 p-4 md:p-5 flex flex-col gap-3 overflow-y-auto safe-bottom shadow-2xl"
+        className="w-full md:max-w-xl max-h-[90dvh] ui-surface rounded-t-2xl md:rounded-2xl p-4 md:p-5 flex flex-col gap-3 overflow-y-auto safe-bottom shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-2.5">
+        <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
           <div>
-            <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-300">
-              <Waves className="w-3.5 h-3.5 text-cyan-300" />
-              物理 · 熵之星域 · 现实传感微积分实验室
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
+              <Waves className="w-3.5 h-3.5" strokeWidth={1.9} />
+              物理 · 熵之星域 · 加速度微积分实验
             </div>
-            <h3 className="text-base md:text-lg font-black text-white mt-0.5">
-              摇动手机 3 秒，把现实运动实时积分成微积分题
+            <h3 className="text-base md:text-lg font-bold ui-text-primary mt-0.5 tracking-tight">
+              摇动手机 3 秒，将现实运动实时积分成微积分题
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg bg-slate-900 text-slate-400 hover:text-white cursor-pointer"
+            className="w-8 h-8 rounded-[9px] ui-elevated flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer shrink-0"
             title="关闭实验室"
           >
             <X className="w-4 h-4" />
@@ -384,82 +384,82 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
             type="button"
             disabled={phase === 'recording'}
             onClick={startRealRecording}
-            className="flex-1 min-w-[160px] py-2.5 px-3.5 rounded-xl bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-400 text-slate-950 font-bold text-xs md:text-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-lg active:scale-[0.99]"
+            className="flex-1 min-w-[160px] h-10 px-3.5 rounded-[10px] ui-btn-accent font-semibold text-xs md:text-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 active:scale-[0.99]"
           >
-            <Smartphone className="w-4 h-4 shrink-0" />
-            {phase === 'recording' ? `采集中... ${Math.round(progress)}%` : '📱 开始 3 秒真实摇动采样'}
+            <Smartphone className="w-4 h-4 shrink-0" strokeWidth={1.9} />
+            {phase === 'recording' ? `采集中 ${Math.round(progress)}%` : '开始 3 秒真实采样'}
           </button>
           <button
             type="button"
             disabled={phase === 'recording'}
-            onClick={() => finishWithSimulated('已加载真实手腕推拉物理仿真波形（桌面/演示快捷模式）')}
-            className="px-3 py-2.5 rounded-xl border border-amber-400/45 bg-amber-500/12 hover:bg-amber-500/20 text-amber-200 text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            onClick={() => finishWithSimulated('已加载真实手腕推拉物理仿真波形')}
+            className="h-10 px-3.5 rounded-[10px] ui-surface-interactive ui-text-primary text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
-            <Play className="w-3.5 h-3.5" />
-            ⚡ 模拟手腕实验
+            <Play className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} strokeWidth={2} />
+            模拟手腕实验
           </button>
         </div>
 
         {/* Recording Progress Bar */}
         {phase === 'recording' && (
-          <div className="space-y-1">
-            <div className="h-2 rounded-full bg-slate-900 overflow-hidden border border-cyan-500/40">
+          <div className="space-y-1.5">
+            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-elevated)' }}>
               <div
-                className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-75"
-                style={{ width: `${progress}%` }}
+                className="h-full transition-all duration-75"
+                style={{ width: `${progress}%`, background: 'var(--accent)' }}
               />
             </div>
-            <div className="text-[11px] text-cyan-200 text-center animate-pulse">
-              请握紧手机沿水平方向向前推送再停稳（50Hz 加速度计实时积分中...）
+            <div className="text-[11px] ui-text-secondary text-center">
+              请握紧手机沿水平方向向前推送再停稳（50Hz 实时积分中）
             </div>
           </div>
         )}
 
         {notice && (
-          <div className="px-3 py-1.5 rounded-lg bg-indigo-500/15 border border-indigo-400/35 text-[11px] text-indigo-200">
+          <div
+            className="px-3 py-1.5 rounded-[8px] text-[11px] font-medium"
+            style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
             {notice}
           </div>
         )}
 
         {err && (
-          <div className="px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200">{err}</div>
+          <div
+            className="px-3 py-1.5 rounded-[8px] text-xs font-medium"
+            style={{ background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }}
+          >
+            {err}
+          </div>
         )}
 
         {/* Idle Explanation OR Live 3-Curve Integration Visualizer */}
         {samples.length === 0 ? (
-          <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-4 text-xs text-slate-300 space-y-2 leading-relaxed">
-            <div className="font-bold text-cyan-300 flex items-center gap-1.5">
-              <Activity className="w-4 h-4" />
-              现实物理 ↔ 高等数学微积分联动原理
+          <div className="rounded-[12px] ui-elevated p-4 text-xs ui-text-secondary space-y-2 leading-relaxed">
+            <div className="font-semibold ui-text-primary flex items-center gap-1.5">
+              <Activity className="w-4 h-4" style={{ color: 'var(--accent)' }} strokeWidth={1.9} />
+              物理传感与微积分联动原理
             </div>
-            <p>
-              1. 手机加速度计以 50Hz 捕捉你手腕的真实加速度 <span className="font-mono text-rose-300">a(t)</span>；
-            </p>
-            <p>
-              2. 实时梯形数值积分得到速度 <span className="font-mono text-cyan-300">v(t) = ∫a(t)dt</span> 与位移{' '}
-              <span className="font-mono text-emerald-300">s(t) = ∫v(t)dt</span>；
-            </p>
-            <p>
-              3. 系统自动在你的真实运动曲线上标出<strong className="text-amber-300">速度极值点（a=0 变号）</strong>与
-              <strong className="text-emerald-300">位移定积分面积</strong>，并一键将这段运动变成 SymPy 验算的 3D 棋局！
-            </p>
+            <p>1. 手机加速度计以 50Hz 采样手腕真实线性加速度 a(t)；</p>
+            <p>2. 实时梯形数值积分生成速度 v(t) = ∫a(t)dt 与位移 s(t) = ∫v(t)dt；</p>
+            <p>3. 自动标注速度极值点（a=0 变号）与位移定积分面积，一键转化为 SymPy 验算 3D 棋局。</p>
           </div>
         ) : (
           <div className="space-y-2">
-            <div className="grid grid-cols-3 gap-1.5 text-center">
-              <div className="rounded-lg bg-rose-500/10 border border-rose-400/30 p-2">
-                <div className="text-[10px] text-rose-300">峰值加速度</div>
-                <div className="text-xs md:text-sm font-mono font-bold text-white">{stats.peakA.toFixed(2)} m/s²</div>
+            <div className="grid grid-cols-3 gap-2 text-center tabular-nums">
+              <div className="rounded-[10px] ui-elevated p-2">
+                <div className="text-[10px] ui-text-muted">峰值加速度</div>
+                <div className="text-xs md:text-sm font-bold ui-text-primary mt-0.5">{stats.peakA.toFixed(2)} m/s²</div>
               </div>
-              <div className="rounded-lg bg-cyan-500/10 border border-cyan-400/30 p-2">
-                <div className="text-[10px] text-cyan-300">速度极值点</div>
-                <div className="text-xs md:text-sm font-mono font-bold text-amber-300">
+              <div className="rounded-[10px] ui-elevated p-2">
+                <div className="text-[10px] ui-text-muted">速度极值点</div>
+                <div className="text-xs md:text-sm font-bold mt-0.5" style={{ color: 'var(--accent)' }}>
                   t={stats.peakT.toFixed(2)}s
                 </div>
               </div>
-              <div className="rounded-lg bg-emerald-500/10 border border-emerald-400/30 p-2">
-                <div className="text-[10px] text-emerald-300">定积分净位移</div>
-                <div className="text-xs md:text-sm font-mono font-bold text-emerald-200">
+              <div className="rounded-[10px] ui-elevated p-2">
+                <div className="text-[10px] ui-text-muted">定积分净位移</div>
+                <div className="text-xs md:text-sm font-bold mt-0.5" style={{ color: 'var(--semantic-ok)' }}>
                   {stats.totalDisp.toFixed(2)} m
                 </div>
               </div>
@@ -469,24 +469,24 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
               samples={samples}
               accessor={(p) => p.a}
               color="#fb7185"
-              label="① 实测加速度 a(t) = v'(t)"
+              label="加速度 a(t) = v'(t)"
               unit="m/s²"
               highlightIdx={stats.maxAIdx}
             />
             <MiniCurveSVG
               samples={samples}
               accessor={(p) => p.v}
-              color="#38bdf8"
-              label="② 数值积分速度 v(t) = ∫a(t)dt（黄点为极值）"
+              color="#7c5cff"
+              label="速度 v(t) = ∫a(t)dt（黄点为极值）"
               unit="m/s"
               highlightIdx={stats.maxVIdx}
             />
             <MiniCurveSVG
               samples={samples}
               accessor={(p) => p.s}
-              color="#34d399"
+              color="#22c55e"
               fillArea
-              label="③ 二次积分位移 s(t) = ∫v(t)dt（阴影=定积分面积）"
+              label="位移 s(t) = ∫v(t)dt（面积=定积分）"
               unit="m"
             />
 
@@ -500,7 +500,7 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
                     setPhase('idle')
                     setNotice(null)
                   }}
-                  className="px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-900 text-slate-300 text-xs flex items-center gap-1 cursor-pointer shrink-0"
+                  className="h-10 px-3 rounded-[10px] ui-surface-interactive ui-text-secondary text-xs flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   <RotateCcw className="w-3.5 h-3.5" /> 重测
                 </button>
@@ -508,17 +508,17 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
                   type="button"
                   disabled={creating}
                   onClick={handleCreateBattleFromMotion}
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-cyan-400 hover:from-amber-300 hover:to-cyan-300 text-slate-950 font-black text-xs md:text-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-lg"
+                  className="flex-1 h-10 px-4 rounded-[10px] ui-btn-accent font-semibold text-xs md:text-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  <Swords className="w-4 h-4 shrink-0" />
-                  {creating ? '正在拟合 SymPy 题局...' : '⚔ 把这段手部运动变成 3D 棋局题'}
+                  <Swords className="w-4 h-4 shrink-0" strokeWidth={1.9} />
+                  {creating ? '正在生成 SymPy 题局' : '将这段运动生成 3D 棋局'}
                 </button>
               </div>
             )}
-            <div className="text-[10px] text-slate-500 flex items-center justify-between px-0.5">
+            <div className="text-[10px] ui-text-muted flex items-center justify-between px-0.5">
               <span>数据源：{sensorSource === 'real' ? '手机真机加速度计' : '物理仿真手腕脉冲'}</span>
-              <span className="flex items-center gap-1 text-emerald-400/90">
-                <Sparkles className="w-3 h-3" /> 生成题局由 SymPy 独立验算
+              <span className="flex items-center gap-1" style={{ color: 'var(--semantic-ok)' }}>
+                <Sparkles className="w-3 h-3" /> SymPy 独立验算
               </span>
             </div>
           </div>

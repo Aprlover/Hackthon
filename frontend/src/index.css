@@ -1,20 +1,98 @@
 @import "tailwindcss";
 
-:root {
+:root,
+:root[data-theme="dark"] {
   color-scheme: dark;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+
+  /* Refined Neutral Charcoal Dark Mode (De-noised Bento SaaS aesthetic) */
+  --bg-canvas: #09090b;
+  --bg-surface: #131317;
+  --bg-surface-hover: #18181e;
+  --bg-elevated: #1c1c23;
+  --bg-input: #0e0e12;
+  --bg-nav: rgba(12, 12, 16, 0.94);
+
+  --border-subtle: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.14);
+
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+
+  /* Single disciplined Electric Indigo Accent + Inverted High-Contrast Active Pill */
+  --accent: #7c5cff;
+  --accent-hover: #8e73ff;
+  --accent-soft: rgba(124, 92, 255, 0.14);
+  --accent-fg: #ffffff;
+
+  --pill-active-bg: #fafafa;
+  --pill-active-fg: #09090b;
+
+  --semantic-ok: #22c55e;
+  --semantic-ok-soft: rgba(34, 197, 94, 0.13);
+  --semantic-warn: #f59e0b;
+  --semantic-warn-soft: rgba(245, 158, 11, 0.13);
+  --semantic-err: #f43f5e;
+  --semantic-err-soft: rgba(244, 63, 94, 0.13);
+
+  --card-shadow: none;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+
+  /* Crisp Paper-White Minimalist Light Mode */
+  --bg-canvas: #f5f6f8;
+  --bg-surface: #ffffff;
+  --bg-surface-hover: #fafbfc;
+  --bg-elevated: #eff1f5;
+  --bg-input: #f8f9fb;
+  --bg-nav: rgba(255, 255, 255, 0.94);
+
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.15);
+
+  --text-primary: #111318;
+  --text-secondary: #525866;
+  --text-muted: #868c98;
+
+  --accent: #6346f5;
+  --accent-hover: #5336e8;
+  --accent-soft: rgba(99, 70, 245, 0.1);
+  --accent-fg: #ffffff;
+
+  --pill-active-bg: #111318;
+  --pill-active-fg: #ffffff;
+
+  --semantic-ok: #15803d;
+  --semantic-ok-soft: rgba(22, 163, 74, 0.1);
+  --semantic-warn: #b45309;
+  --semantic-warn-soft: rgba(217, 119, 6, 0.11);
+  --semantic-err: #be123c;
+  --semantic-err-soft: rgba(225, 29, 72, 0.1);
+
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
 }
 
 html,
 body {
-  background: radial-gradient(circle at 50% 0%, #0f1930 0%, #060913 70%);
+  background: var(--bg-canvas);
+  color: var(--text-primary);
   min-height: 100dvh;
   overflow-x: hidden;
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
-  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 767px) {
@@ -40,6 +118,98 @@ body {
 
 .safe-bottom {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px);
+}
+
+/* De-noised Bento Surface Utilities (Zero plastic neon glow!) */
+.ui-canvas {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.ui-surface {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-shadow);
+}
+
+.ui-surface-interactive {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-shadow);
+  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.ui-surface-interactive:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.ui-elevated {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.ui-input {
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  transition: border-color 150ms ease;
+}
+
+.ui-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.ui-input::placeholder {
+  color: var(--text-muted);
+}
+
+.ui-pill-active {
+  background: var(--pill-active-bg) !important;
+  color: var(--pill-active-fg) !important;
+}
+
+.ui-pill-active svg,
+.ui-pill-active span {
+  color: inherit !important;
+}
+
+.ui-btn-accent {
+  background: var(--accent);
+  color: var(--accent-fg);
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+
+.ui-btn-accent:hover {
+  background: var(--accent-hover);
+}
+
+.ui-text-primary {
+  color: var(--text-primary);
+}
+
+.ui-text-secondary {
+  color: var(--text-secondary);
+}
+
+.ui-text-muted {
+  color: var(--text-muted);
+}
+
+/* Keep legacy class mapped cleanly to de-noised token surface for unmigrated overlays */
+.axiom-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-shadow);
+}
+
+.axiom-glow-cyan {
+  border-color: var(--border-strong);
+}
+
+.axiom-glow-crimson {
+  border-color: rgba(244, 63, 94, 0.35);
 }
 
 /* High-impact combat floating hit callout pop */
@@ -80,21 +250,6 @@ body {
 
 .animate-damage-vignette {
   animation: damageVignettePulse 0.45s ease-out forwards;
-}
-
-/* Luxury gold hairline border */
-.axiom-card {
-  background: rgba(11, 17, 32, 0.84);
-  border: 1px solid rgba(212, 175, 55, 0.24);
-  backdrop-filter: blur(12px);
-}
-
-.axiom-glow-cyan {
-  box-shadow: 0 0 24px rgba(0, 229, 255, 0.22), inset 0 0 0 1px rgba(0, 229, 255, 0.4);
-}
-
-.axiom-glow-crimson {
-  box-shadow: 0 0 24px rgba(255, 51, 85, 0.24), inset 0 0 0 1px rgba(255, 51, 85, 0.45);
 }
 
 /* Persona 5 / Fool's Execution style comic halftone & slash animations */
