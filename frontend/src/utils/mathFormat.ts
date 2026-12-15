@@ -32,7 +32,7 @@ const RESERVED_FUNCS = [
   'abs',
 ]
 
-const RESERVED_TOKENS = [...RESERVED_FUNCS, 'pi', 'none']
+const RESERVED_TOKENS = [...RESERVED_FUNCS, 'pi', 'oo', 'inf', 'none']
 
 function normalizeSingleExpr(raw: string): string {
   let s = raw.trim()
@@ -47,6 +47,7 @@ function normalizeSingleExpr(raw: string): string {
     .replace(/（/g, '(')
     .replace(/）/g, ')')
     .replace(/π/g, 'pi')
+    .replace(/∞/g, 'oo')
     .replace(/√\s*\(/g, 'sqrt(')
     .replace(/√\s*([a-zA-Z0-9]+)/g, 'sqrt($1)')
     .replace(/²/g, '^2')
@@ -163,6 +164,7 @@ function convertPureExprToLatex(raw: string): string {
     .replace(/\*\*/g, '^')
     .replace(/×/g, '*')
     .replace(/\bpi\b/gi, '\\pi')
+    .replace(/\boo\b|\binf\b/gi, '\\infty')
 
   // Convert nested exp(...) and sqrt(...) safely with balanced parentheses
   s = replaceBalancedCall(s, 'sqrt', (inner) => `\\sqrt{${inner}}`)
@@ -256,6 +258,7 @@ export function formatHumanMathText(text: string): string {
     .replace(/\^3\b/g, '³')
     .replace(/\*\*/g, '^')
     .replace(/\bpi\b/g, 'π')
+    .replace(/\boo\b/g, '∞')
     .replace(/(\d)\s*\*\s*([a-zA-Z(π])/g, '$1$2')
     .replace(/([a-zA-Z)π])\s*\*\s*([a-zA-Z(π])/g, '$1 $2')
     .replace(/exp\(([^()]+)\)/g, 'e^($1)')

@@ -146,5 +146,101 @@
     "upperBound": "pi",
     "llmDifficultyEstimate": 4,
     "openingTaunt": "分部积分的终局能源锁，算准才能恢复供能。"
+  },
+  {
+    "tempId": "gb-ii1",
+    "problemType": "indefinite_integral",
+    "tags": ["不定积分", "凑微分", "基础"],
+    "stem": "求不定积分 ∫ 2x cos(x²) dx。",
+    "exprSympy": "2*x*cos(x**2)",
+    "variable": "x",
+    "llmDifficultyEstimate": 2,
+    "openingTaunt": "2x dx 正好凑成 d(x²)，一眼看穿了吗？"
+  },
+  {
+    "tempId": "gb-ii2",
+    "problemType": "indefinite_integral",
+    "tags": ["不定积分", "分部积分", "经典"],
+    "stem": "求不定积分 ∫ x e^x dx。",
+    "exprSympy": "x*exp(x)",
+    "variable": "x",
+    "llmDifficultyEstimate": 2,
+    "openingTaunt": "分部积分别忘减号，求导验算见分晓。"
+  },
+  {
+    "tempId": "gb-ii3",
+    "problemType": "indefinite_integral",
+    "tags": ["不定积分", "换元", "对数"],
+    "stem": "求不定积分 ∫ (2x) / (1 + x²) dx。",
+    "exprSympy": "2*x/(1 + x**2)",
+    "variable": "x",
+    "llmDifficultyEstimate": 2,
+    "openingTaunt": "分子恰好是分母的导数，原函数呼之欲出。"
+  },
+  {
+    "tempId": "gb-lim1",
+    "problemType": "limit",
+    "tags": ["极限", "重要极限", "等价无穷小"],
+    "stem": "求极限 lim_{x→0} sin(3x) / x。",
+    "exprSympy": "sin(3*x)/x",
+    "variable": "x",
+    "lowerBound": "0",
+    "llmDifficultyEstimate": 1,
+    "openingTaunt": "0/0 未定式里藏着系数 3，别被表象迷惑。"
+  },
+  {
+    "tempId": "gb-lim2",
+    "problemType": "limit",
+    "tags": ["极限", "洛必达", "泰勒"],
+    "stem": "求极限 lim_{x→0} (sin(x) - x) / x³。",
+    "exprSympy": "(sin(x) - x)/x**3",
+    "variable": "x",
+    "lowerBound": "0",
+    "llmDifficultyEstimate": 3,
+    "openingTaunt": "泰勒展开到三阶，或者连用洛必达破阵！"
+  },
+  {
+    "tempId": "gb-lim3",
+    "problemType": "limit",
+    "tags": ["极限", "无穷大", "有理分式"],
+    "stem": "求极限 lim_{x→∞} (3x² + 2x) / (x² - 1)。",
+    "exprSympy": "(3*x**2 + 2*x)/(x**2 - 1)",
+    "variable": "x",
+    "lowerBound": "oo",
+    "llmDifficultyEstimate": 2,
+    "openingTaunt": "趋近无穷时，抓大头看最高次幂系数。"
+  },
+  {
+    "tempId": "gb-hd1",
+    "problemType": "higher_derivative",
+    "tags": ["高阶导数", "二阶导", "多项式"],
+    "stem": "求函数 f(x) = x⁴ - 3x² + 5x 的二阶导数 f''(x)。",
+    "exprSympy": "x**4 - 3*x**2 + 5*x",
+    "variable": "x",
+    "upperBound": "2",
+    "llmDifficultyEstimate": 1,
+    "openingTaunt": "一阶只是热身，连续求导别漏系数。"
+  },
+  {
+    "tempId": "gb-hd2",
+    "problemType": "higher_derivative",
+    "tags": ["高阶导数", "二阶导", "指数"],
+    "stem": "求函数 f(x) = e^(2x) 的二阶导数 f''(x)。",
+    "exprSympy": "exp(2*x)",
+    "variable": "x",
+    "upperBound": "2",
+    "llmDifficultyEstimate": 2,
+    "openingTaunt": "每求一次导都会弹出一个 2，记得平方！"
+  },
+  {
+    "tempId": "gb-hd3",
+    "problemType": "higher_derivative",
+    "tags": ["高阶导数", "三阶导", "三角"],
+    "stem": "求函数 f(x) = sin(2x) 的三阶导数 f'''(x)。",
+    "exprSympy": "sin(2*x)",
+    "variable": "x",
+    "upperBound": "3",
+    "llmDifficultyEstimate": 3,
+    "openingTaunt": "连求三阶导，正负号和 2³ 缺一不可！"
   }
 ]

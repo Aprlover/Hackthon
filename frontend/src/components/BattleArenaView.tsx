@@ -357,9 +357,14 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
   const handleDemoAutoFill = () => {
     if (!currentProb) return
     const st = currentProb.standardAnswer.structured
-    if (currentProb.problemType === 'derivative') {
-      const raw = String(st.derivativeSympy || '')
-      setAnswerInput(raw.replace(/\*\*/g, '^').replace(/(\d)\*([a-zA-Z(])/g, '$1$2').replace(/([a-zA-Z)])\*([a-zA-Z(])/g, '$1$2'))
+    const cleanHuman = (raw: string) =>
+      raw.replace(/\*\*/g, '^').replace(/(\d)\*([a-zA-Z(])/g, '$1$2').replace(/([a-zA-Z)])\*([a-zA-Z(])/g, '$1$2')
+    if (currentProb.problemType === 'derivative' || currentProb.problemType === 'higher_derivative') {
+      setAnswerInput(cleanHuman(String(st.derivativeSympy || '')))
+    } else if (currentProb.problemType === 'indefinite_integral') {
+      setAnswerInput(cleanHuman(String(st.antiderivativeSympy || '')))
+    } else if (currentProb.problemType === 'limit') {
+      setAnswerInput(cleanHuman(String(st.limitSympy || '')))
     } else if (currentProb.problemType === 'definite_integral') {
       setAnswerInput(String(st.exactSympy || ''))
     } else {
@@ -403,7 +408,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
       : null
 
   const displayFormulaLatex = currentProb
-    ? currentProb.problemType === 'definite_integral'
+    ? ['definite_integral', 'indefinite_integral', 'limit', 'higher_derivative'].includes(currentProb.problemType)
       ? currentProb.standardAnswer.exprLatex
       : `f(${currentProb.variable}) = ${currentProb.standardAnswer.exprLatex}`
     : ''
@@ -414,12 +419,18 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
 
   const compactInstruction = currentProb
     ? currentProb.problemType === 'derivative'
-      ? `求下方函数的导数 f'(${currentProb.variable})`
-      : currentProb.problemType === 'extrema'
-        ? `求下方函数的极值点 ${currentProb.variable}`
-        : currentProb.problemType === 'inflection'
-          ? `求下方函数的凹凸拐点 ${currentProb.variable}`
-          : '计算下方定积分的精确值'
+      ? `求下方函数的一阶导数 f'(${currentProb.variable})`
+      : currentProb.problemType === 'higher_derivative'
+        ? `求下方函数的 ${String(currentProb.standardAnswer.structured.order || 2)} 阶导数`
+        : currentProb.problemType === 'extrema'
+          ? `求下方函数的极值点 ${currentProb.variable}`
+          : currentProb.problemType === 'inflection'
+            ? `求下方函数的凹凸拐点 ${currentProb.variable}`
+            : currentProb.problemType === 'indefinite_integral'
+              ? '求下方不定积分的一个原函数（+C 可省略）'
+              : currentProb.problemType === 'limit'
+                ? '求下方极限的精确值（无穷填 oo）'
+                : '计算下方定积分的精确值'
     : ''
 
   return (
@@ -782,11 +793,15 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               recognizingPhoto={recognizingPhoto}
               compactMobile
               placeholder={
-                currentProb.problemType === 'derivative'
+                currentProb.problemType === 'derivative' || currentProb.problemType === 'higher_derivative'
                   ? '直接输入导函数，如 2xcos(x^2) 或 2x+2'
-                  : currentProb.problemType === 'definite_integral'
-                    ? '输入积分值，如 pi 或 16/3'
-                    : '输入 x 值，逗号隔开（无填 none）'
+                  : currentProb.problemType === 'indefinite_integral'
+                    ? '输入原函数（+C 可省略），如 sin(x^2)'
+                    : currentProb.problemType === 'limit'
+                      ? '输入极限值，如 -1/6、3 或 oo'
+                      : currentProb.problemType === 'definite_integral'
+                        ? '输入积分值，如 pi 或 16/3'
+                        : '输入 x 值，逗号隔开（无填 none）'
               }
             />
 

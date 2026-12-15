@@ -1,4 +1,11 @@
-export type ProblemType = 'derivative' | 'extrema' | 'inflection' | 'definite_integral'
+export type ProblemType =
+  | 'derivative'
+  | 'higher_derivative'
+  | 'extrema'
+  | 'inflection'
+  | 'definite_integral'
+  | 'indefinite_integral'
+  | 'limit'
 export type BattleMode = 'practice' | 'challenge'
 export type SpeedMode = '1x' | '2x' | 'skip'
 export type ThemeId = 'obsidian_cyan' | 'black_gold' | 'crimson_flame'

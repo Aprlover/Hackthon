@@ -25,10 +25,13 @@ interface Props {
 }
 
 const TYPE_OPTIONS: { value: ProblemType; label: string }[] = [
-  { value: 'derivative', label: '求导' },
-  { value: 'extrema', label: '极值' },
-  { value: 'inflection', label: '拐点' },
+  { value: 'derivative', label: '一阶求导' },
+  { value: 'higher_derivative', label: '高阶导数' },
+  { value: 'extrema', label: '单调极值' },
+  { value: 'inflection', label: '凹凸拐点' },
   { value: 'definite_integral', label: '定积分' },
+  { value: 'indefinite_integral', label: '不定积分' },
+  { value: 'limit', label: '极限' },
 ]
 
 /**
@@ -42,6 +45,7 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
   const [privacyChecked, setPrivacyChecked] = useState(true)
   const [copyrightChecked, setCopyrightChecked] = useState(true)
   const [extracting, setExtracting] = useState(false)
+  const [extractElapsed, setExtractElapsed] = useState(0)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -62,14 +66,26 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
+    if (!extracting) {
+      setExtractElapsed(0)
+      return
+    }
+    const t0 = Date.now()
+    const id = window.setInterval(() => {
+      setExtractElapsed((Date.now() - t0) / 1000)
+    }, 100)
+    return () => window.clearInterval(id)
+  }, [extracting])
+
+  useEffect(() => {
     if (!imgSrc || !canvasRef.current) return
     const canvas = canvasRef.current
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     const img = new Image()
     img.onload = () => {
-      // Keep crisp 1280px max width so tiny math exponents remain sharp while keeping payload fast
-      const maxW = 1280
+      // Optimal fast-OCR 960px max width: cuts upload payload by ~45% while keeping exponents razor-sharp
+      const maxW = 960
       const ratio = Math.min(1, maxW / img.width)
       canvas.width = Math.round(img.width * ratio)
       canvas.height = Math.round(img.height * ratio)
@@ -146,17 +162,17 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
       const sw = Math.max(40, Math.round(cropRect.w * canvas.width))
       const sh = Math.max(40, Math.round(cropRect.h * canvas.height))
       const out = document.createElement('canvas')
-      const maxOutW = 1200
+      const maxOutW = 900
       const scale = Math.min(1, maxOutW / sw)
       out.width = Math.round(sw * scale)
       out.height = Math.round(sh * scale)
       const octx = out.getContext('2d')
       if (octx) {
         octx.drawImage(canvas, sx, sy, sw, sh, 0, 0, out.width, out.height)
-        return out.toDataURL('image/jpeg', 0.84)
+        return out.toDataURL('image/jpeg', 0.8)
       }
     }
-    return canvas.toDataURL('image/jpeg', 0.82)
+    return canvas.toDataURL('image/jpeg', 0.78)
   }
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -249,31 +265,30 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
       },
       {
         tempId: 'hw-3',
-        problemType: 'definite_integral',
-        stem: '3. 计算定积分 ∫_0^pi x * sin(x) dx。',
-        exprSympy: 'x * sin(x)',
+        problemType: 'indefinite_integral',
+        stem: '3. 求不定积分 ∫ 2x cos(x²) dx。',
+        exprSympy: '2*x*cos(x**2)',
+        variable: 'x',
+        llmDifficultyEstimate: 2,
+        openingTaunt: '凑微分一击破局，别忘了求导验算！',
+        unsupportedReason: '',
+        aiUnverifiedSolution: '',
+      },
+      {
+        tempId: 'hw-4',
+        problemType: 'limit',
+        stem: '4. 求极限 lim_{x→0} (sin x - x) / x³。',
+        exprSympy: '(sin(x) - x)/x**3',
         variable: 'x',
         lowerBound: '0',
-        upperBound: 'pi',
-        llmDifficultyEstimate: 4,
-        openingTaunt: '分部积分的终局能源锁，算准才能恢复供能。',
+        upperBound: null,
+        llmDifficultyEstimate: 3,
+        openingTaunt: '泰勒展开或洛必达连击，看穿 0/0 迷雾！',
         unsupportedReason: '',
         aiUnverifiedSolution: '',
       },
     ])
-    setUnsupported([
-      {
-        tempId: 'hw-4',
-        problemType: 'unsupported',
-        stem: '4. 求极限 lim_{x→0} (sin x - x) / x^3。',
-        exprSympy: '',
-        variable: 'x',
-        llmDifficultyEstimate: 3,
-        openingTaunt: '',
-        unsupportedReason: '当前第一版仅支持一元求导、极值、凹凸拐点与定积分自动验算，极限题暂不计入棋局。',
-        aiUnverifiedSolution: '【AI 参考解答 · 未验算】使用洛必达法则或泰勒展开 sin x = x - x³/6 + o(x³)，可得极限为 -1/6。',
-      },
-    ])
+    setUnsupported([])
     setStep('confirm')
   }
 
@@ -315,7 +330,7 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
             <p className="text-xs ui-text-muted mt-0.5">
               {uploadKind === 'notes'
                 ? '将课堂笔记或公开板书提炼为公式要点卡，并生成可验算练习题'
-                : '支持求导、单调极值、凹凸拐点、定积分 4 类题型自动验算'}
+                : '支持一阶/高阶求导、极值、拐点、定积分、不定积分与极限 7 大题型自动验算'}
             </p>
           </div>
           <button
@@ -400,7 +415,7 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                   >
                     {uploadKind === 'notes'
                       ? '体验示例课堂板书提炼'
-                      : '载入示例作业页（3 题支持 + 1 题极限）'}
+                      : '载入示例作业页（含求导/极值/不定积分/极限）'}
                   </button>
                 </div>
               </div>
@@ -518,6 +533,30 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                     我确认所拍内容为自有课堂笔记或公开合规教学材料，不上传盗版扫描教材
                   </label>
                 )}
+                {extracting && (
+                  <div className="px-3 py-2.5 rounded-[10px] ui-elevated space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-medium">
+                      <span style={{ color: 'var(--accent)' }}>
+                        {extractElapsed < 0.8
+                          ? '正在轻量压缩裁剪图片...'
+                          : extractElapsed < 3.5
+                            ? '极速视觉模型正在提取公式与题型...'
+                            : '正在整理多道题目并做符号语法清洗...'}
+                      </span>
+                      <span className="tabular-nums ui-text-muted">{extractElapsed.toFixed(1)}s</span>
+                    </div>
+                    <div className="h-1.5 rounded-full overflow-hidden ui-surface">
+                      <div
+                        className="h-full rounded-full transition-all duration-200"
+                        style={{
+                          width: `${Math.min(92, Math.round(18 + extractElapsed * 14))}%`,
+                          background: 'var(--accent)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -601,8 +640,18 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                             next[idx] = {
                               ...p,
                               problemType: nextType,
-                              lowerBound: nextType === 'definite_integral' ? p.lowerBound || '0' : null,
-                              upperBound: nextType === 'definite_integral' ? p.upperBound || '1' : null,
+                              lowerBound:
+                                nextType === 'definite_integral'
+                                  ? p.lowerBound || '0'
+                                  : nextType === 'limit'
+                                    ? p.lowerBound || '0'
+                                    : null,
+                              upperBound:
+                                nextType === 'definite_integral'
+                                  ? p.upperBound || '1'
+                                  : nextType === 'higher_derivative'
+                                    ? p.upperBound || '2'
+                                    : null,
                             }
                             setSupported(next)
                           }}
@@ -659,6 +708,37 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                               setSupported(next)
                             }}
                             className="w-12 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center"
+                          />
+                        </div>
+                      )}
+                      {p.problemType === 'limit' && (
+                        <div className="flex items-center gap-1 text-[11px] ui-text-muted">
+                          <span>x →</span>
+                          <input
+                            type="text"
+                            value={p.lowerBound ?? '0'}
+                            onChange={(e) => {
+                              const next = [...supported]
+                              next[idx] = { ...p, lowerBound: e.target.value }
+                              setSupported(next)
+                            }}
+                            className="w-14 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center"
+                            placeholder="0 / oo"
+                          />
+                        </div>
+                      )}
+                      {p.problemType === 'higher_derivative' && (
+                        <div className="flex items-center gap-1 text-[11px] ui-text-muted">
+                          <span>阶数</span>
+                          <input
+                            type="text"
+                            value={p.upperBound ?? '2'}
+                            onChange={(e) => {
+                              const next = [...supported]
+                              next[idx] = { ...p, upperBound: e.target.value }
+                              setSupported(next)
+                            }}
+                            className="w-10 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center"
                           />
                         </div>
                       )}

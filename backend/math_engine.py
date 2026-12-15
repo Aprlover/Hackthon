@@ -47,6 +47,10 @@ SAFE_LOCALS: dict[str, Any] = {
     "sqrt": sp.sqrt,
     "abs": sp.Abs,
     "Abs": sp.Abs,
+    "oo": sp.oo,
+    "inf": sp.oo,
+    "infinity": sp.oo,
+    "C": sp.Symbol("C", real=True),
 }
 
 FORBIDDEN_TOKENS = ("__", "import", "exec", "eval", "open", "os.", "sys.", "lambda")
@@ -69,6 +73,7 @@ def _sanitize_math_text(raw: str) -> str:
         .replace("·", "*")
         .replace("÷", "/")
         .replace("π", "pi")
+        .replace("∞", "oo")
         .replace("（", "(")
         .replace("）", ")")
         .replace("，", ",")
@@ -147,11 +152,14 @@ def compute_complexity_score(
     """Three-factor difficulty score (1..5): type base + SymPy AST complexity + LLM reference."""
     base_map = {
         "derivative": 1.1,
+        "higher_derivative": 1.7,
         "extrema": 1.9,
         "inflection": 2.2,
         "definite_integral": 2.4,
+        "indefinite_integral": 2.2,
+        "limit": 1.9,
     }
-    score = base_map[problem_type]
+    score = base_map.get(problem_type, 2.0)
 
     ops = int(sp.count_ops(expr))
     if result_expr is not None:
@@ -325,6 +333,107 @@ def compute_standard_answer(
             complexityScore=complexity,
         )
 
+    if problem_type == "higher_derivative":
+        order = 2
+        for raw_ord in (upper_bound, lower_bound):
+            if raw_ord is not None and str(raw_ord).strip().isdigit():
+                order = max(2, min(5, int(str(raw_ord).strip())))
+                break
+        fn = sp.simplify(sp.diff(expr, var, order))
+        f_prev = sp.simplify(sp.diff(expr, var, order - 1))
+        complexity = compute_complexity_score(problem_type, expr, fn, llm_difficulty)
+        hints = [
+            f"方向提示：本题要求计算 {order} 阶导数，需要连续对 {var_name} 求导 {order} 次。",
+            f"关键线索：先求出第 {order - 1} 阶导数 f^({order - 1})({var_name}) = {f_prev}，再对其求一次导。",
+            f"局部推导：SymPy 验算得 {order} 阶导数为 {fn}，请核对符号与幂次系数。",
+        ]
+        return ComputedStandardAnswer(
+            problemType=problem_type,
+            exprSympy=str(expr),
+            exprLatex=rf"\frac{{d^{order}}}{{d{var_name}^{order}}}\left({expr_latex}\right)",
+            standardDisplay=str(fn),
+            standardLatex=sp.latex(fn),
+            structured={"order": order, "derivativeSympy": str(fn), "prevDerivativeSympy": str(f_prev)},
+            autoHints=hints,
+            verifiedBySympy=True,
+            complexityScore=complexity,
+        )
+
+    if problem_type == "indefinite_integral":
+        try:
+            antideriv = sp.simplify(sp.integrate(expr, var))
+        except Exception:
+            antideriv = sp.Integral(expr, var)
+        if isinstance(antideriv, sp.Integral) or antideriv.has(sp.Integral):
+            disp = f"∫({expr})d{var_name}（由求导验算判定）"
+            std_latex = rf"\int \left({expr_latex}\right)\,d{var_name}"
+            antideriv_str = ""
+        else:
+            disp = f"{antideriv} + C"
+            std_latex = rf"{sp.latex(antideriv)} + C"
+            antideriv_str = str(antideriv)
+        complexity = compute_complexity_score(problem_type, expr, antideriv if antideriv_str else None, llm_difficulty)
+        hints = [
+            f"方向提示：先观察被积函数 {expr_raw} 是否适合凑微分（第一换元法）、三角代换或分部积分。",
+            "关键线索：写完原函数后，顺手对自己的答案求一次导，能还原回被积函数就 100% 正确！",
+            f"局部推导：SymPy 参考原函数为 {disp}（作答时 +C 可写可不写，系统会自动对答案求导验算）。",
+        ]
+        return ComputedStandardAnswer(
+            problemType=problem_type,
+            exprSympy=str(expr),
+            exprLatex=rf"\int \left({expr_latex}\right)\,d{var_name}",
+            standardDisplay=disp,
+            standardLatex=std_latex,
+            structured={"integrandSympy": str(expr), "antiderivativeSympy": antideriv_str},
+            autoHints=hints,
+            verifiedBySympy=True,
+            complexityScore=complexity,
+        )
+
+    if problem_type == "limit":
+        pt_raw = (lower_bound or "0").strip()
+        pt_expr = parse_math_expr(pt_raw, var_name)
+        direction = (upper_bound or "").strip()
+        if direction not in ("+", "-"):
+            direction = "+-"
+        try:
+            lim_val = sp.simplify(sp.limit(expr, var, pt_expr, dir=direction))
+        except Exception:
+            lim_val = sp.simplify(sp.limit(expr, var, pt_expr, dir="+"))
+        is_inf = bool(lim_val in (sp.oo, -sp.oo, sp.zoo))
+        float_val: Optional[float] = None
+        if not is_inf:
+            try:
+                fv = complex(sp.N(lim_val, 12))
+                if abs(fv.imag) < 1e-7 and math.isfinite(fv.real):
+                    float_val = fv.real
+            except Exception:
+                float_val = None
+        dir_tex = "" if direction == "+-" else (r"^+" if direction == "+" else r"^-")
+        complexity = compute_complexity_score(problem_type, expr, lim_val, llm_difficulty)
+        hints = [
+            f"方向提示：先代入 {var_name} = {pt_raw} 判断是否属于 0/0、∞/∞ 等未定式。",
+            "关键线索：0/0 型可优先考虑等价无穷小替换、泰勒展开或洛必达法则；∞/∞ 型看最高阶项比值。",
+            f"局部推导：SymPy 精确计算该极限值为 {lim_val}。",
+        ]
+        return ComputedStandardAnswer(
+            problemType=problem_type,
+            exprSympy=str(expr),
+            exprLatex=rf"\lim_{{{var_name} \to {sp.latex(pt_expr)}{dir_tex}}} \left({expr_latex}\right)",
+            standardDisplay=str(lim_val),
+            standardLatex=sp.latex(lim_val),
+            structured={
+                "limitPoint": str(pt_expr),
+                "direction": direction,
+                "limitSympy": str(lim_val),
+                "floatValue": float_val,
+                "isInfinite": is_inf,
+            },
+            autoHints=hints,
+            verifiedBySympy=True,
+            complexityScore=complexity,
+        )
+
     # definite_integral
     if lower_bound is None or upper_bound is None:
         raise ValueError("定积分题型缺少上下限 lowerBound / upperBound")
@@ -419,14 +528,58 @@ def grade_student_answer(
     var = sp.Symbol(var_name, real=True)
     ptype = standard.problemType
 
-    if ptype == "derivative":
+    if ptype in ("derivative", "higher_derivative"):
         student_expr = parse_math_expr(student_raw, var_name)
         std_expr = parse_math_expr(standard.structured["derivativeSympy"], var_name)
         ok = _symbolic_or_numeric_equal(student_expr, std_expr, var)
         msg = (
             "导数表达式与 SymPy 标准解数学等价，击破成功！"
             if ok
-            else "你的导数表达式在测试点处与标准导数不等价，请检查求导法则、正负号或内层导数。"
+            else "你的导数表达式在测试点处与标准导数不等价，请检查求导法则、求导阶数、正负号或内层导数。"
+        )
+        return ok, str(student_expr), msg
+
+    if ptype == "indefinite_integral":
+        # Strip trailing "+ C" / "+ c" if student wrote integration constant; differentiation kills C automatically too!
+        cleaned_raw = re.sub(r"[+\-]\s*[cC]\s*$", "", student_raw.strip()) or student_raw.strip()
+        student_expr = parse_math_expr(cleaned_raw, var_name)
+        integrand = parse_math_expr(standard.structured["integrandSympy"], var_name)
+        student_deriv = sp.diff(student_expr, var)
+        ok = _symbolic_or_numeric_equal(student_deriv, integrand, var)
+        msg = (
+            "对你的原函数求导恰好还原被积函数，不定积分验证完全正确！"
+            if ok
+            else "对你的答案求导后未能还原回被积函数，请检查换元系数、正负号或分部积分展开。"
+        )
+        return ok, str(student_expr), msg
+
+    if ptype == "limit":
+        s_clean = student_raw.strip().lower()
+        if s_clean in ("∞", "+∞", "+oo", "oo", "inf", "+inf", "正无穷"):
+            student_expr: sp.Expr = sp.oo
+        elif s_clean in ("-∞", "-oo", "-inf", "负无穷"):
+            student_expr = -sp.oo
+        else:
+            student_expr = parse_math_expr(student_raw, var_name)
+        std_expr = parse_math_expr(standard.structured["limitSympy"], var_name)
+        ok = False
+        if standard.structured.get("isInfinite"):
+            ok = student_expr == std_expr
+        else:
+            try:
+                if sp.simplify(student_expr - std_expr) == 0:
+                    ok = True
+                elif standard.structured.get("floatValue") is not None:
+                    stu_float = float(sp.N(student_expr))
+                    std_float = float(standard.structured["floatValue"])
+                    scale = max(1.0, abs(std_float))
+                    ok = abs(stu_float - std_float) <= 1e-4 * scale
+            except Exception:
+                ok = False
+        msg = (
+            "极限值与 SymPy 精确验算一致，洞穿无穷迷雾！"
+            if ok
+            else "极限结果与标准值存在偏差，请核对未定式类型、等价无穷小系数或洛必达法则步骤。"
         )
         return ok, str(student_expr), msg
 
@@ -592,6 +745,36 @@ def classify_combat_outcome(
                 if rel <= 0.35 or abs(v_stu + v_std) / abs(v_std) <= 0.08:
                     return "near_miss_blocked"
 
+        elif ptype == "higher_derivative":
+            var = sp.Symbol(var_name, real=True)
+            stu = parse_math_expr(student_raw, var_name)
+            std = parse_math_expr(standard.structured["derivativeSympy"], var_name)
+            v_stu = float(sp.N(stu.subs(var, 1.1)))
+            v_std = float(sp.N(std.subs(var, 1.1)))
+            if math.isfinite(v_stu) and math.isfinite(v_std) and abs(v_std) > 1e-5:
+                if abs(v_stu - v_std) / abs(v_std) <= 0.35 or abs(v_stu + v_std) / abs(v_std) <= 0.08:
+                    return "near_miss_blocked"
+
+        elif ptype == "indefinite_integral":
+            var = sp.Symbol(var_name, real=True)
+            cleaned_raw = re.sub(r"[+\-]\s*[cC]\s*$", "", student_raw.strip()) or student_raw.strip()
+            stu = parse_math_expr(cleaned_raw, var_name)
+            integrand = parse_math_expr(standard.structured["integrandSympy"], var_name)
+            v_stu = float(sp.N(sp.diff(stu, var).subs(var, 1.1)))
+            v_std = float(sp.N(integrand.subs(var, 1.1)))
+            if math.isfinite(v_stu) and math.isfinite(v_std) and abs(v_std) > 1e-5:
+                if abs(v_stu - v_std) / abs(v_std) <= 0.35 or abs(v_stu + v_std) / abs(v_std) <= 0.08:
+                    return "near_miss_blocked"
+
+        elif ptype == "limit":
+            stu = parse_math_expr(student_raw, var_name)
+            if standard.structured.get("floatValue") is not None:
+                v_stu = float(sp.N(stu))
+                v_std = float(standard.structured["floatValue"])
+                if math.isfinite(v_stu) and abs(v_std) > 1e-5:
+                    if abs(v_stu - v_std) / abs(v_std) <= 0.35 or abs(v_stu + v_std) / abs(v_std) <= 0.08:
+                        return "near_miss_blocked"
+
         elif ptype == "definite_integral":
             stu = parse_math_expr(student_raw, var_name)
             v_stu = float(sp.N(stu))
@@ -696,6 +879,43 @@ def diagnose_mistake_offline(
                 return f"多写了伪{label}：你已涵盖全部正确点，但多写的点未通过左右变号检验，请剔除伪点。"
             if len(stu_pts) == len(std_pts) and all(abs(a + b) <= 1e-2 for a, b in zip(sorted(stu_pts), sorted([-x for x in std_pts]))):
                 return "坐标正负号解反了：你的每个结果都恰好与标准坐标互为相反数，请核对移项或因式分解符号。"
+
+        elif ptype == "higher_derivative":
+            stu = parse_math_expr(student_raw, var_name)
+            prev_raw = standard.structured.get("prevDerivativeSympy")
+            if prev_raw:
+                prev_expr = parse_math_expr(prev_raw, var_name)
+                if _symbolic_or_numeric_equal(stu, prev_expr, var):
+                    order = standard.structured.get("order", 2)
+                    return f"少求了一阶：你给出的恰好是 {order - 1} 阶导数，本题要求 {order} 阶导数，别忘了再求一次导！"
+            std = parse_math_expr(standard.structured["derivativeSympy"], var_name)
+            if _symbolic_or_numeric_equal(stu, -std, var):
+                return "符号完全相反：你的结果恰好是标准高阶导数的相反数，请检查每一阶求导后的负号。"
+
+        elif ptype == "indefinite_integral":
+            cleaned_raw = re.sub(r"[+\-]\s*[cC]\s*$", "", student_raw.strip()) or student_raw.strip()
+            stu = parse_math_expr(cleaned_raw, var_name)
+            integrand = parse_math_expr(standard.structured["integrandSympy"], var_name)
+            stu_d = sp.diff(stu, var)
+            if _symbolic_or_numeric_equal(stu_d, -integrand, var):
+                return "符号完全相反：对你的答案求导得到的是被积函数的相反数，请检查三角/分部积分负号。"
+            try:
+                ratio = sp.simplify(integrand / stu_d)
+                if ratio.is_number and ratio != 1:
+                    return f"系数偏差：你的答案求导后与被积函数恰好相差常数倍 {ratio}，疑似换元凑微分漏了倒数系数！"
+            except Exception:
+                pass
+
+        elif ptype == "limit":
+            stu = parse_math_expr(student_raw, var_name)
+            if standard.structured.get("floatValue") is not None:
+                v_stu = float(sp.N(stu))
+                v_std = float(standard.structured["floatValue"])
+                if math.isfinite(v_stu) and abs(v_std) > 1e-5:
+                    if abs(v_stu + v_std) / abs(v_std) <= 0.05:
+                        return "符号完全相反：你的极限值恰好是标准答案的相反数，请核对分子减法顺序或泰勒展开符号。"
+                    if abs(v_stu - v_std) / abs(v_std) <= 0.35:
+                        return "数值很接近标准极限，疑似等价无穷小系数或阶乘常数（如 1/2!、1/3!）出现了小误差。"
 
         elif ptype == "definite_integral":
             stu = parse_math_expr(student_raw, var_name)

@@ -36,10 +36,13 @@ interface Props {
 type TeacherTab = 'analytics' | 'tasks' | 'verify' | 'lectures'
 
 const PROBLEM_TYPES: { id: ProblemType; label: string }[] = [
-  { id: 'derivative', label: '求导与链式法则' },
-  { id: 'extrema', label: '单调性与极值' },
+  { id: 'derivative', label: '一阶求导' },
+  { id: 'higher_derivative', label: '高阶导数' },
+  { id: 'extrema', label: '单调与极值' },
   { id: 'inflection', label: '凹凸与拐点' },
-  { id: 'definite_integral', label: '定积分计算' },
+  { id: 'definite_integral', label: '定积分' },
+  { id: 'indefinite_integral', label: '不定积分' },
+  { id: 'limit', label: '极限计算' },
 ]
 
 const QUICK_COMMENTS = [

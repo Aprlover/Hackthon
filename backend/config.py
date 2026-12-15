@@ -12,8 +12,9 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 VISION_BASE_URL = os.getenv("VISION_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")
 VISION_MODEL = os.getenv("VISION_MODEL", "qwen-vl-max")
+VISION_FALLBACK_MODEL = os.getenv("VISION_FALLBACK_MODEL", "Qwen3.8-max").strip()
 VISION_API_KEY = os.getenv("VISION_API_KEY", "").strip()
-LLM_TIMEOUT_SECONDS = int(os.getenv("LLM_TIMEOUT_SECONDS", "25"))
+LLM_TIMEOUT_SECONDS = int(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
 
 # Story-aware Failure Comic Image Generation (OpenAI gpt-image-1 / compatible endpoint)
 IMAGE_BASE_URL = os.getenv("IMAGE_BASE_URL", "https://api.openai.com/v1").rstrip("/")

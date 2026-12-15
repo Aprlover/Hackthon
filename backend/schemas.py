@@ -3,7 +3,15 @@ from __future__ import annotations
 from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field
 
-ProblemType = Literal["derivative", "extrema", "inflection", "definite_integral"]
+ProblemType = Literal[
+    "derivative",
+    "higher_derivative",
+    "extrema",
+    "inflection",
+    "definite_integral",
+    "indefinite_integral",
+    "limit",
+]
 UnsupportedType = Literal["unsupported"]
 BattleMode = Literal["practice", "challenge"]
 BattleStatus = Literal["active", "paused", "victory", "defeated_continued", "completed"]
@@ -81,6 +89,30 @@ BLACK_PIECE_META: dict[str, dict[str, str]] = {
         "defaultOpening": "轴下面的面积，我全都偷偷算成正的。",
         "defaultCheckmate": "定积分是代数和，正负分明。",
     },
+    "indefinite_integral": {
+        "pieceName": "原函数织影后",
+        "pieceRole": "queen",
+        "attackStyle": "integral_wave",
+        "signatureDeath": "particle_dissolve",
+        "defaultOpening": "想逆推我的原函数？别忘了换元与常数 C！",
+        "defaultCheckmate": "求导一验即破，原函数现形。",
+    },
+    "limit": {
+        "pieceName": "无穷逼近使",
+        "pieceRole": "bishop",
+        "attackStyle": "tangent_laser",
+        "signatureDeath": "formula_burst",
+        "defaultOpening": "0/0 未定式迷雾重重，你敢直面无穷逼近吗？",
+        "defaultCheckmate": "等价无穷小与洛必达，一击洞穿极限。",
+    },
+    "higher_derivative": {
+        "pieceName": "高阶连锁骑士",
+        "pieceRole": "knight",
+        "attackStyle": "formula_blade",
+        "signatureDeath": "shard_shatter",
+        "defaultOpening": "求完一阶还远远不够，连求高阶才见真章！",
+        "defaultCheckmate": "逐阶求导丝毫不乱，高阶法则归位。",
+    },
 }
 
 
@@ -88,7 +120,16 @@ class ExtractedProblemInput(BaseModel):
     """Single problem parsed from a homework photo (editable by student in 1s confirm bar)."""
 
     tempId: str = Field(..., min_length=1, max_length=40)
-    problemType: Literal["derivative", "extrema", "inflection", "definite_integral", "unsupported"]
+    problemType: Literal[
+        "derivative",
+        "higher_derivative",
+        "extrema",
+        "inflection",
+        "definite_integral",
+        "indefinite_integral",
+        "limit",
+        "unsupported",
+    ]
     stem: str = Field(..., min_length=2, max_length=400)
     exprSympy: str = Field(default="", max_length=200)
     variable: str = Field(default="x", max_length=8)

@@ -51,14 +51,21 @@ export function MicroTextbookContent({
   const [starting, setStarting] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
+  const canonicalTopic: ProblemType =
+    topic === 'indefinite_integral'
+      ? 'definite_integral'
+      : topic === 'higher_derivative' || topic === 'limit'
+        ? 'derivative'
+        : topic
+
   const activeCard = useMemo(
-    () => ORIGINAL_TEXTBOOK_CARDS.find((c) => c.topic === topic) || ORIGINAL_TEXTBOOK_CARDS[0],
-    [topic],
+    () => ORIGINAL_TEXTBOOK_CARDS.find((c) => c.topic === canonicalTopic) || ORIGINAL_TEXTBOOK_CARDS[0],
+    [canonicalTopic],
   )
 
   useEffect(() => {
     let mounted = true
-    api.getMicroLectures(topic).then((list) => {
+    api.getMicroLectures(canonicalTopic).then((list) => {
       if (mounted) setLectures(list)
     })
     api.getVerifyQueue().then((queue) => {
@@ -72,7 +79,7 @@ export function MicroTextbookContent({
     return () => {
       mounted = false
     }
-  }, [topic])
+  }, [canonicalTopic])
 
   const handlePracticeChapter = async () => {
     if (!onStartBattle) return
@@ -105,7 +112,7 @@ export function MicroTextbookContent({
       {/* 4-Chapter Pill Switcher (Clean native swipe strip, ZERO visible scrollbar!) */}
       <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {ORIGINAL_TEXTBOOK_CARDS.map((card) => {
-          const active = card.topic === topic
+          const active = card.topic === canonicalTopic
           return (
             <button
               key={card.id}

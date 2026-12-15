@@ -69,10 +69,13 @@ type ExploreSubTab = 'arena' | 'worlds'
 type LibrarySubTab = 'mistakes' | 'textbook'
 
 const GOAL_TYPES: { id: ProblemType; label: string; shortLabel: string }[] = [
-  { id: 'derivative', label: '导数与切线', shortLabel: '求导' },
-  { id: 'extrema', label: '单调与极值', shortLabel: '极值' },
-  { id: 'inflection', label: '凹凸与拐点', shortLabel: '拐点' },
-  { id: 'definite_integral', label: '定积分计算', shortLabel: '定积分' },
+  { id: 'derivative', label: '一阶求导', shortLabel: '求导' },
+  { id: 'higher_derivative', label: '高阶导数', shortLabel: '高阶导' },
+  { id: 'extrema', label: '单调极值', shortLabel: '极值' },
+  { id: 'inflection', label: '凹凸拐点', shortLabel: '拐点' },
+  { id: 'definite_integral', label: '定积分', shortLabel: '定积分' },
+  { id: 'indefinite_integral', label: '不定积分', shortLabel: '不定积分' },
+  { id: 'limit', label: '极限计算', shortLabel: '极限' },
 ]
 
 const TAB_META: { id: MainTab; label: string; headerTitle: string; icon: typeof Compass }[] = [
@@ -390,7 +393,7 @@ export function WorldMapView({
                     className="w-full px-3 py-2 rounded-[10px] ui-input text-[16px] md:text-xs"
                   />
 
-                  <div className="grid grid-cols-4 md:grid-cols-2 gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
                     {GOAL_TYPES.map((gt) => {
                       const active = selectedTypes.includes(gt.id)
                       return (
@@ -398,7 +401,7 @@ export function WorldMapView({
                           key={gt.id}
                           type="button"
                           onClick={() => toggleType(gt.id)}
-                          className="px-2 py-1.5 rounded-[8px] text-[11px] md:text-xs font-medium cursor-pointer transition text-center whitespace-nowrap border"
+                          className="px-2.5 py-1.5 rounded-[8px] text-[11px] md:text-xs font-medium cursor-pointer transition text-center whitespace-nowrap border"
                           style={
                             active
                               ? {

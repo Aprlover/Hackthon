@@ -480,9 +480,12 @@ export function buildDemoGeneratedLecture(topic: ProblemType, title: string, foc
   const safeExpr = focusExpr.trim() || (topic === 'derivative' ? 'sin(x**2)' : topic === 'definite_integral' ? 'x*sin(x)' : 'x**3 - 3*x**2')
   const topicNames: Record<ProblemType, string> = {
     derivative: '复合函数求导',
+    higher_derivative: '高阶导数推演',
     extrema: '单调性与极值判别',
     inflection: '曲线凹凸与拐点',
     definite_integral: '定积分与牛顿-莱布尼茨',
+    indefinite_integral: '不定积分与换元分部',
+    limit: '极限与洛必达法则',
   }
   return {
     videoId: `mv-ai-${Date.now().toString(36)}`,

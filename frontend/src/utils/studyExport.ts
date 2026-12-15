@@ -4,10 +4,13 @@ import type { ProblemType, VerifyQueueItem, WrongNotebookItem } from '../types'
 import { formatHumanMathText } from './mathFormat'
 
 const TYPE_LABELS: Record<ProblemType, string> = {
-  derivative: '求导与链式法则',
-  extrema: '单调性与极值',
+  derivative: '一阶求导',
+  higher_derivative: '高阶导数',
+  extrema: '单调与极值',
   inflection: '凹凸与拐点',
   definite_integral: '定积分计算',
+  indefinite_integral: '不定积分',
+  limit: '极限计算',
 }
 
 export interface MemoryRetentionInfo {

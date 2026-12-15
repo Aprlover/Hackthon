@@ -93,9 +93,12 @@ TIMEOUT_VARIANTS = ["heavy_slam", "ranged_bolt"]
 
 GOAL_KEYWORD_MAP: list[tuple[ProblemType, tuple[str, ...]]] = [
     ("derivative", ("求导", "导数", "链式", "复合", "切线", "变化率")),
+    ("higher_derivative", ("高阶", "二阶导", "三阶导", "多次求导")),
     ("extrema", ("极值", "单调", "驻点", "最大", "最小")),
-    ("inflection", ("凹凸", "拐点", "曲率", "二阶导")),
-    ("definite_integral", ("积分", "面积", "牛顿", "莱布尼茨", "分部")),
+    ("inflection", ("凹凸", "拐点", "曲率")),
+    ("definite_integral", ("定积分", "面积", "牛顿", "莱布尼茨")),
+    ("indefinite_integral", ("不定积分", "原函数", "凑微分", "换元", "分部")),
+    ("limit", ("极限", "无穷", "洛必达", "等价无穷小", "泰勒")),
 ]
 
 
