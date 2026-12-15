@@ -25,14 +25,20 @@ class MathUnavailable(RuntimeError):
     pass
 
 
-def _prepare(problems: list[dict]) -> list[dict]:
+def _prepare(problems: list[dict], *, keep_valid_only: bool = False) -> list[dict | None]:
     results = []
     for raw in map(ExtractedProblemInput.model_validate, problems):
-        standard = compute_standard_answer(
-            raw.problemType, raw.exprSympy, raw.variable or "x",
-            lower_bound=raw.lowerBound, upper_bound=raw.upperBound,
-            llm_difficulty=raw.llmDifficultyEstimate,
-        )
+        try:
+            standard = compute_standard_answer(
+                raw.problemType, raw.exprSympy, raw.variable or "x",
+                lower_bound=raw.lowerBound, upper_bound=raw.upperBound,
+                llm_difficulty=raw.llmDifficultyEstimate,
+            )
+        except (ValueError, TypeError, ArithmeticError, NotImplementedError):
+            if not keep_valid_only:
+                raise
+            results.append(None)
+            continue
         tangent = None
         if raw.problemType == "derivative":
             tangent = compute_tangent_calibration(standard.exprSympy, raw.variable or "x")

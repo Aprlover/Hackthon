@@ -11,6 +11,10 @@ load_dotenv(PROJECT_ROOT / ".env")
 DB_PATH = Path(os.getenv("GAMBIT_DB_PATH", str(PROJECT_ROOT / "backend" / "calculus_gambit.db")))
 PUBLIC_DEMO = os.getenv("GAMBIT_PUBLIC_DEMO") == "1"
 SESSION_SECRET = os.getenv("GAMBIT_SESSION_SECRET", "")
+TEACHER_KEY = os.getenv("GAMBIT_TEACHER_KEY", "")
+VIDEO_UPLOAD_DIR = Path(os.getenv("GAMBIT_VIDEO_DIR", str(DB_PATH.parent / "uploads" / "videos")))
+VIDEO_UPLOAD_LIMIT = 25 * 1024 * 1024
+VIDEO_REQUEST_LIMIT = VIDEO_UPLOAD_LIMIT + 128 * 1024
 MATH_TIMEOUT_SECONDS = int(os.getenv("GAMBIT_MATH_TIMEOUT_SECONDS", "12" if PUBLIC_DEMO else "0"))
 
 VISION_BASE_URL = os.getenv("VISION_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")

@@ -14,6 +14,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from .config import VIDEO_REQUEST_LIMIT
 from .database import visitor_id
 
 COOKIE = "gambit_visitor"
@@ -69,11 +70,14 @@ class PublicDemoMiddleware:
         if api:
             ip = request.client.host if request.client else "unknown"
             image = path.startswith("/api/vision/")
-            expensive = image or path == "/api/stories" or "/failure-comic" in path
+            expensive = image or path in {"/api/stories", "/api/teacher/videos/generate-script"} or "/failure-comic" in path
             category = "ai" if expensive else "game"
-            retry = self._take((ip, category), 24 if expensive else 240)
+            ip_limit, guest_limit = (24, 12) if expensive else (240, 90)
+            if path.startswith("/api/teacher/tasks/") and path.endswith("/start"):
+                category, ip_limit, guest_limit = "classroom_join", 60, 10
+            retry = self._take((ip, category), ip_limit)
             if not retry:
-                retry = self._take((guest, category), 12 if expensive else 90)
+                retry = self._take((guest, category), guest_limit)
             if retry:
                 reply = JSONResponse(
                     {"detail": "请求太频繁，请稍后再试。"}, status_code=429, headers={"Retry-After": str(retry)}
@@ -81,17 +85,22 @@ class PublicDemoMiddleware:
                 await reply(scope, receive, send)
                 return
 
-            if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            writes = request.method not in {"GET", "HEAD", "OPTIONS"}
+            upload = path == "/api/teacher/videos" and request.headers.get("content-type", "").lower().startswith("multipart/form-data")
+            if writes:
                 origin = request.headers.get("origin")
                 if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
                     await JSONResponse({"detail": "请从游戏页面发起请求。"}, status_code=403)(scope, receive, send)
                     return
                 limit = IMAGE_REQUEST_LIMIT if image else JSON_REQUEST_LIMIT
+                if upload:
+                    limit = VIDEO_REQUEST_LIMIT
                 declared_length = request.headers.get("content-length", "")
                 too_large = JSONResponse({"detail": "上传内容过大，请缩小图片后重试。"}, 413)
                 if declared_length.isdecimal() and int(declared_length) > limit:
                     await too_large(scope, receive, send)
                     return
+            if writes and not upload:
                 contents = bytearray()
                 while True:
                     message = await receive()

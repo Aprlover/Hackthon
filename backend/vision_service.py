@@ -221,6 +221,18 @@ def _call_chat_completion(
         return _extract_message_text(data["choices"][0]["message"]["content"])
 
 
+def generate_classroom_json(prompt: str, *, image: str | None = None, text_budget: float | None = None) -> dict:
+    content: str | list[dict] = prompt
+    if image:
+        content = [{"type": "text", "text": prompt},
+                   {"type": "image_url", "image_url": {"url": _normalize_data_url(image)}}]
+    raw = _call_chat_completion([{"role": "user", "content": content}], text_budget=text_budget)
+    data = json.loads(_strip_json_fences(raw))
+    if not isinstance(data, dict):
+        raise ValueError("模型未返回 JSON 对象。")
+    return data
+
+
 EXTRACT_SYSTEM_PROMPT = """你是一位严谨的大学高等数学教研助手。你的任务是从学生上传的作业照片中拆分出每道题目，并严格按 JSON 输出。
 
 第一版仅支持 4 类一元微积分题型（其他题型一律标记为 unsupported）：

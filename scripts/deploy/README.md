@@ -18,7 +18,9 @@ sudo install -D -m 0644 scripts/deploy/caddy-demo.conf /etc/systemd/system/caddy
 sudo install -m 0644 scripts/deploy/Caddyfile /etc/caddy/Caddyfile
 ```
 
-首装时运行一次以上命令。用 `openssl rand -hex 32` 生成 `GAMBIT_SESSION_SECRET` 并填入 `app.env`。用 `caddy hash-password` 交互输入试玩密码，把输出的哈希放进 `caddy.env` 的单引号内，并填写真实域名和用户名。保持会话密钥稳定，以免更新后用户失去已有的访客会话。识图上线前在 `app.env` 私下填写模型配置和密钥。需要预置漫画时让 `IMAGE_API_KEY` 留空。
+首装时运行一次以上命令。分别用 `openssl rand -hex 32` 生成 `GAMBIT_SESSION_SECRET` 和 `GAMBIT_TEACHER_KEY`，填入 `app.env`。用 `caddy hash-password` 交互输入试玩密码，把输出的哈希放进 `caddy.env` 的单引号内，并填写真实域名和用户名。保持会话密钥稳定，以免更新后用户失去已有的访客会话。识图上线前在 `app.env` 私下填写模型配置和密钥。需要预置漫画时让 `IMAGE_API_KEY` 留空。
+
+教师联调用 [课堂接口交接](classroom-handoff.md)。上传视频保存在数据目录下的 `uploads/videos/`，保留该目录以便后续发布使用。SQLite 已启用 WAL。
 
 ```bash
 sudo bash -c 'set -a; . /etc/calculus-gambit/caddy.env; exec caddy validate --config /etc/caddy/Caddyfile'

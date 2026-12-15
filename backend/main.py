@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import classroom, teaching_media
 from .config import (
     CONTENT_DIR, IMAGE_API_KEY, IMAGE_MODEL, PROJECT_ROOT, PUBLIC_DEMO,
     SESSION_SECRET, VISION_API_KEY, VISION_MODEL,
@@ -133,6 +134,7 @@ async def lifespan(_: FastAPI):
     if PUBLIC_DEMO and (len(SESSION_SECRET) < 32 or not (FRONTEND_DIST / "index.html").is_file()):
         raise RuntimeError("公网模式需要至少 32 字符的 GAMBIT_SESSION_SECRET 和已构建的前端。")
     init_db()
+    classroom.init_classroom()
     yield
 
 
@@ -144,6 +146,8 @@ app = FastAPI(
     redoc_url=None if PUBLIC_DEMO else "/redoc",
     openapi_url=None if PUBLIC_DEMO else "/openapi.json",
 )
+app.include_router(classroom.router)
+app.include_router(teaching_media.router)
 
 if PUBLIC_DEMO:
     app.add_middleware(PublicDemoMiddleware, secret=SESSION_SECRET)
@@ -242,7 +246,7 @@ def _create_battle_from_inputs(
 
         computed_items.append(
             BattleProblemItem(
-                problemId=f"prob-{uuid.uuid4().hex[:8]}",
+                problemId=f"prob-{uuid.uuid4().hex}",
                 orderIndex=0,
                 originalNumber=orig_idx + 1,
                 problemType=raw.problemType,
@@ -320,7 +324,6 @@ def api_start_battle(req: StartBattleRequest) -> BattleStateResponse:
 @app.post("/api/goal/start", response_model=BattleStateResponse)
 def api_start_goal_adventure(req: GoalAdventureRequest) -> BattleStateResponse:
     """Entry B: Goal-driven targeted adventure from verified problem bank (3–5 items)."""
-    bank = _load_goal_bank()
     target_types: list[ProblemType] = list(req.selectedTypes)
     if not target_types:
         for ptype, keywords in GOAL_KEYWORD_MAP:
@@ -330,11 +333,20 @@ def api_start_goal_adventure(req: GoalAdventureRequest) -> BattleStateResponse:
         target_types = ["derivative", "extrema", "definite_integral"]
 
     desired_count = 3 if req.availableMinutes <= 15 else (4 if req.availableMinutes <= 30 else 5)
-    pool = [item for item in bank if item["problemType"] in target_types]
-    if not pool:
-        pool = bank
+    bank = _load_goal_bank()
+    pool = [item for item in bank if item["problemType"] in target_types] or bank
+    inputs = _pick_classroom_problems(pool, target_types, desired_count)
+    return _create_battle_from_inputs(
+        title=f"目标冒险 · {req.goalText[:18]}",
+        source_type="goal_adventure",
+        inputs=inputs,
+        mode=req.mode,
+        sort_by_difficulty=True,
+        goal_text=req.goalText,
+    )
 
-    # Ensure balanced coverage across requested types
+
+def _pick_classroom_problems(pool, target_types, desired_count) -> list[ExtractedProblemInput]:
     picked: list[dict[str, Any]] = []
     used_ids: set[str] = set()
     for ptype in target_types:
@@ -350,14 +362,25 @@ def api_start_goal_adventure(req: GoalAdventureRequest) -> BattleStateResponse:
             picked.append(item)
             used_ids.add(item["tempId"])
 
-    inputs = [ExtractedProblemInput.model_validate(item) for item in picked]
+    return [ExtractedProblemInput.model_validate(item) for item in picked]
+
+
+@app.post("/api/teacher/tasks", dependencies=[classroom.TeacherAccess])
+def api_create_classroom_task(req: classroom.ClassroomTask):
+    pool = [item for item in _load_goal_bank() if item["problemType"] in req.problemTypes]
+    problems = _pick_classroom_problems(pool, req.problemTypes, req.count)
+    if len(problems) != req.count:
+        raise HTTPException(422, "所选题型的题库数量不足，请减少题数或增加题型。")
+    return classroom.store_task(req, problems)
+
+
+@app.post("/api/teacher/tasks/{task_code}/start", response_model=BattleStateResponse)
+def api_start_classroom_task(task_code: str):
+    task = classroom.load_task(task_code)
+    inputs = [ExtractedProblemInput.model_validate(item) for item in json.loads(task["problems"])]
     return _create_battle_from_inputs(
-        title=f"目标冒险 · {req.goalText[:18]}",
-        source_type="goal_adventure",
-        inputs=inputs,
-        mode=req.mode,
-        sort_by_difficulty=True,
-        goal_text=req.goalText,
+        task["title"], "goal_adventure", inputs, mode=task["mode"],
+        sort_by_difficulty=False, goal_text=task["teacher_note"],
     )
 
 
@@ -533,7 +556,7 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
         combo_tier = min(3, max(1, battle.combo)) if battle.hp > 0 else 1
 
         settlement = _finalize_if_complete(battle)
-        save_battle(battle, meta=meta)
+        save_battle(battle, meta=meta, attempt=(prob.problemType, True))
         return SubmitAnswerResponse(
             correct=True,
             normalizedStudent=norm_stu,
@@ -587,7 +610,8 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
     suspected = generate_mistake_diagnosis(prob.stem, prob.standardAnswer, norm_stu, req.processSummary)
 
     # Pre-warm story-aware failure comic in the background if Challenge HP drops to <= 2
-    save_battle(battle, meta=meta)
+    save_battle(battle, meta=meta, attempt=(prob.problemType, False),
+                mistake_tag=classroom.mistake_tag(prob.problemType, rule_hint))
     if battle.mode == "challenge" and battle.hp <= 2 and IMAGE_API_KEY:
         with _COMIC_LOCK:
             already = battle.battleId in _COMIC_CACHE
@@ -799,7 +823,7 @@ def api_get_failure_comic(battle_id: str) -> FailureComicPack:
 
 @app.get("/api/wrong-notebook")
 def api_wrong_notebook() -> list[dict[str, Any]]:
-    return list_wrong_notebook()
+    return classroom.attach_reviews(list_wrong_notebook())
 
 
 @app.post("/api/wrong-notebook/{entry_id}/clear")

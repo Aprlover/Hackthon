@@ -30,6 +30,7 @@ runuser -u gambit -- bash -euo pipefail -c '
     cd ..
     .venv/bin/python tests/test_math_engine.py
     .venv/bin/python tests/test_public_demo.py
+    .venv/bin/python tests/test_classroom.py
 ' _ "$release"
 chown -R root:root "$release"
 

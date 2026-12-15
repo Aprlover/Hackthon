@@ -1,0 +1,4 @@
+/uploads/
+/visitors/
+/*.db-wal
+/*.db-shm
