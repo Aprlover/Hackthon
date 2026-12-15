@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, Camera, CheckCircle2, Eraser, ShieldCheck, Trash2, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, Camera, CheckCircle2, Crop, Eraser, ShieldCheck, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api'
@@ -10,6 +10,13 @@ import type {
   ProblemType,
 } from '../types'
 import { MathLatex } from './MathLatex'
+
+interface CropRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
 
 interface Props {
   initialMode?: BattleMode
@@ -46,9 +53,12 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
   const [mode, setMode] = useState<BattleMode>(initialMode)
   const [sortByDifficulty, setSortByDifficulty] = useState(true)
   const [redrawNonce, setRedrawNonce] = useState(0)
+  const [canvasTool, setCanvasTool] = useState<'crop' | 'mask'>('crop')
+  const [cropRect, setCropRect] = useState<CropRect | null>(null)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawingRef = useRef(false)
+  const cropStartRef = useRef<{ x: number; y: number } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -58,34 +68,102 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
     if (!ctx) return
     const img = new Image()
     img.onload = () => {
-      // Keep crisp 1400px max width so tiny math exponents/subscripts remain razor-sharp for VLM OCR!
-      const maxW = 1400
+      // Keep crisp 1280px max width so tiny math exponents remain sharp while keeping payload fast
+      const maxW = 1280
       const ratio = Math.min(1, maxW / img.width)
       canvas.width = Math.round(img.width * ratio)
       canvas.height = Math.round(img.height * ratio)
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+      setCropRect(null)
     }
     img.src = imgSrc
   }, [imgSrc, redrawNonce])
+
+  const getRelativePoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current
+    if (!canvas) return null
+    const rect = canvas.getBoundingClientRect()
+    const rx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
+    const ry = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
+    return { rx, ry, cx: rx * canvas.width, cy: ry * canvas.height }
+  }
 
   const paintMask = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!drawingRef.current || !canvasRef.current) return
     const canvas = canvasRef.current
     const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    const rect = canvas.getBoundingClientRect()
-    const x = ((e.clientX - rect.left) / rect.width) * canvas.width
-    const y = ((e.clientY - rect.top) / rect.height) * canvas.height
+    const pt = getRelativePoint(e)
+    if (!ctx || !pt) return
     const bw = Math.max(36, canvas.width * 0.065)
     const bh = Math.max(22, canvas.height * 0.04)
     ctx.fillStyle = '#020617'
-    ctx.fillRect(x - bw / 2, y - bh / 2, bw, bh)
+    ctx.fillRect(pt.cx - bw / 2, pt.cy - bh / 2, bw, bh)
+  }
+
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const pt = getRelativePoint(e)
+    if (!pt) return
+    drawingRef.current = true
+    if (canvasTool === 'mask') {
+      paintMask(e)
+    } else {
+      cropStartRef.current = { x: pt.rx, y: pt.ry }
+      setCropRect({ x: pt.rx, y: pt.ry, w: 0, h: 0 })
+    }
+  }
+
+  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawingRef.current) return
+    if (canvasTool === 'mask') {
+      paintMask(e)
+    } else if (cropStartRef.current) {
+      const pt = getRelativePoint(e)
+      if (!pt) return
+      const sx = cropStartRef.current.x
+      const sy = cropStartRef.current.y
+      setCropRect({
+        x: Math.min(sx, pt.rx),
+        y: Math.min(sy, pt.ry),
+        w: Math.abs(pt.rx - sx),
+        h: Math.abs(pt.ry - sy),
+      })
+    }
+  }
+
+  const handleCanvasPointerUp = () => {
+    drawingRef.current = false
+    cropStartRef.current = null
+    setCropRect((prev) => (prev && prev.w > 0.04 && prev.h > 0.04 ? prev : null))
+  }
+
+  const buildUploadDataUrl = (): string => {
+    const canvas = canvasRef.current
+    if (!canvas) return ''
+    // If the user dragged a crop box (recommended for 1–6 problems on a dense textbook page), crop cleanly!
+    if (cropRect && cropRect.w > 0.04 && cropRect.h > 0.04) {
+      const sx = Math.round(cropRect.x * canvas.width)
+      const sy = Math.round(cropRect.y * canvas.height)
+      const sw = Math.max(40, Math.round(cropRect.w * canvas.width))
+      const sh = Math.max(40, Math.round(cropRect.h * canvas.height))
+      const out = document.createElement('canvas')
+      const maxOutW = 1200
+      const scale = Math.min(1, maxOutW / sw)
+      out.width = Math.round(sw * scale)
+      out.height = Math.round(sh * scale)
+      const octx = out.getContext('2d')
+      if (octx) {
+        octx.drawImage(canvas, sx, sy, sw, sh, 0, 0, out.width, out.height)
+        return out.toDataURL('image/jpeg', 0.84)
+      }
+    }
+    return canvas.toDataURL('image/jpeg', 0.82)
   }
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
     setError(null)
+    setCropRect(null)
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') setImgSrc(reader.result)
@@ -98,7 +176,7 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
     setExtracting(true)
     setError(null)
     try {
-      const maskedDataUrl = canvasRef.current.toDataURL('image/jpeg', 0.85)
+      const maskedDataUrl = buildUploadDataUrl()
       if (uploadKind === 'notes') {
         const notesRes = await api.extractNotesImage(maskedDataUrl, '自有课堂笔记/公开教学材料')
         setNoteTitle(notesRes.title)
@@ -117,7 +195,12 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
         setStep('confirm')
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '识别失败，请检查 .env 中的视觉 API Key 或使用下方示例载入')
+      const rawMsg = err instanceof Error ? err.message : ''
+      if (/timed?\s*out|timeout|504/i.test(rawMsg)) {
+        setError('图片题目数量较多导致识别超时（>30s）。请使用下方「框选题目」一次圈出 1–6 道题再识别，通常 3–6 秒即可完成！')
+      } else {
+        setError(rawMsg || '识别失败，请缩小框选范围重试或使用下方示例载入')
+      }
     } finally {
       setExtracting(false)
     }
@@ -279,11 +362,11 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
 
         {error && (
           <div
-            className="p-3 rounded-[10px] text-xs flex items-start gap-2 font-medium"
+            className="p-3 rounded-[10px] text-xs flex items-start gap-2 font-medium overflow-hidden"
             style={{ background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }}
           >
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
+            <span className="min-w-0 break-words [overflow-wrap:anywhere] leading-relaxed">{error}</span>
           </div>
         )}
 
@@ -322,46 +405,96 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs ui-text-secondary">
-                  <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--semantic-warn)' }}>
-                    <Eraser className="w-4 h-4" />
-                    按住拖动可直接涂黑遮挡姓名、学号或班级
-                  </span>
-                  <div className="flex items-center gap-3">
+              <div className="space-y-2.5">
+                {/* Dual Tool Bar: Crop 1-6 Problems (Fast & Accurate) vs Privacy Blackout */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div
+                    className="p-0.5 rounded-[9px] flex items-center border border-[var(--border-subtle)]"
+                    style={{ background: 'var(--bg-elevated)' }}
+                  >
                     <button
                       type="button"
-                      onClick={() => setRedrawNonce((n) => n + 1)}
-                      className="ui-text-secondary hover:ui-text-primary hover:underline cursor-pointer"
+                      onClick={() => setCanvasTool('crop')}
+                      className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                        canvasTool === 'crop' ? 'ui-pill-active' : 'ui-text-secondary'
+                      }`}
                     >
-                      重置涂黑
+                      <Crop className="w-3.5 h-3.5" />
+                      框选题目
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCanvasTool('mask')}
+                      className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                        canvasTool === 'mask' ? 'ui-pill-active' : 'ui-text-secondary'
+                      }`}
+                    >
+                      <Eraser className="w-3.5 h-3.5" />
+                      涂黑隐私
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    {cropRect && (
+                      <button
+                        type="button"
+                        onClick={() => setCropRect(null)}
+                        className="text-[11px] ui-text-secondary hover:ui-text-primary hover:underline cursor-pointer whitespace-nowrap"
+                      >
+                        清除选框
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCropRect(null)
+                        setRedrawNonce((n) => n + 1)
+                      }}
+                      className="text-[11px] ui-text-secondary hover:ui-text-primary hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      重置
                     </button>
                     <button
                       type="button"
                       onClick={() => fileRef.current?.click()}
-                      className="hover:underline cursor-pointer font-medium"
+                      className="text-[11px] hover:underline cursor-pointer font-medium whitespace-nowrap"
                       style={{ color: 'var(--accent)' }}
                     >
                       重选图片
                     </button>
                   </div>
                 </div>
+
+                <div className="text-[11px] ui-text-muted">
+                  {canvasTool === 'crop'
+                    ? cropRect
+                      ? '已框选识别区域（将仅裁剪框内题目，识别更快更准；重拖可调整）'
+                      : '支持一次识别多题：整页题多时请手指拖动框出 1–6 道题（不框则识全图）'
+                    : '按住拖动可涂黑遮挡姓名、学号或班级信息'}
+                </div>
+
                 <div className="rounded-[12px] overflow-hidden border border-[var(--border-subtle)] bg-[#0c0c10] flex justify-center">
-                  <canvas
-                    ref={canvasRef}
-                    onPointerDown={(e) => {
-                      drawingRef.current = true
-                      paintMask(e)
-                    }}
-                    onPointerMove={paintMask}
-                    onPointerUp={() => {
-                      drawingRef.current = false
-                    }}
-                    onPointerLeave={() => {
-                      drawingRef.current = false
-                    }}
-                    className="max-h-[280px] w-auto cursor-crosshair touch-none"
-                  />
+                  <div className="relative inline-block max-w-full">
+                    <canvas
+                      ref={canvasRef}
+                      onPointerDown={handleCanvasPointerDown}
+                      onPointerMove={handleCanvasPointerMove}
+                      onPointerUp={handleCanvasPointerUp}
+                      onPointerLeave={handleCanvasPointerUp}
+                      className="max-h-[280px] max-w-full w-auto block cursor-crosshair touch-none"
+                    />
+                    {cropRect && cropRect.w > 0.01 && cropRect.h > 0.01 && (
+                      <div
+                        className="pointer-events-none absolute border-2 border-[#5b46f5] bg-[#5b46f5]/15 rounded-[4px] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+                        style={{
+                          left: `${cropRect.x * 100}%`,
+                          top: `${cropRect.y * 100}%`,
+                          width: `${cropRect.w * 100}%`,
+                          height: `${cropRect.h * 100}%`,
+                        }}
+                      />
+                    )}
+                  </div>
                 </div>
                 <label className="flex items-center gap-2 text-xs ui-text-secondary cursor-pointer">
                   <input
@@ -398,7 +531,9 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                         : '多模态识图拆题中...'
                       : uploadKind === 'notes'
                         ? '提炼微教材要点与练习题'
-                        : '识别并拆分作业题目'}
+                        : cropRect
+                          ? '识别框选的多道题目'
+                          : '识别并拆分作业题目'}
                   </button>
                   <button
                     type="button"
