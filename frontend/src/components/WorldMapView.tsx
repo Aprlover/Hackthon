@@ -22,7 +22,7 @@ import {
   Sun,
   User,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, getApiBaseUrl } from '../api'
 import type {
   BattleMode,
@@ -30,7 +30,6 @@ import type {
   PresetSummary,
   ProblemType,
   ProfileSummary,
-  VerifyQueueItem,
   WorldInfo,
   WrongNotebookItem,
 } from '../types'
@@ -116,29 +115,16 @@ export function WorldMapView({
   const [err, setErr] = useState<string | null>(null)
 
   // Library (mistakes + verify + interactive Ebbinghaus curve selection) state
-  const [verifyMap, setVerifyMap] = useState<Record<string, VerifyQueueItem>>({})
   const [selectedMistakeId, setSelectedMistakeId] = useState<string | null>(null)
   const [askingVerifyId, setAskingVerifyId] = useState<string | null>(null)
   const [verifyQuestionDraft, setVerifyQuestionDraft] = useState('')
-  const [libraryToast, setLibraryToast] = useState<string | null>(null)
+  const [submittingVerifyId, setSubmittingVerifyId] = useState<string | null>(null)
+  const [libraryToast, setLibraryToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   // Profile server config state (APK / LAN switch)
   const [showServerConfig, setShowServerConfig] = useState(false)
   const [apiBaseDraft, setApiBaseDraft] = useState(() => getApiBaseUrl())
   const [profileToast, setProfileToast] = useState<string | null>(null)
-
-  const refreshVerifyMap = useCallback(async () => {
-    const queue = await api.getVerifyQueue()
-    const map: Record<string, VerifyQueueItem> = {}
-    queue.forEach((q) => {
-      map[q.entryId] = q
-    })
-    setVerifyMap(map)
-  }, [])
-
-  useEffect(() => {
-    void refreshVerifyMap()
-  }, [refreshVerifyMap])
 
   const toggleType = (id: ProblemType) => {
     setSelectedTypes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
@@ -176,7 +162,11 @@ export function WorldMapView({
   }
 
   const handleJoinTaskCode = async () => {
-    const code = taskCodeInput.trim() || 'AXIOM-204'
+    const code = taskCodeInput.replace(/\s+/g, '')
+    if (!/^\d{6}$/.test(code)) {
+      setErr('请输入教师发布的 6 位数字课堂口令')
+      return
+    }
     setJoiningTask(true)
     setErr(null)
     try {
@@ -237,11 +227,11 @@ export function WorldMapView({
                 <button
                   key={t.id}
                   type="button"
-                  onClick={() => {
-                    setActiveTab(t.id)
-                    setErr(null)
-                    if (t.id === 'library') void refreshVerifyMap()
-                  }}
+                    onClick={() => {
+                      setActiveTab(t.id)
+                      setErr(null)
+                      if (t.id === 'library') onRefreshData()
+                    }}
                   className={`px-3.5 py-1.5 rounded-[8px] text-xs font-medium flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap ${
                     active ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
                   }`}
@@ -468,13 +458,15 @@ export function WorldMapView({
                 <div className="flex items-center gap-1.5 flex-1 max-w-[260px] justify-end">
                   <input
                     type="text"
-                    autoCapitalize="characters"
+                    inputMode="numeric"
+                    maxLength={6}
+                    autoCapitalize="off"
                     autoCorrect="off"
                     spellCheck={false}
                     value={taskCodeInput}
-                    onChange={(e) => setTaskCodeInput(e.target.value.toUpperCase())}
-                    placeholder="AXIOM-204"
-                    className="w-full px-2.5 py-1.5 rounded-[8px] ui-input font-mono text-[16px] md:text-xs uppercase"
+                    onChange={(e) => setTaskCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="6 位数字口令"
+                    className="w-full px-2.5 py-1.5 rounded-[8px] ui-input font-mono text-[16px] md:text-xs tracking-wider"
                   />
                   <button
                     type="button"
@@ -661,7 +653,7 @@ export function WorldMapView({
                   type="button"
                   onClick={() => {
                     setLibrarySub('mistakes')
-                    void refreshVerifyMap()
+                    onRefreshData()
                   }}
                   className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5 ${
                     librarySub === 'mistakes' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
@@ -722,10 +714,10 @@ export function WorldMapView({
                       <button
                         type="button"
                         onClick={() => {
-                          const ok = openPrintableA4Guide(wrongNotebook, verifyMap)
+                          const ok = openPrintableA4Guide(wrongNotebook)
                           if (!ok) {
-                            exportStudyGuideMarkdown(wrongNotebook, verifyMap)
-                            setLibraryToast('打印窗口被拦截，已自动下载 Markdown 错题讲义。')
+                            exportStudyGuideMarkdown(wrongNotebook)
+                            setLibraryToast({ kind: 'ok', text: '打印窗口被拦截，已自动下载 Markdown 错题讲义。' })
                           }
                         }}
                         className="h-8 px-2.5 rounded-[8px] ui-surface-interactive text-[11px] font-medium ui-text-primary flex items-center gap-1.5 cursor-pointer"
@@ -736,8 +728,8 @@ export function WorldMapView({
                       <button
                         type="button"
                         onClick={() => {
-                          exportStudyGuideMarkdown(wrongNotebook, verifyMap)
-                          setLibraryToast('已导出个人错题微讲义（.md）')
+                          exportStudyGuideMarkdown(wrongNotebook)
+                          setLibraryToast({ kind: 'ok', text: '已导出个人错题微讲义（.md）' })
                         }}
                         className="h-8 px-2 rounded-[8px] ui-elevated text-[11px] font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer"
                       >
@@ -750,9 +742,13 @@ export function WorldMapView({
                   {libraryToast && (
                     <div
                       className="px-3 py-2 rounded-[9px] text-[11px] font-medium"
-                      style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                      style={
+                        libraryToast.kind === 'err'
+                          ? { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
+                          : { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
+                      }
                     >
-                      {libraryToast}
+                      {libraryToast.text}
                     </div>
                   )}
 
@@ -767,7 +763,8 @@ export function WorldMapView({
                     <div className="space-y-2.5 pb-1">
                       {visibleMistakes.slice(0, 12).map((item, idx) => {
                         const mem = getMemoryRetention(item, idx)
-                        const vInfo = verifyMap[item.entryId]
+                        const vStatus =
+                          item.verificationStatus || (item.teacherVerified ? 'approved' : 'not_requested')
                         const isAsking = askingVerifyId === item.entryId
                         const isHighlighted = selectedMistakeId === item.entryId
                         const barColor =
@@ -799,7 +796,7 @@ export function WorldMapView({
                                 >
                                   {item.redMark ? '待复盘' : '已巩固'}
                                 </span>
-                                {vInfo?.status === 'verified' && (
+                                {vStatus === 'approved' && (
                                   <span
                                     className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[6px] font-semibold text-[10px]"
                                     style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
@@ -808,12 +805,20 @@ export function WorldMapView({
                                     教师已核验
                                   </span>
                                 )}
-                                {vInfo?.status === 'pending' && (
+                                {vStatus === 'pending' && (
                                   <span
                                     className="px-1.5 py-0.5 rounded-[6px] font-medium text-[10px]"
                                     style={{ background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }}
                                   >
-                                    待核验
+                                    待教师核验
+                                  </span>
+                                )}
+                                {vStatus === 'needs_revision' && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded-[6px] font-medium text-[10px]"
+                                    style={{ background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }}
+                                  >
+                                    教师建议修改
                                   </span>
                                 )}
                               </div>
@@ -842,13 +847,17 @@ export function WorldMapView({
                               </span>
                             </div>
 
-                            {vInfo?.status === 'verified' && vInfo.teacherComment && (
+                            {(vStatus === 'approved' || vStatus === 'needs_revision') && item.teacherComment && (
                               <div
                                 className="px-2.5 py-1.5 rounded-[8px] text-[11px] leading-relaxed"
-                                style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                                style={
+                                  vStatus === 'approved'
+                                    ? { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
+                                    : { background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }
+                                }
                               >
-                                <strong>教师批注：</strong>
-                                <span className="ui-text-primary">{vInfo.teacherComment}</span>
+                                <strong>{vStatus === 'approved' ? '教师核验批注：' : '教师修改建议：'}</strong>
+                                <span className="ui-text-primary">{item.teacherComment}</span>
                               </div>
                             )}
 
@@ -867,16 +876,31 @@ export function WorldMapView({
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
+                                    disabled={submittingVerifyId === item.entryId}
                                     onClick={async () => {
-                                      await api.requestWrongVerify(item.entryId, verifyQuestionDraft, item)
-                                      await refreshVerifyMap()
-                                      setAskingVerifyId(null)
-                                      setVerifyQuestionDraft('')
-                                      setLibraryToast('已提交教师核验请求，点右上角教师图标即可批注示范！')
+                                      setSubmittingVerifyId(item.entryId)
+                                      setLibraryToast(null)
+                                      try {
+                                        await api.requestWrongVerify(item.entryId, verifyQuestionDraft)
+                                        onRefreshData()
+                                        setAskingVerifyId(null)
+                                        setVerifyQuestionDraft('')
+                                        setLibraryToast({
+                                          kind: 'ok',
+                                          text: '已提交教师核验请求，教师在工作台批注后将自动同步到此处。',
+                                        })
+                                      } catch (e) {
+                                        setLibraryToast({
+                                          kind: 'err',
+                                          text: e instanceof Error ? e.message : '提交核验请求失败',
+                                        })
+                                      } finally {
+                                        setSubmittingVerifyId(null)
+                                      }
                                     }}
-                                    className="h-8 px-3 rounded-[7px] ui-btn-accent text-[11px] font-semibold cursor-pointer"
+                                    className="h-8 px-3 rounded-[7px] ui-btn-accent text-[11px] font-semibold cursor-pointer disabled:opacity-45"
                                   >
-                                    提交核验
+                                    {submittingVerifyId === item.entryId ? '提交中...' : '提交核验'}
                                   </button>
                                   <button
                                     type="button"
@@ -907,7 +931,7 @@ export function WorldMapView({
                                   <BookMarked className="w-3.5 h-3.5" />
                                   微教材
                                 </button>
-                                {!vInfo && (
+                                {(vStatus === 'not_requested' || vStatus === 'needs_revision') && (
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -917,7 +941,7 @@ export function WorldMapView({
                                     className="text-[11px] font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer"
                                   >
                                     <MessageSquarePlus className="w-3.5 h-3.5" />
-                                    问老师
+                                    {vStatus === 'needs_revision' ? '重新问老师' : '问老师'}
                                   </button>
                                 )}
                               </div>
@@ -1176,7 +1200,7 @@ export function WorldMapView({
                 onClick={() => {
                   setActiveTab(t.id)
                   setErr(null)
-                  if (t.id === 'library') void refreshVerifyMap()
+                  if (t.id === 'library') onRefreshData()
                 }}
                 className="py-1.5 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition active:scale-95"
                 style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
@@ -1233,9 +1257,7 @@ export function WorldMapView({
       {showTeacher && (
         <TeacherDashboardModal
           onClose={() => setShowTeacher(false)}
-          onVerifyUpdated={() => {
-            void refreshVerifyMap()
-          }}
+          onVerifyUpdated={onRefreshData}
         />
       )}
     </RubberBandViewport>

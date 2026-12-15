@@ -1,0 +1,25 @@
+[Unit]
+Description=Calculus Gambit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=gambit
+Group=gambit
+WorkingDirectory=/opt/calculus-gambit/current
+StateDirectory=calculus-gambit
+StateDirectoryMode=0700
+EnvironmentFile=/etc/calculus-gambit/app.env
+ExecStart=/opt/calculus-gambit/current/.venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips 127.0.0.1 --limit-concurrency 64
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=75
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/calculus-gambit
+
+[Install]
+WantedBy=multi-user.target

@@ -2,22 +2,54 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+from contextlib import closing, contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Optional
 
 from .config import DB_PATH
-from .schemas import BattleStateResponse, ProfileSummaryResponse, ThemeId
+from .schemas import BattleStateResponse, ProfileSummaryResponse, StoryPack, ThemeId
 
 
-def _connect() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+visitor_id: ContextVar[str | None] = ContextVar("visitor_id", default=None)
+_SCHEMA_LOCK = threading.Lock()
+
+
+def _open(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     return conn
 
 
+@contextmanager
+def _connect():
+    guest = visitor_id.get()
+    path = DB_PATH.parent / "visitors" / f"{guest}.sqlite3" if guest else DB_PATH
+    if guest:
+        with _SCHEMA_LOCK:
+            _init_file(path)
+    with closing(_open(path)) as conn, conn:
+        yield conn
+
+
 def init_db() -> None:
-    with _connect() as conn:
+    _init_file(DB_PATH)
+
+
+@contextmanager
+def shared_db():
+    with closing(_open(DB_PATH)) as conn, conn:
+        yield conn
+
+
+@lru_cache(maxsize=256)
+def _init_file(path: Path) -> None:
+    with closing(_open(path)) as conn, conn:
+        conn.execute("PRAGMA journal_mode=WAL").fetchone()
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS battles (
@@ -48,6 +80,15 @@ def init_db() -> None:
                 unlocked_themes_json TEXT NOT NULL DEFAULT '["obsidian_cyan"]',
                 selected_theme TEXT NOT NULL DEFAULT 'obsidian_cyan'
             );
+            CREATE TABLE IF NOT EXISTS answer_attempts (
+                problem_type TEXT PRIMARY KEY,
+                total INTEGER NOT NULL DEFAULT 0,
+                correct INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS attempt_mistakes (
+                tag TEXT PRIMARY KEY,
+                total INTEGER NOT NULL
+            );
             """
         )
         conn.execute(
@@ -62,12 +103,21 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def save_battle(battle: BattleStateResponse, meta: Optional[dict[str, Any]] = None) -> None:
+def save_battle(
+    battle: BattleStateResponse, meta: Optional[dict[str, Any]] = None,
+    *, attempt: tuple[str, bool] | None = None, mistake_tag: str | None = None,
+) -> None:
     now = _now_iso()
     payload = battle.model_dump()
     if meta:
         payload["_meta"] = meta
     with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT state_json FROM battles WHERE battle_id = ?", (battle.battleId,)).fetchone()
+        if row:
+            existing = json.loads(row["state_json"])
+            if existing.get("_story_applied"):
+                _apply_story(payload, existing["storyPack"])
         conn.execute(
             """
             INSERT INTO battles (battle_id, state_json, created_at, updated_at)
@@ -76,6 +126,30 @@ def save_battle(battle: BattleStateResponse, meta: Optional[dict[str, Any]] = No
             """,
             (battle.battleId, json.dumps(payload, ensure_ascii=False), now, now),
         )
+        if attempt:
+            _record_attempt(conn, *attempt, mistake_tag=mistake_tag)
+
+
+def _apply_story(battle: dict, story: dict) -> None:
+    battle["storyPack"] = story
+    battle["_story_applied"] = True
+    taunts = {mission["problemId"]: mission["openingTaunt"] for mission in story["missions"]}
+    for problem in battle["problems"]:
+        if taunt := taunts.get(problem["problemId"]):
+            problem["openingTaunt"] = taunt
+
+
+def save_story(battle_id: str, story: StoryPack) -> None:
+    with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT state_json FROM battles WHERE battle_id = ?", (battle_id,)).fetchone()
+        if row:
+            battle = json.loads(row["state_json"])
+            _apply_story(battle, story.model_dump())
+            conn.execute(
+                "UPDATE battles SET state_json = ?, updated_at = ? WHERE battle_id = ?",
+                (json.dumps(battle, ensure_ascii=False), _now_iso(), battle_id),
+            )
 
 
 def load_battle(battle_id: str) -> tuple[Optional[BattleStateResponse], dict[str, Any]]:
@@ -129,6 +203,55 @@ def list_wrong_notebook() -> list[dict[str, Any]]:
         ]
 
 
+def get_wrong_notebook_entry(entry_id: str) -> dict | None:
+    with _connect() as conn:
+        row = conn.execute("SELECT * FROM wrong_notebook WHERE entry_id=?", (entry_id,)).fetchone()
+        if not row:
+            return None
+        return {"problemType": row["problem_type"], "stem": row["stem"], "standardDisplay": row["standard_display"]}
+
+
+def _record_attempt(conn, problem_type: str, correct: bool, *, mistake_tag: str | None) -> None:
+    conn.execute(
+        """INSERT INTO answer_attempts VALUES (?, 1, ?)
+           ON CONFLICT(problem_type) DO UPDATE
+           SET total = total + 1, correct = correct + excluded.correct""",
+        (problem_type, int(correct)),
+    )
+    if mistake_tag:
+        conn.execute(
+            """INSERT INTO attempt_mistakes VALUES (?, 1)
+               ON CONFLICT(tag) DO UPDATE SET total=total+1""",
+            (mistake_tag,),
+        )
+
+
+def classroom_rollup() -> tuple[dict, int, dict[str, int]]:
+    """Sum counts without returning guest identifiers, stems or individual attempts."""
+    totals: dict[str, list[int]] = {}
+    mistakes: dict[str, int] = {}
+    active = 0
+    for path in [DB_PATH, *sorted((DB_PATH.parent / "visitors").glob("*.sqlite3"))]:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "answer_attempts" in tables:
+                rows = conn.execute("SELECT problem_type, total, correct FROM answer_attempts").fetchall()
+                active += bool(rows)
+                for topic, total, correct in rows:
+                    counts = totals.setdefault(topic, [0, 0, 0])
+                    counts[0] += total
+                    counts[1] += correct
+            if "attempt_mistakes" in tables:
+                for tag, count in conn.execute("SELECT tag,total FROM attempt_mistakes"):
+                    mistakes[tag] = mistakes.get(tag, 0) + count
+            if "wrong_notebook" in tables:
+                for topic, red in conn.execute(
+                    "SELECT problem_type, COUNT(*) FROM wrong_notebook WHERE red_mark=1 GROUP BY problem_type"
+                ):
+                    totals.setdefault(topic, [0, 0, 0])[2] += red
+    return totals, active, mistakes
+
+
 def clear_red_mark(entry_id: str) -> bool:
     with _connect() as conn:
         cur = conn.execute("UPDATE wrong_notebook SET red_mark = 0 WHERE entry_id = ?", (entry_id,))
@@ -167,6 +290,7 @@ def get_profile() -> ProfileSummaryResponse:
 
 def record_problem_solved(problem_type: str) -> None:
     with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT specimen_json FROM user_profile WHERE id = 1").fetchone()
         cabinet = json.loads(row["specimen_json"])
         cabinet[problem_type] = int(cabinet.get(problem_type, 0)) + 1
@@ -180,6 +304,7 @@ def record_battle_completed(source_type: str, stars: int) -> list[ThemeId]:
     """Update profile counters & unlock themes: 3-star -> black_gold; 3 real homeworks -> crimson_flame."""
     newly_unlocked: list[ThemeId] = []
     with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
         total_b = row["total_battles"] + 1
         real_b = row["real_homework_battles"] + (1 if source_type == "photo_homework" else 0)

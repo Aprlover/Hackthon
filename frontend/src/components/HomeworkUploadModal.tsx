@@ -229,20 +229,15 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
     }
   }
 
-  const loadDemoNotesSheet = async () => {
-    setExtracting(true)
+  const loadDemoNotesSheet = () => {
     setError(null)
-    try {
-      const notesRes = await api.extractNotesImage('', '自有课堂笔记/公开教学材料')
-      setNoteTitle(notesRes.title)
-      setNotePoints(notesRes.keyPoints)
-      setNoteNotice(notesRes.notice)
-      setSupported(notesRes.suggestedProblems)
-      setUnsupported([])
-      setStep('confirm')
-    } finally {
-      setExtracting(false)
-    }
+    const notesRes = api.getDemoNotesExtract()
+    setNoteTitle(notesRes.title)
+    setNotePoints(notesRes.keyPoints)
+    setNoteNotice(notesRes.notice)
+    setSupported(notesRes.suggestedProblems)
+    setUnsupported([])
+    setStep('confirm')
   }
 
   // Helpful manual/demo loader when testing without a live Vision API Key

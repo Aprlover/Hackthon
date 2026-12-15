@@ -79,7 +79,7 @@ export function getMemoryRetention(item: WrongNotebookItem, indexFallback = 0): 
 
 export function exportStudyGuideMarkdown(
   items: WrongNotebookItem[],
-  verifyMap: Record<string, VerifyQueueItem>,
+  verifyMap: Record<string, VerifyQueueItem> = {},
 ): void {
   const dateStr = new Date().toLocaleDateString('zh-CN')
   const topics = Array.from(new Set(items.map((i) => i.problemType)))
@@ -121,10 +121,12 @@ export function exportStudyGuideMarkdown(
         `- **SymPy 验算正解**：${formatHumanMathText(item.standardDisplay)}`,
         `- **错因记录**：${formatHumanMathText(item.reason)}`,
       )
-      if (v?.status === 'verified') {
-        md.push(`- **教师已核验批注**：${v.teacherComment || '已核验无误'}`)
-      } else if (v?.status === 'pending') {
-        md.push(`- **教师核验状态**：已提交疑问（“${v.studentQuestion}”），待教师批注`)
+      if (item.verificationStatus === 'approved' || item.teacherVerified || v?.status === 'approved' || v?.status === 'verified') {
+        md.push(`- **教师已核验批注**：${item.teacherComment || v?.teacherComment || '已核验无误'}`)
+      } else if (item.verificationStatus === 'needs_revision' || v?.status === 'needs_revision') {
+        md.push(`- **教师退回修改意见**：${item.teacherComment || v?.teacherComment || '请核对推导步骤后重新复盘'}`)
+      } else if (item.verificationStatus === 'pending' || v?.status === 'pending') {
+        md.push(`- **教师核验状态**：已提交疑问，待教师批注`)
       }
       md.push('')
     })
@@ -155,7 +157,7 @@ function escapeHtml(text: string): string {
  */
 export function openPrintableA4Guide(
   items: WrongNotebookItem[],
-  verifyMap: Record<string, VerifyQueueItem>,
+  verifyMap: Record<string, VerifyQueueItem> = {},
 ): boolean {
   const win = window.open('', '_blank', 'width=920,height=1060')
   if (!win) return false
@@ -203,11 +205,17 @@ export function openPrintableA4Guide(
           .map((item, idx) => {
             const v = verifyMap[item.entryId]
             const mem = getMemoryRetention(item, idx)
-            const verifyHtml =
-              v?.status === 'verified'
-                ? `<div class="verified">✓ 教师已核验批注：${escapeHtml(v.teacherComment || '结论核验无误')}</div>`
-                : v?.status === 'pending'
-                  ? `<div class="pending">待教师核验 · 学生提问：${escapeHtml(v.studentQuestion)}</div>`
+            const isApproved =
+              item.verificationStatus === 'approved' || item.teacherVerified || v?.status === 'approved' || v?.status === 'verified'
+            const isRevision = item.verificationStatus === 'needs_revision' || v?.status === 'needs_revision'
+            const isPending = item.verificationStatus === 'pending' || v?.status === 'pending'
+            const commentText = item.teacherComment || v?.teacherComment || ''
+            const verifyHtml = isApproved
+              ? `<div class="verified">✓ 教师已核验批注：${escapeHtml(commentText || '结论核验无误')}</div>`
+              : isRevision
+                ? `<div class="pending">教师建议修订：${escapeHtml(commentText || '请复核推导步骤后重新提交')}</div>`
+                : isPending
+                  ? `<div class="pending">待教师核验 · 已提交核验申请</div>`
                   : ''
             return `
             <div class="item">

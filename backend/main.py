@@ -4,14 +4,22 @@ import json
 import random
 import threading
 import uuid
+from collections import OrderedDict
 from contextlib import asynccontextmanager
+from contextvars import copy_context
 from typing import Any
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import CONTENT_DIR, IMAGE_API_KEY, IMAGE_MODEL, PROJECT_ROOT, VISION_API_KEY, VISION_MODEL
+from . import classroom, teaching_media
+from .config import (
+    CONTENT_DIR, IMAGE_API_KEY, IMAGE_MODEL, PROJECT_ROOT, PUBLIC_DEMO,
+    SESSION_SECRET, VISION_API_KEY, VISION_MODEL,
+)
 from .database import (
     add_wrong_notebook_entry,
     clear_red_mark,
@@ -23,22 +31,18 @@ from .database import (
     record_battle_completed,
     record_problem_solved,
     save_battle,
+    save_story,
     select_theme,
 )
-from .math_engine import (
-    classify_combat_outcome,
-    compute_standard_answer,
-    compute_tangent_calibration,
-    diagnose_mistake_offline,
-    evaluate_student_tangent,
-    grade_student_answer,
-)
+from .math_worker import MathUnavailable, run_math
+from .public_demo import PublicDemoMiddleware
 from .schemas import (
     AdjustDifficultyRequest,
     BLACK_PIECE_META,
     BattleMode,
     BattleProblemItem,
     BattleStateResponse,
+    ComputedStandardAnswer,
     DIFFICULTY_TIME_SECONDS,
     EndingType,
     ExtractImageRequest,
@@ -74,8 +78,16 @@ from .vision_service import (
 )
 
 # In-memory cache for pre-generated story-aware failure comics (keyed by battleId)
-_COMIC_CACHE: dict[str, FailureComicPack] = {}
+_COMIC_CACHE: OrderedDict[str, FailureComicPack] = OrderedDict()
 _COMIC_LOCK = threading.Lock()
+
+
+def _cache_comic(battle_id: str, pack: FailureComicPack) -> None:
+    # Caller holds _COMIC_LOCK. Keep the number of generated image packs bounded.
+    _COMIC_CACHE[battle_id] = pack
+    _COMIC_CACHE.move_to_end(battle_id)
+    if len(_COMIC_CACHE) > 24:
+        _COMIC_CACHE.popitem(last=False)
 
 
 def _run_comic_generation_job(battle_id: str, missed_topics: list[str]) -> None:
@@ -85,7 +97,7 @@ def _run_comic_generation_job(battle_id: str, missed_topics: list[str]) -> None:
     topics = missed_topics or list(dict.fromkeys(p.pieceName for p in battle.problems if p.redMark))
     pack = generate_failure_comic_pack(battle, topics)
     with _COMIC_LOCK:
-        _COMIC_CACHE[battle_id] = pack
+        _cache_comic(battle_id, pack)
 
 MOVE_VARIANTS = ["arc_slam", "dash_stop"]
 COUNTER_VARIANTS = ["crimson_pulse", "ground_crack"]
@@ -100,6 +112,7 @@ GOAL_KEYWORD_MAP: list[tuple[ProblemType, tuple[str, ...]]] = [
     ("indefinite_integral", ("不定积分", "原函数", "凑微分", "换元", "分部")),
     ("limit", ("极限", "无穷", "洛必达", "等价无穷小", "泰勒")),
 ]
+FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 
 
 def _pick_non_repeating(pool: list[str], last_used: str | None) -> str:
@@ -121,7 +134,10 @@ def _load_goal_bank() -> list[dict[str, Any]]:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if PUBLIC_DEMO and (len(SESSION_SECRET) < 32 or not (FRONTEND_DIST / "index.html").is_file()):
+        raise RuntimeError("公网模式需要至少 32 字符的 GAMBIT_SESSION_SECRET 和已构建的前端。")
     init_db()
+    classroom.init_classroom()
     yield
 
 
@@ -129,15 +145,32 @@ app = FastAPI(
     title="数理棋局 (Calculus Gambit) API",
     version="3.5.0",
     lifespan=lifespan,
+    docs_url=None if PUBLIC_DEMO else "/docs",
+    redoc_url=None if PUBLIC_DEMO else "/redoc",
+    openapi_url=None if PUBLIC_DEMO else "/openapi.json",
 )
+app.include_router(classroom.router)
+app.include_router(teaching_media.router)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+if PUBLIC_DEMO:
+    app.add_middleware(PublicDemoMiddleware, secret=SESSION_SECRET)
+
+    @app.exception_handler(RequestValidationError)
+    async def public_validation_error(_request, _exc):
+        return JSONResponse({"detail": "请求格式无效，请检查表单内容后重试。"}, status_code=422)
+else:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
+@app.exception_handler(MathUnavailable)
+async def math_unavailable(_request, exc):
+    return JSONResponse({"detail": str(exc)}, status_code=503)
 
 
 @app.get("/api/health")
@@ -182,7 +215,7 @@ def api_extract_problems(req: ExtractImageRequest) -> ExtractImageResponse:
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"题目识别解析失败: {exc}") from exc
+        raise HTTPException(status_code=422, detail="题目识别解析失败，请换一张清晰图片重试。") from exc
 
 
 @app.post("/api/vision/recognize-answer", response_model=RecognizeAnswerResponse)
@@ -192,7 +225,7 @@ def api_recognize_answer(req: RecognizeAnswerRequest) -> RecognizeAnswerResponse
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"手写答案识别失败: {exc}") from exc
+        raise HTTPException(status_code=422, detail="手写答案识别失败，可使用公式键盘作答。") from exc
 
 
 def _create_battle_from_inputs(
@@ -204,31 +237,19 @@ def _create_battle_from_inputs(
     goal_text: str = "",
 ) -> BattleStateResponse:
     computed_items: list[BattleProblemItem] = []
-    for orig_idx, raw in enumerate(inputs):
-        if raw.problemType == "unsupported":
-            continue
-        std = compute_standard_answer(
-            problem_type=raw.problemType,
-            expr_raw=raw.exprSympy,
-            var_name=raw.variable or "x",
-            lower_bound=raw.lowerBound,
-            upper_bound=raw.upperBound,
-            llm_difficulty=raw.llmDifficultyEstimate,
-        )
+    supported = [(idx, raw) for idx, raw in enumerate(inputs) if raw.problemType != "unsupported"]
+    verified = run_math("prepare", problems=[raw.model_dump() for _, raw in supported])
+    for (orig_idx, raw), result in zip(supported, verified, strict=True):
+        std = ComputedStandardAnswer.model_validate(result["standard"])
         diff = std.complexityScore
         piece = BLACK_PIECE_META[raw.problemType]
         area_id = AREA_BY_TYPE[raw.problemType][0]
-
-        tangent_data = None
-        mechanic_id = "chess_question"
-        if raw.problemType == "derivative":
-            tangent_data = compute_tangent_calibration(std.exprSympy, raw.variable or "x")
-            if tangent_data is not None:
-                mechanic_id = "tangent_calibration"
+        tangent_data = result["tangent"]
+        mechanic_id = "tangent_calibration" if tangent_data is not None else "chess_question"
 
         computed_items.append(
             BattleProblemItem(
-                problemId=f"prob-{uuid.uuid4().hex[:8]}",
+                problemId=f"prob-{uuid.uuid4().hex}",
                 orderIndex=0,
                 originalNumber=orig_idx + 1,
                 problemType=raw.problemType,
@@ -297,7 +318,7 @@ def api_start_battle(req: StartBattleRequest) -> BattleStateResponse:
             sort_by_difficulty=req.sortByDifficulty,
             goal_text=req.goalText,
         )
-    except HTTPException:
+    except (HTTPException, MathUnavailable):
         raise
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"无法初始化棋局（表达式校验失败）: {exc}") from exc
@@ -306,7 +327,6 @@ def api_start_battle(req: StartBattleRequest) -> BattleStateResponse:
 @app.post("/api/goal/start", response_model=BattleStateResponse)
 def api_start_goal_adventure(req: GoalAdventureRequest) -> BattleStateResponse:
     """Entry B: Goal-driven targeted adventure from verified problem bank (3–5 items)."""
-    bank = _load_goal_bank()
     target_types: list[ProblemType] = list(req.selectedTypes)
     if not target_types:
         for ptype, keywords in GOAL_KEYWORD_MAP:
@@ -316,11 +336,20 @@ def api_start_goal_adventure(req: GoalAdventureRequest) -> BattleStateResponse:
         target_types = ["derivative", "extrema", "definite_integral"]
 
     desired_count = 3 if req.availableMinutes <= 15 else (4 if req.availableMinutes <= 30 else 5)
-    pool = [item for item in bank if item["problemType"] in target_types]
-    if not pool:
-        pool = bank
+    bank = _load_goal_bank()
+    pool = [item for item in bank if item["problemType"] in target_types] or bank
+    inputs = _pick_classroom_problems(pool, target_types, desired_count)
+    return _create_battle_from_inputs(
+        title=f"目标冒险 · {req.goalText[:18]}",
+        source_type="goal_adventure",
+        inputs=inputs,
+        mode=req.mode,
+        sort_by_difficulty=True,
+        goal_text=req.goalText,
+    )
 
-    # Ensure balanced coverage across requested types
+
+def _pick_classroom_problems(pool, target_types, desired_count) -> list[ExtractedProblemInput]:
     picked: list[dict[str, Any]] = []
     used_ids: set[str] = set()
     for ptype in target_types:
@@ -336,31 +365,36 @@ def api_start_goal_adventure(req: GoalAdventureRequest) -> BattleStateResponse:
             picked.append(item)
             used_ids.add(item["tempId"])
 
-    inputs = [ExtractedProblemInput.model_validate(item) for item in picked]
+    return [ExtractedProblemInput.model_validate(item) for item in picked]
+
+
+@app.post("/api/teacher/tasks", dependencies=[classroom.TeacherAccess])
+def api_create_classroom_task(req: classroom.ClassroomTask):
+    pool = [item for item in _load_goal_bank() if item["problemType"] in req.problemTypes]
+    problems = _pick_classroom_problems(pool, req.problemTypes, req.count)
+    if len(problems) != req.count:
+        raise HTTPException(422, "所选题型的题库数量不足，请减少题数或增加题型。")
+    return classroom.store_task(req, problems)
+
+
+@app.post("/api/teacher/tasks/{task_code}/start", response_model=BattleStateResponse)
+def api_start_classroom_task(task_code: str):
+    task = classroom.load_task(task_code)
+    inputs = [ExtractedProblemInput.model_validate(item) for item in json.loads(task["problems"])]
     return _create_battle_from_inputs(
-        title=f"目标冒险 · {req.goalText[:18]}",
-        source_type="goal_adventure",
-        inputs=inputs,
-        mode=req.mode,
-        sort_by_difficulty=True,
-        goal_text=req.goalText,
+        task["title"], "goal_adventure", inputs, mode=task["mode"],
+        sort_by_difficulty=False, goal_text=task["teacher_note"],
     )
 
 
 @app.post("/api/stories", response_model=StoryPack)
 def api_generate_story(req: StoryGenerateRequest) -> StoryPack:
     """Async Story Director: frontend loads board in 0s and fetches this asynchronously."""
-    battle, meta = load_battle(req.battleId)
+    battle, _ = load_battle(req.battleId)
     if not battle:
         raise HTTPException(status_code=404, detail="对决不存在")
     story = generate_story_pack(battle.problems, req.goalText or battle.goalText)
-    battle.storyPack = story
-    # Sync taunts from generated story back onto problems
-    taunt_map = {m.problemId: m.openingTaunt for m in story.missions}
-    for p in battle.problems:
-        if p.problemId in taunt_map and taunt_map[p.problemId]:
-            p.openingTaunt = taunt_map[p.problemId]
-    save_battle(battle, meta=meta)
+    save_story(req.battleId, story)
     return story
 
 
@@ -473,10 +507,12 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
     prob = next((p for p in battle.problems if p.problemId == req.problemId), None)
     if not prob:
         raise HTTPException(status_code=404, detail="题目不存在")
+    if prob.status == "solved":
+        raise HTTPException(status_code=409, detail="这道题已完成，请刷新战局。")
 
     # Parsing failure -> awaiting_confirmation, NEVER deducts HP or counts wrong!
     try:
-        is_ok, norm_stu, feedback = grade_student_answer(prob.standardAnswer, req.studentAnswer, prob.variable)
+        grade = run_math("grade", problem=prob.model_dump(), answer=req.studentAnswer)
     except ValueError as exc:
         prob.repairStatus = "awaiting_confirmation"
         save_battle(battle, meta=meta)
@@ -493,14 +529,11 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
             battleCompleted=False,
         )
 
-    tangent_preview = None
-    if prob.mechanicId == "tangent_calibration" and prob.tangentData is not None:
-        tangent_preview = evaluate_student_tangent(prob.tangentData, req.studentAnswer, prob.variable)
+    is_ok, norm_stu, feedback = grade["correct"], grade["normalized"], grade["feedback"]
+    tangent_preview = grade["tangent"]
+    combat_outcome = grade["outcome"]
 
     if is_ok:
-        combat_outcome = classify_combat_outcome(
-            prob.standardAnswer, req.studentAnswer, prob.variable, True, prob.wrongAttempts, tangent_preview
-        )
         prob.status = "solved"
         if prob.viewedAnswer or prob.hintsUnlocked >= 2:
             prob.repairStatus = "assisted_repaired"
@@ -526,7 +559,7 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
         combo_tier = min(3, max(1, battle.combo)) if battle.hp > 0 else 1
 
         settlement = _finalize_if_complete(battle)
-        save_battle(battle, meta=meta)
+        save_battle(battle, meta=meta, attempt=(prob.problemType, True))
         return SubmitAnswerResponse(
             correct=True,
             normalizedStudent=norm_stu,
@@ -550,9 +583,6 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
         )
 
     # Incorrect answer
-    combat_outcome = classify_combat_outcome(
-        prob.standardAnswer, req.studentAnswer, prob.variable, False, prob.wrongAttempts, tangent_preview
-    )
     prob.wrongAttempts += 1
     prob.repairStatus = "unresolved"
     if battle.mode == "challenge":
@@ -579,22 +609,25 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
 
     counter_variant = _pick_non_repeating(COUNTER_VARIANTS, meta.get("lastCounter"))
     meta["lastCounter"] = counter_variant
-    rule_hint = diagnose_mistake_offline(prob.standardAnswer, req.studentAnswer, prob.variable, tangent_preview)
+    rule_hint = grade["hint"]
     suspected = generate_mistake_diagnosis(prob.stem, prob.standardAnswer, norm_stu, req.processSummary)
 
     # Pre-warm story-aware failure comic in the background if Challenge HP drops to <= 2
+    save_battle(battle, meta=meta, attempt=(prob.problemType, False),
+                mistake_tag=classroom.mistake_tag(prob.problemType, rule_hint))
     if battle.mode == "challenge" and battle.hp <= 2 and IMAGE_API_KEY:
         with _COMIC_LOCK:
             already = battle.battleId in _COMIC_CACHE
+            if not already:
+                _cache_comic(battle.battleId, generate_failure_comic_pack_placeholder(battle, []))
         if not already:
             missed_now = list(dict.fromkeys(p.pieceName for p in battle.problems if p.redMark))
             threading.Thread(
-                target=_run_comic_generation_job,
-                args=(battle.battleId, missed_now),
+                target=copy_context().run,
+                args=(_run_comic_generation_job, battle.battleId, missed_now),
                 daemon=True,
             ).start()
 
-    save_battle(battle, meta=meta)
     title_err = (
         f"进攻被「{prob.pieceName}」格挡弹开（思路很接近！）"
         if combat_outcome == "near_miss_blocked"
@@ -630,6 +663,8 @@ def api_timeout_event(battle_id: str, req: TimeoutEventRequest) -> TimeoutEventR
     prob = next((p for p in battle.problems if p.problemId == req.problemId), None)
     if not prob:
         raise HTTPException(status_code=404, detail="题目不存在")
+    if prob.status == "solved":
+        raise HTTPException(status_code=409, detail="这道题已完成，请刷新战局。")
 
     prob.timeoutCount += 1
     if battle.mode == "challenge":
@@ -727,19 +762,22 @@ def api_prepare_failure_comic(
     topics = req.missedTopics or list(dict.fromkeys(p.pieceName for p in battle.problems if p.redMark))
     with _COMIC_LOCK:
         cached = _COMIC_CACHE.get(battle_id)
-        if cached and not req.forceRegenerate and cached.status == "ready":
+        if cached and (cached.status == "generating" or not req.forceRegenerate):
             return cached
 
     if not IMAGE_API_KEY:
         pack = generate_failure_comic_pack(battle, topics)
         with _COMIC_LOCK:
-            _COMIC_CACHE[battle_id] = pack
+            _cache_comic(battle_id, pack)
         return pack
 
     # Return instant generating placeholder with story captions while GPT generates images in background
     placeholder = generate_failure_comic_pack_placeholder(battle, topics)
     with _COMIC_LOCK:
-        _COMIC_CACHE[battle_id] = placeholder
+        cached = _COMIC_CACHE.get(battle_id)
+        if cached and (cached.status == "generating" or not req.forceRegenerate):
+            return cached
+        _cache_comic(battle_id, placeholder)
     background_tasks.add_task(_run_comic_generation_job, battle_id, topics)
     return placeholder
 
@@ -788,7 +826,7 @@ def api_get_failure_comic(battle_id: str) -> FailureComicPack:
 
 @app.get("/api/wrong-notebook")
 def api_wrong_notebook() -> list[dict[str, Any]]:
-    return list_wrong_notebook()
+    return classroom.attach_reviews(list_wrong_notebook())
 
 
 @app.post("/api/wrong-notebook/{entry_id}/clear")
@@ -813,6 +851,5 @@ def api_select_theme(req: SelectThemeRequest) -> ProfileSummaryResponse:
 
 
 # Serve built React frontend in production if dist/ exists
-FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
 if FRONTEND_DIST.exists():
     app.mount("/", StaticFiles(directory=str(FRONTEND_DIST), html=True), name="frontend")

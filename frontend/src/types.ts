@@ -42,6 +42,9 @@ export interface ExtractedProblemInput {
   openingTaunt: string
   unsupportedReason: string
   aiUnverifiedSolution: string
+  standardDisplay?: string
+  standardLatex?: string
+  sympyVerified?: boolean
 }
 
 export interface ExtractImageResponse {
@@ -233,6 +236,8 @@ export interface TimeoutResponse {
   animationEvent: AnimationEvent
 }
 
+export type VerificationStatus = 'not_requested' | 'pending' | 'approved' | 'needs_revision'
+
 export interface WrongNotebookItem {
   entryId: string
   battleId: string
@@ -243,6 +248,9 @@ export interface WrongNotebookItem {
   reason: string
   redMark: boolean
   createdAt: string
+  teacherVerified?: boolean
+  teacherComment?: string
+  verificationStatus?: VerificationStatus
 }
 
 export interface ProfileSummary {
@@ -299,6 +307,7 @@ export interface TeacherTopMistake {
 export interface TeacherAnalytics {
   totalAttempts: number
   activeStudentsMock: number
+  activeStudents?: number
   overallAccuracy: number
   byProblemType: TeacherAnalyticsByType[]
   topMistakes: TeacherTopMistake[]
@@ -323,9 +332,12 @@ export interface VerifyQueueItem {
   problemType: ProblemType
   standardDisplay: string
   studentQuestion: string
-  status: 'pending' | 'verified'
+  status: 'pending' | 'approved' | 'needs_revision' | 'verified'
+  teacherVerified?: boolean
   teacherComment?: string
-  updatedAt: string
+  requestedAt?: string
+  reviewedAt?: string | null
+  updatedAt?: string
 }
 
 export interface MicroLectureScene {
@@ -344,7 +356,7 @@ export interface MicroLectureItem {
   videoUrl?: string
   teacherVerified: boolean
   scenes?: MicroLectureScene[]
-  notice: string
+  notice?: string
   updatedAt?: string
 }
 

@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from http_server import GameClient, running_game
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -116,13 +116,40 @@ def test_security_guard_blocks_unsafe_input() -> None:
     assert raised, "Unsafe expression should raise ValueError"
 
 
+def test_twenty_problem_regression_cases() -> None:
+    cases = {
+        "derivative": [
+            ("x^3", "3x^2"), ("sin(x^2)", "2x*cos(x^2)"), ("exp(2*x)", "2exp(2x)"),
+            ("x*log(x)", "ln(x)+1"), ("x/(x+1)", "1/(x+1)^2"),
+        ],
+        "extrema": [
+            ("x^2", "0"), ("-x^2+2*x", "1"), ("x^3", "无极值"),
+            ("x^4-2*x^2", "-1,0,1"), ("x^3-3*x^2+2", "0,2"),
+        ],
+        "inflection": [
+            ("x^3", "0"), ("x^4", "无拐点"), ("x^4-6*x^2", "-1,1"),
+            ("(x-2)^3", "2"), ("x^5-10*x^3", "-sqrt(3),0,sqrt(3)"),
+        ],
+        "definite_integral": [
+            ("x^2", "0", "3", "9"), ("sin(x)", "0", "pi", "2"),
+            ("sin(x)", "0", "2*pi", "0"), ("x*sin(x)", "pi", "0", "-pi"),
+            ("1/x", "1", "2", "ln(2)"),
+        ],
+    }
+    for problem_type, entries in cases.items():
+        for expr, *bounds, expected in entries:
+            limits = dict(zip(("lower_bound", "upper_bound"), bounds))
+            standard = compute_standard_answer(problem_type, expr, **limits)
+            assert grade_student_answer(standard, expected)[0], (problem_type, expr, expected)
+
+
 def test_all_presets_verify_and_full_api_battle_loop() -> None:
     import tempfile
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="cg_test_"))
     db_mod.DB_PATH = tmp_dir / "test_calculus_gambit.db"
 
-    with TestClient(app) as client:
+    with running_game(app) as url, GameClient(url) as client:
         # Health & Presets
         h = client.get("/api/health")
         assert h.status_code == 200
@@ -284,5 +311,6 @@ if __name__ == "__main__":
     test_offline_mistake_diagnosis_and_combat_outcomes()
     test_sympy_four_problem_types_and_traps()
     test_security_guard_blocks_unsafe_input()
+    test_twenty_problem_regression_cases()
     test_all_presets_verify_and_full_api_battle_loop()
     print("ALL TESTS PASSED!")

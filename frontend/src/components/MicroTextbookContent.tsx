@@ -9,13 +9,12 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
-import { ORIGINAL_TEXTBOOK_CARDS } from '../data/v4DemoStore'
+import { DEFAULT_MICRO_LECTURES, ORIGINAL_TEXTBOOK_CARDS } from '../data/v4DemoStore'
 import type {
   BattleMode,
   BattleState,
   MicroLectureItem,
   ProblemType,
-  VerifyQueueItem,
   WrongNotebookItem,
 } from '../types'
 import { exportStudyGuideMarkdown, openPrintableA4Guide } from '../utils/studyExport'
@@ -47,7 +46,6 @@ export function MicroTextbookContent({
   compact = false,
 }: Props) {
   const [lectures, setLectures] = useState<MicroLectureItem[]>([])
-  const [verifyMap, setVerifyMap] = useState<Record<string, VerifyQueueItem>>({})
   const [starting, setStarting] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
@@ -65,17 +63,18 @@ export function MicroTextbookContent({
 
   useEffect(() => {
     let mounted = true
-    api.getMicroLectures(canonicalTopic).then((list) => {
-      if (mounted) setLectures(list)
-    })
-    api.getVerifyQueue().then((queue) => {
-      if (!mounted) return
-      const map: Record<string, VerifyQueueItem> = {}
-      queue.forEach((q) => {
-        map[q.entryId] = q
+    const builtinForTopic = DEFAULT_MICRO_LECTURES.filter((l) => l.topic === canonicalTopic)
+    api
+      .getMicroLectures(canonicalTopic)
+      .then((published) => {
+        if (!mounted) return
+        // Show teacher-published backend videos first, plus built-in original chapter chalkboard lectures
+        const seen = new Set(published.map((p) => p.videoId))
+        setLectures([...published, ...builtinForTopic.filter((b) => !seen.has(b.videoId))])
       })
-      setVerifyMap(map)
-    })
+      .catch(() => {
+        if (mounted) setLectures(builtinForTopic)
+      })
     return () => {
       mounted = false
     }
@@ -99,11 +98,17 @@ export function MicroTextbookContent({
     }
   }
 
+  const [selectedLecIdx, setSelectedLecIdx] = useState(0)
+
+  useEffect(() => {
+    setSelectedLecIdx(0)
+  }, [canonicalTopic])
+
   const handlePrintGuide = () => {
-    const ok = openPrintableA4Guide(wrongNotebook, verifyMap)
+    const ok = openPrintableA4Guide(wrongNotebook)
     if (!ok) {
       setToast('浏览器拦截了打印窗口，已自动改为下载 Markdown 讲义。')
-      exportStudyGuideMarkdown(wrongNotebook, verifyMap)
+      exportStudyGuideMarkdown(wrongNotebook)
     }
   }
 
@@ -249,14 +254,30 @@ export function MicroTextbookContent({
         {/* Paired Dual-Channel Micro-Lecture Player */}
         {lectures.length > 0 && (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="text-xs font-semibold ui-text-primary flex items-center gap-1.5">
                 <Video className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
                 本章配套微课
               </div>
               <span className="text-[11px] ui-text-muted">支持倍速与语音讲解</span>
             </div>
-            <MicroLecturePlayer lecture={lectures[0]} />
+            {lectures.length > 1 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {lectures.map((lec, idx) => (
+                  <button
+                    key={lec.videoId}
+                    type="button"
+                    onClick={() => setSelectedLecIdx(idx)}
+                    className={`px-2.5 py-1 rounded-[8px] text-[11px] font-medium whitespace-nowrap cursor-pointer transition ${
+                      idx === selectedLecIdx ? 'ui-pill-active' : 'ui-elevated ui-text-secondary hover:ui-text-primary'
+                    }`}
+                  >
+                    {lec.title}
+                  </button>
+                ))}
+              </div>
+            )}
+            <MicroLecturePlayer lecture={lectures[selectedLecIdx] || lectures[0]} />
           </div>
         )}
       </div>
@@ -275,7 +296,7 @@ export function MicroTextbookContent({
           <button
             type="button"
             onClick={() => {
-              exportStudyGuideMarkdown(wrongNotebook, verifyMap)
+              exportStudyGuideMarkdown(wrongNotebook)
               setToast('已下载个人错题微讲义 (.md)')
             }}
             className="h-8 px-2.5 rounded-[8px] ui-elevated text-xs font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer"
