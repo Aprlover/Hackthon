@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import ast
 import math
+import operator
 import re
 from typing import Any, Optional
 
@@ -8,7 +10,7 @@ import sympy as sp
 from sympy.parsing.sympy_parser import (
     convert_xor,
     implicit_multiplication_application,
-    parse_expr,
+    stringify_expr,
     standard_transformations,
 )
 
@@ -47,9 +49,25 @@ SAFE_LOCALS: dict[str, Any] = {
     "sqrt": sp.sqrt,
     "abs": sp.Abs,
     "Abs": sp.Abs,
+    "sign": sp.sign,
+    "erf": sp.erf,
+    "Si": sp.Si,
+    "Ci": sp.Ci,
+    "sinh": sp.sinh,
+    "cosh": sp.cosh,
+    "tanh": sp.tanh,
+    "atanh": sp.atanh,
 }
 
-FORBIDDEN_TOKENS = ("__", "import", "exec", "eval", "open", "os.", "sys.", "lambda")
+NUMBER_FUNCTIONS = {"Integer": sp.Integer, "Float": sp.Float, "Rational": sp.Rational}
+MATH_FUNCTIONS = {name: value for name, value in SAFE_LOCALS.items() if callable(value)}
+MATH_FUNCTIONS.update(factorial=sp.factorial, factorial2=sp.factorial2)
+BINARY_OPERATORS = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+}
 NONE_KEYWORDS = {"none", "null", "无", "没有", "无极值", "无拐点", "不存在", "empty", "∅"}
 
 
@@ -57,10 +75,6 @@ def _sanitize_math_text(raw: str) -> str:
     s = raw.strip()
     if not s or len(s) > 220:
         raise ValueError("数学表达式为空或超出长度限制")
-    lower = s.lower()
-    for bad in FORBIDDEN_TOKENS:
-        if bad in lower:
-            raise ValueError("表达式包含非法关键字")
     # Common Chinese / Unicode operator normalization
     s = (
         s.replace("−", "-")
@@ -81,16 +95,57 @@ def _sanitize_math_text(raw: str) -> str:
 
 def parse_math_expr(raw: str, var_name: str = "x") -> sp.Expr:
     cleaned = _sanitize_math_text(raw)
+    if not re.fullmatch(r"[0-9a-zA-Z+*/^!(),. \t-]+", cleaned):
+        raise ValueError("表达式包含不支持的数学符号")
+    if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9]{0,7}", var_name) or var_name in MATH_FUNCTIONS:
+        raise ValueError("变量名无效")
     locals_map = dict(SAFE_LOCALS)
     if var_name not in locals_map:
         locals_map[var_name] = sp.Symbol(var_name, real=True)
     try:
-        expr = parse_expr(cleaned, local_dict=locals_map, transformations=TRANSFORMS, evaluate=True)
+        # The SymPy transformations preserve implicit multiplication and caret notation.
+        # Only interpret the mathematical AST we explicitly support.
+        source = stringify_expr(cleaned, locals_map, NUMBER_FUNCTIONS, TRANSFORMS)
+        tree = ast.parse(source, mode="eval")
+        if sum(1 for _ in ast.walk(tree)) > 160:
+            raise ValueError("表达式过于复杂")
+        expr = _build_math_expr(tree.body, locals_map)
     except Exception as exc:
-        raise ValueError(f"无法解析数学表达式 '{raw}': {exc}") from exc
-    if not isinstance(expr, sp.Basic):
-        raise ValueError(f"表达式解析结果无效: {raw}")
+        raise ValueError("无法解析该数学表达式，请检查变量、括号和运算符") from exc
     return expr
+
+
+def _build_math_expr(node: ast.AST, names: dict[str, Any]) -> sp.Expr:
+    if isinstance(node, ast.Name) and isinstance(names.get(node.id), sp.Expr):
+        return names[node.id]
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        operand = _build_math_expr(node.operand, names)
+        return -operand if isinstance(node.op, ast.USub) else operand
+    if isinstance(node, ast.BinOp):
+        left = _build_math_expr(node.left, names)
+        right = _build_math_expr(node.right, names)
+        if isinstance(node.op, ast.Pow):
+            if right.is_number and (abs(right) <= 128) != sp.true:
+                raise ValueError("指数超出范围")
+            return left ** right
+        if type(node.op) in BINARY_OPERATORS:
+            return BINARY_OPERATORS[type(node.op)](left, right)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+        name = node.func.id
+        if name in NUMBER_FUNCTIONS and len(node.args) == 1:
+            number = node.args[0]
+            if isinstance(number, ast.Constant) and type(number.value) in (int, str):
+                literal = str(number.value)
+                if re.fullmatch(r"\d{0,16}(?:\.\d{1,16}|\.)?(?:[eE][+-]?\d{1,2})?", literal):
+                    digits = int(literal) if isinstance(number.value, int) else literal
+                    return NUMBER_FUNCTIONS[name](digits)
+        if name in MATH_FUNCTIONS and 1 <= len(node.args) <= (2 if name in {"log", "ln"} else 1):
+            args = [_build_math_expr(arg, names) for arg in node.args]
+            if name in {"factorial", "factorial2"} and args[0].is_number:
+                if (abs(args[0]) <= 100) != sp.true:
+                    raise ValueError("阶乘参数超出范围")
+            return MATH_FUNCTIONS[name](*args)
+    raise ValueError("只支持一元数学表达式")
 
 
 def _extract_finite_real_roots(expr: sp.Expr, var: sp.Symbol) -> list[sp.Expr]:

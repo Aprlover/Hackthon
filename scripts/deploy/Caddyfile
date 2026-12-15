@@ -1,0 +1,11 @@
+{$GAMBIT_DOMAIN} {
+    encode zstd gzip
+
+    basic_auth {
+        {$GAMBIT_DEMO_USER} {$GAMBIT_DEMO_PASSWORD_HASH}
+    }
+
+    reverse_proxy 127.0.0.1:8000 {
+        header_up -Authorization
+    }
+}

@@ -2,22 +2,47 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+from contextlib import closing, contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Optional
 
 from .config import DB_PATH
-from .schemas import BattleStateResponse, ProfileSummaryResponse, ThemeId
+from .schemas import BattleStateResponse, ProfileSummaryResponse, StoryPack, ThemeId
 
 
-def _connect() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+visitor_id: ContextVar[str | None] = ContextVar("visitor_id", default=None)
+_SCHEMA_LOCK = threading.Lock()
+
+
+def _open(path: Path) -> sqlite3.Connection:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     return conn
 
 
+@contextmanager
+def _connect():
+    guest = visitor_id.get()
+    path = DB_PATH.parent / "visitors" / f"{guest}.sqlite3" if guest else DB_PATH
+    if guest:
+        with _SCHEMA_LOCK:
+            _init_file(path)
+    with closing(_open(path)) as conn, conn:
+        yield conn
+
+
 def init_db() -> None:
-    with _connect() as conn:
+    _init_file(DB_PATH)
+
+
+@lru_cache(maxsize=256)
+def _init_file(path: Path) -> None:
+    with closing(_open(path)) as conn, conn:
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS battles (
@@ -68,6 +93,12 @@ def save_battle(battle: BattleStateResponse, meta: Optional[dict[str, Any]] = No
     if meta:
         payload["_meta"] = meta
     with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT state_json FROM battles WHERE battle_id = ?", (battle.battleId,)).fetchone()
+        if row:
+            existing = json.loads(row["state_json"])
+            if existing.get("_story_applied"):
+                _apply_story(payload, existing["storyPack"])
         conn.execute(
             """
             INSERT INTO battles (battle_id, state_json, created_at, updated_at)
@@ -76,6 +107,28 @@ def save_battle(battle: BattleStateResponse, meta: Optional[dict[str, Any]] = No
             """,
             (battle.battleId, json.dumps(payload, ensure_ascii=False), now, now),
         )
+
+
+def _apply_story(battle: dict, story: dict) -> None:
+    battle["storyPack"] = story
+    battle["_story_applied"] = True
+    taunts = {mission["problemId"]: mission["openingTaunt"] for mission in story["missions"]}
+    for problem in battle["problems"]:
+        if taunt := taunts.get(problem["problemId"]):
+            problem["openingTaunt"] = taunt
+
+
+def save_story(battle_id: str, story: StoryPack) -> None:
+    with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT state_json FROM battles WHERE battle_id = ?", (battle_id,)).fetchone()
+        if row:
+            battle = json.loads(row["state_json"])
+            _apply_story(battle, story.model_dump())
+            conn.execute(
+                "UPDATE battles SET state_json = ?, updated_at = ? WHERE battle_id = ?",
+                (json.dumps(battle, ensure_ascii=False), _now_iso(), battle_id),
+            )
 
 
 def load_battle(battle_id: str) -> tuple[Optional[BattleStateResponse], dict[str, Any]]:
@@ -167,6 +220,7 @@ def get_profile() -> ProfileSummaryResponse:
 
 def record_problem_solved(problem_type: str) -> None:
     with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT specimen_json FROM user_profile WHERE id = 1").fetchone()
         cabinet = json.loads(row["specimen_json"])
         cabinet[problem_type] = int(cabinet.get(problem_type, 0)) + 1
@@ -180,6 +234,7 @@ def record_battle_completed(source_type: str, stars: int) -> list[ThemeId]:
     """Update profile counters & unlock themes: 3-star -> black_gold; 3 real homeworks -> crimson_flame."""
     newly_unlocked: list[ThemeId] = []
     with _connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
         total_b = row["total_battles"] + 1
         real_b = row["real_homework_battles"] + (1 if source_type == "photo_homework" else 0)

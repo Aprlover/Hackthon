@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import json
+import logging
 import re
+import threading
+import time
 from typing import Any, Optional
 
 import requests
@@ -31,6 +35,63 @@ from .schemas import (
     StoryMissionItem,
     StoryPack,
 )
+
+
+_LOG = logging.getLogger(__name__)
+
+
+class ModelUnavailable(RuntimeError):
+    pass
+
+
+class _ModelGate:
+    def __init__(self, service: str, concurrency: int) -> None:
+        self.service = service
+        self.slots = threading.BoundedSemaphore(concurrency)
+        self.lock = threading.Lock()
+        self.failures = 0
+        self.retry_at = 0.0
+
+    @contextmanager
+    def request(self):
+        with self.lock:
+            if time.monotonic() < self.retry_at:
+                raise ModelUnavailable("AI 服务暂不可用，请稍后再试。")
+            if not self.slots.acquire(blocking=False):
+                raise ModelUnavailable("AI 服务繁忙，请稍后再试。")
+        started = time.monotonic()
+        try:
+            yield
+        except (requests.RequestException, KeyError, IndexError, TypeError, ValueError, ModelUnavailable) as exc:
+            with self.lock:
+                self.failures += 1
+                if self.failures >= 3:
+                    self.retry_at = time.monotonic() + 30
+                    self.failures = 0
+            _LOG.warning("%s failed (%s) after %.2fs", self.service, type(exc).__name__, time.monotonic() - started)
+            raise ModelUnavailable("AI 服务暂不可用，请稍后再试。") from exc
+        else:
+            with self.lock:
+                self.failures = 0
+        finally:
+            self.slots.release()
+
+
+_VISION_GATE = _ModelGate("vision", 2)
+_TEXT_GATE = _ModelGate("story and hint", 2)
+_IMAGE_GATE = _ModelGate("comic image", 4)
+
+
+def _post_model(url: str, headers: dict, payload: dict, deadline: float) -> requests.Response:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ModelUnavailable("AI 服务响应超时。")
+    # Split the remaining budget between connecting and reading the response.
+    connect = min(3.0, remaining / 4)
+    return requests.post(
+        url, headers=headers, json=payload, timeout=(connect, remaining - connect),
+        allow_redirects=False,
+    )
 
 
 def _strip_json_fences(text: str) -> str:
@@ -124,11 +185,11 @@ def _extract_message_text(content: Any) -> str:
     return str(content or "")
 
 
-def _call_chat_completion(messages: list[dict[str, Any]], require_json: bool = True) -> str:
+def _call_chat_completion(
+    messages: list[dict[str, Any]], require_json: bool = True, *, text_budget: float | None = None,
+) -> str:
     if not VISION_API_KEY:
-        raise RuntimeError(
-            "未配置 VISION_API_KEY。请在 E:\\hackmaster\\.env 中填入阿里云百炼 (qwen-vl-max)、智谱 (glm-4v-plus) 或 OpenAI 兼容 API Key。"
-        )
+        raise ModelUnavailable("识图功能尚未启用，可以使用内置棋局或公式键盘。")
     url = f"{VISION_BASE_URL}/chat/completions"
     headers = {
         "Authorization": f"Bearer {VISION_API_KEY}",
@@ -145,18 +206,19 @@ def _call_chat_completion(messages: list[dict[str, Any]], require_json: bool = T
     if require_json:
         payload["response_format"] = {"type": "json_object"}
 
-    resp = requests.post(url, headers=headers, json=payload, timeout=LLM_TIMEOUT_SECONDS)
-    # Auto-fallback: some multimodal endpoints reject response_format=json_object or enable_thinking
-    if resp.status_code == 400 and (require_json or "enable_thinking" in payload):
-        payload.pop("response_format", None)
-        if "enable_thinking" in resp.text:
-            payload.pop("enable_thinking", None)
-        resp = requests.post(url, headers=headers, json=payload, timeout=LLM_TIMEOUT_SECONDS)
-
-    if resp.status_code >= 400:
-        raise RuntimeError(f"视觉模型请求失败 (HTTP {resp.status_code}): {resp.text[:260]}")
-    data = resp.json()
-    return _extract_message_text(data["choices"][0]["message"]["content"])
+    gate = _TEXT_GATE if text_budget is not None else _VISION_GATE
+    deadline = time.monotonic() + min(LLM_TIMEOUT_SECONDS, text_budget or LLM_TIMEOUT_SECONDS)
+    with gate.request():
+        resp = _post_model(url, headers, payload, deadline)
+        if resp.status_code == 400 and (require_json or "enable_thinking" in payload):
+            payload.pop("response_format", None)
+            if "enable_thinking" in resp.text:
+                payload.pop("enable_thinking", None)
+            resp = _post_model(url, headers, payload, deadline)
+        if not 200 <= resp.status_code < 300:
+            raise ModelUnavailable(f"Provider HTTP {resp.status_code}")
+        data = resp.json()
+        return _extract_message_text(data["choices"][0]["message"]["content"])
 
 
 EXTRACT_SYSTEM_PROMPT = """你是一位严谨的大学高等数学教研助手。你的任务是从学生上传的作业照片中拆分出每道题目，并严格按 JSON 输出。
@@ -305,6 +367,7 @@ def generate_mistake_diagnosis(
         return _call_chat_completion(
             [{"role": "user", "content": prompt}],
             require_json=False,
+            text_budget=3.0,
         ).strip()
     except Exception:
         return None
@@ -412,7 +475,7 @@ def generate_story_pack(problems: list[BattleProblemItem], goal_text: str = "") 
         '"endings":{"restored":"<=40字","assisted":"<=40字","unresolved":"<=40字"}}'
     )
     try:
-        raw = _call_chat_completion([{"role": "user", "content": prompt}], require_json=True)
+        raw = _call_chat_completion([{"role": "user", "content": prompt}], require_json=True, text_budget=2.0)
         parsed = json.loads(_strip_json_fences(raw))
         parsed["source"] = "llm"
         story = StoryPack.model_validate(parsed)
@@ -443,13 +506,15 @@ def _call_image_generation(prompt: str) -> Optional[str]:
     if "gpt-image" not in low_model and "qwen-image" not in low_model:
         payload["response_format"] = "b64_json"
 
-    resp = requests.post(url, headers=headers, json=payload, timeout=IMAGE_TIMEOUT_SECONDS)
-    if resp.status_code == 400 and "response_format" in payload:
-        payload.pop("response_format", None)
-        resp = requests.post(url, headers=headers, json=payload, timeout=IMAGE_TIMEOUT_SECONDS)
-    if resp.status_code >= 400:
-        raise RuntimeError(f"生图模型请求失败 (HTTP {resp.status_code}): {resp.text[:220]}")
-    data = resp.json()
+    deadline = time.monotonic() + IMAGE_TIMEOUT_SECONDS
+    with _IMAGE_GATE.request():
+        resp = _post_model(url, headers, payload, deadline)
+        if resp.status_code == 400 and "response_format" in payload:
+            payload.pop("response_format", None)
+            resp = _post_model(url, headers, payload, deadline)
+        if not 200 <= resp.status_code < 300:
+            raise ModelUnavailable(f"Provider HTTP {resp.status_code}")
+        data = resp.json()
     item = (data.get("data") or [{}])[0]
     if item.get("b64_json"):
         return f"data:image/png;base64,{item['b64_json']}"
