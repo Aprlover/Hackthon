@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { api, getApiBaseUrl } from './api'
-import { BattleArenaView } from './components/BattleArenaView'
 import { WorldMapView } from './components/WorldMapView'
 import type { BattleState, PresetSummary, ProfileSummary, WorldInfo, WrongNotebookItem } from './types'
+
+const BattleArenaView = lazy(() =>
+  import('./components/BattleArenaView').then((m) => ({ default: m.BattleArenaView })),
+)
 
 export default function App() {
   const [worlds, setWorlds] = useState<WorldInfo[]>([])
@@ -91,13 +94,22 @@ export default function App() {
 
   if (activeBattle) {
     return (
-      <BattleArenaView
-        initialBattle={activeBattle}
-        onExit={() => {
-          setActiveBattle(null)
-          void refreshData()
-        }}
-      />
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-6 bg-[#070b18] text-slate-200">
+            <div className="w-9 h-9 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
+            <div className="text-xs font-medium tracking-wide text-slate-300">正在载入阿克西姆 3D 秩序棋盘...</div>
+          </div>
+        }
+      >
+        <BattleArenaView
+          initialBattle={activeBattle}
+          onExit={() => {
+            setActiveBattle(null)
+            void refreshData()
+          }}
+        />
+      </Suspense>
     )
   }
 

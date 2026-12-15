@@ -10,6 +10,7 @@ import {
   Compass,
   Download,
   GraduationCap,
+  History,
   KeyRound,
   Layers,
   Lock,
@@ -17,13 +18,18 @@ import {
   Moon,
   Play,
   Printer,
+  RotateCcw,
   Server,
+  ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Sun,
+  Swords,
   User,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, getApiBaseUrl } from '../api'
+import { AXIOM_CAMPAIGN_ACTS } from '../data/storyScripts'
 import type {
   BattleMode,
   BattleState,
@@ -40,12 +46,20 @@ import {
   openPrintableA4Guide,
 } from '../utils/studyExport'
 import { useAppTheme } from '../utils/theme'
+import {
+  clearLocalLearningCaches,
+  loadBattleHistory,
+  loadLabRecords,
+  loadStoryProgress,
+} from '../utils/v5LearningStore'
+import { ComplianceAboutModal } from './ComplianceAboutModal'
 import { EbbinghausCurveCard } from './EbbinghausCurveCard'
 import { HomeworkUploadModal } from './HomeworkUploadModal'
 import { MathLatex } from './MathLatex'
 import { MicroTextbookContent } from './MicroTextbookContent'
 import { MotionCalculusLabModal } from './MotionCalculusLabModal'
 import { RubberBandViewport } from './RubberBandViewport'
+import { StudyPlanView } from './StudyPlanView'
 import { TeacherDashboardModal } from './TeacherDashboardModal'
 
 interface Props {
@@ -65,7 +79,7 @@ interface Props {
 
 type MainTab = 'study' | 'explore' | 'library' | 'profile'
 type ExploreSubTab = 'arena' | 'worlds'
-type LibrarySubTab = 'mistakes' | 'textbook'
+type LibrarySubTab = 'mistakes' | 'textbook' | 'plan'
 
 const GOAL_TYPES: { id: ProblemType; label: string; shortLabel: string }[] = [
   { id: 'derivative', label: '一阶求导', shortLabel: '求导' },
@@ -103,6 +117,9 @@ export function WorldMapView({
   const [showUpload, setShowUpload] = useState(false)
   const [showMotionLab, setShowMotionLab] = useState(false)
   const [showTeacher, setShowTeacher] = useState(false)
+  const [showCompliance, setShowCompliance] = useState(false)
+  const [pendingQrJoinCode, setPendingQrJoinCode] = useState<string | null>(null)
+  const [cacheVersion, setCacheVersion] = useState(0)
 
   // Study workbench state
   const [goalText, setGoalText] = useState('链式法则与极值判断')
@@ -125,6 +142,25 @@ export function WorldMapView({
   const [showServerConfig, setShowServerConfig] = useState(false)
   const [apiBaseDraft, setApiBaseDraft] = useState(() => getApiBaseUrl())
   const [profileToast, setProfileToast] = useState<string | null>(null)
+
+  // Parse ?join=XXXXXX scanned from Teacher's World Boss QR projection!
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const join = (params.get('join') || '').replace(/\D/g, '').slice(0, 6)
+    if (join.length === 6) {
+      setTaskCodeInput(join)
+      setPendingQrJoinCode(join)
+      setActiveTab('study')
+      // Clean URL without losing app state
+      try {
+        const cleanUrl = `${window.location.pathname}${window.location.hash}`
+        window.history.replaceState({}, '', cleanUrl)
+      } catch {
+        // ignore history error
+      }
+    }
+  }, [])
 
   const toggleType = (id: ProblemType) => {
     setSelectedTypes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
@@ -161,8 +197,8 @@ export function WorldMapView({
     }
   }
 
-  const handleJoinTaskCode = async () => {
-    const code = taskCodeInput.replace(/\s+/g, '')
+  const handleJoinTaskCode = async (overrideCode?: string) => {
+    const code = (overrideCode ?? taskCodeInput).replace(/\s+/g, '')
     if (!/^\d{6}$/.test(code)) {
       setErr('请输入教师发布的 6 位数字课堂口令')
       return
@@ -171,11 +207,39 @@ export function WorldMapView({
     setErr(null)
     try {
       const battle = await api.startTeacherTask(code)
-      onStartBattle(battle)
+      setPendingQrJoinCode(null)
+      onStartBattle({
+        ...battle,
+        isWorldBoss: true,
+        worldBossCode: code,
+        playCutscene: true,
+      })
     } catch (e) {
       setErr(e instanceof Error ? e.message : '无法加入该挑战口令')
     } finally {
       setJoiningTask(false)
+    }
+  }
+
+  const handleStartCampaignAct = async (topic: ProblemType, actTitle: string) => {
+    setLoading(true)
+    setErr(null)
+    try {
+      const battle = await api.startGoalAdventure({
+        goalText: actTitle,
+        selectedTypes: [topic],
+        availableMinutes: 15,
+        mode,
+      })
+      onStartBattle({
+        ...battle,
+        campaignActTopic: topic,
+        playCutscene: true,
+      })
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '启动主线章节失败')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -193,10 +257,27 @@ export function WorldMapView({
 
   const activeRedMarks = wrongNotebook.filter((w) => w.redMark)
   const clearedMistakes = wrongNotebook.filter((w) => !w.redMark)
+  const urgentRedMarks = activeRedMarks.filter((w, idx) => getMemoryRetention(w, idx).retentionPct < 60)
   const visibleMistakes = mistakeFilter === 'active' ? activeRedMarks : clearedMistakes
   const solvedCount = profile?.totalProblemsSolved ?? 0
   const masteryPct = Math.min(100, Math.round((solvedCount / Math.max(12, solvedCount + activeRedMarks.length)) * 100))
   const currentTabMeta = TAB_META.find((t) => t.id === activeTab) || TAB_META[0]
+  const storyProgress = (() => {
+    void cacheVersion
+    return loadStoryProgress()
+  })()
+  const battleHistory = (() => {
+    void cacheVersion
+    return loadBattleHistory()
+  })()
+  const labRecords = (() => {
+    void cacheVersion
+    return loadLabRecords()
+  })()
+  const repairedActsCount = AXIOM_CAMPAIGN_ACTS.filter(
+    (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
+  ).length
+  const cityRepairPct = Math.round((repairedActsCount / AXIOM_CAMPAIGN_ACTS.length) * 100)
 
   return (
     <RubberBandViewport>
@@ -329,6 +410,74 @@ export function WorldMapView({
                 </div>
               </div>
 
+              {/* Scanned QR World Boss Join Banner (?join=XXXXXX) */}
+              {pendingQrJoinCode && (
+                <div
+                  className="shrink-0 rounded-[14px] p-3 flex items-center justify-between gap-2.5 border"
+                  style={{
+                    background: 'var(--accent-soft)',
+                    borderColor: 'var(--accent)',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
+                      <Swords className="w-3.5 h-3.5 shrink-0" />
+                      世界 Boss 联合作战令已识别 · {pendingQrJoinCode}
+                    </div>
+                    <div className="text-[11px] ui-text-secondary truncate mt-0.5">
+                      点击立即进入全班同套题世界 Boss 攻坚战
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={joiningTask}
+                    onClick={() => void handleJoinTaskCode(pendingQrJoinCode)}
+                    className="h-8 px-3.5 rounded-[8px] ui-btn-accent text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-45"
+                  >
+                    {joiningTask ? '入局中...' : '立即讨伐'}
+                  </button>
+                </div>
+              )}
+
+              {/* Conditional Low-Noise Ebbinghaus Review Nudge (Only appears when retention < 60%) */}
+              {urgentRedMarks.length > 0 && (
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={async () => {
+                    const topics = Array.from(new Set(urgentRedMarks.map((w) => w.problemType)))
+                    setLoading(true)
+                    setErr(null)
+                    try {
+                      const battle = await api.startGoalAdventure({
+                        goalText: '艾宾浩斯遗忘临界红印定向巩固',
+                        selectedTypes: topics.slice(0, 4),
+                        availableMinutes: 15,
+                        mode,
+                      })
+                      onStartBattle(battle)
+                    } catch (e) {
+                      setErr(e instanceof Error ? e.message : '启动定向复习失败')
+                    } finally {
+                      setLoading(false)
+                    }
+                  }}
+                  className="shrink-0 w-full px-3.5 py-2 rounded-[11px] flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.99] transition border"
+                  style={{
+                    background: 'var(--semantic-warn-soft)',
+                    borderColor: 'color-mix(in srgb, var(--semantic-warn) 28%, transparent)',
+                  }}
+                >
+                  <span className="text-[11px] md:text-xs font-medium ui-text-primary truncate">
+                    <strong style={{ color: 'var(--semantic-warn)' }}>艾宾浩斯提醒：</strong>
+                    {urgentRedMarks.length} 道错题记忆度已低于 60%，趁遗忘前 3 分钟巩固
+                  </span>
+                  <span className="text-[11px] font-semibold shrink-0 flex items-center gap-0.5" style={{ color: 'var(--semantic-warn)' }}>
+                    去巩固 <ChevronRight className="w-3.5 h-3.5" />
+                  </span>
+                </button>
+              )}
+
               {/* Dual Primary Study Actions (Distinct Hero vs Secondary Elevation) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                 {/* Primary Hero Card: Photo Homework & Notes */}
@@ -449,11 +598,11 @@ export function WorldMapView({
                 </div>
               </div>
 
-              {/* Lightweight Tertiary Strip: 6-Digit Classroom / Roommate Challenge Code */}
+              {/* Lightweight Tertiary Strip: 6-Digit Classroom World Boss Raid Code */}
               <div className="ui-elevated rounded-[14px] px-3.5 py-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <KeyRound className="w-4 h-4 shrink-0 ui-text-secondary" strokeWidth={1.9} />
-                  <span className="text-xs font-medium ui-text-secondary whitespace-nowrap">课堂口令</span>
+                  <span className="text-xs font-medium ui-text-secondary whitespace-nowrap">世界 Boss 口令</span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-1 max-w-[260px] justify-end">
                   <input
@@ -528,16 +677,73 @@ export function WorldMapView({
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="text-sm font-bold text-white">物理 · 熵之星域实感实验室</span>
                           <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/20 text-white shrink-0">
-                            3.0s 传感
+                            3步实验 + 记录单
                           </span>
                         </div>
                         <p className="text-xs text-white/85 leading-snug">
-                          轻推手机采集真实加速度，实时积分生成速度与位移曲线并开局
+                          3 秒加速度实时积分成速度与位移曲线，支持导出实验记录单或直接开局
                         </p>
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-white/80 shrink-0 relative z-10" />
                   </button>
+
+                  {/* 7-Act Axiom Main Story Campaign (Homework + Main Campaign Unified!) */}
+                  <div className="ui-surface rounded-[16px] p-3.5 md:p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold ui-text-primary flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                          阿克西姆文明修复录 · 7 幕主线
+                        </div>
+                        <div className="text-[11px] ui-text-muted mt-0.5">
+                          日常拍照作业与主线关卡共同推进城市修复度（含可跳过剧情演出）
+                        </div>
+                      </div>
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0"
+                        style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        修复 {cityRepairPct}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-elevated)' }}>
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{ width: `${Math.max(8, cityRepairPct)}%`, background: 'var(--accent)' }}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                      {AXIOM_CAMPAIGN_ACTS.map((act) => {
+                        const solvedInAct =
+                          (profile?.specimenCabinet?.[act.topic] || 0) + (storyProgress.homeworkActBonus[act.topic] || 0)
+                        const repaired = solvedInAct > 0
+                        return (
+                          <button
+                            key={act.topic}
+                            type="button"
+                            disabled={loading}
+                            onClick={() => void handleStartCampaignAct(act.topic, `${act.actNo} · ${act.title}`)}
+                            className="shrink-0 w-[148px] text-left p-2.5 rounded-[12px] ui-elevated hover:border-[var(--accent)] border border-transparent transition cursor-pointer space-y-1 active:scale-[0.98]"
+                          >
+                            <div className="flex items-center justify-between gap-1 text-[10px]">
+                              <span className="font-bold" style={{ color: 'var(--accent)' }}>
+                                {act.actNo}
+                              </span>
+                              <span
+                                className="font-semibold"
+                                style={{ color: repaired ? 'var(--semantic-ok)' : 'var(--text-muted)' }}
+                              >
+                                {repaired ? `已修复(${solvedInAct})` : '待修复'}
+                              </span>
+                            </div>
+                            <div className="text-xs font-bold ui-text-primary truncate">{act.facilityName}</div>
+                            <div className="text-[10px] ui-text-muted truncate">{act.bossName}</div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
 
                   {/* 4 Built-in Offline Preset Battles */}
                   <div className="space-y-2.5">
@@ -644,9 +850,9 @@ export function WorldMapView({
           {/* ================= TAB 3: 资料 (Native Embedded Mistake Book + Original Micro-Textbook) ================= */}
           {activeTab === 'library' && (
             <section className="flex-1 min-h-0 flex flex-col gap-3">
-              {/* Native 2-Segment Switcher: Mistake Book | Micro-Textbook */}
+              {/* Native 3-Segment Switcher: 错题 | 微教材 | 计划 (Razor-short labels, zero mobile wrap!) */}
               <div
-                className="shrink-0 p-0.5 rounded-[10px] grid grid-cols-2 border border-[var(--border-subtle)] max-w-xs"
+                className="shrink-0 p-0.5 rounded-[10px] grid grid-cols-3 border border-[var(--border-subtle)] w-full max-w-md"
                 style={{ background: 'var(--bg-elevated)' }}
               >
                 <button
@@ -655,11 +861,11 @@ export function WorldMapView({
                     setLibrarySub('mistakes')
                     onRefreshData()
                   }}
-                  className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                  className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
                     librarySub === 'mistakes' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
                   }`}
                 >
-                  <span>错题红印</span>
+                  <span>错题</span>
                   {activeRedMarks.length > 0 && (
                     <span className="text-[10px] tabular-nums opacity-85">({activeRedMarks.length})</span>
                   )}
@@ -667,11 +873,20 @@ export function WorldMapView({
                 <button
                   type="button"
                   onClick={() => setLibrarySub('textbook')}
-                  className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer ${
+                  className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer whitespace-nowrap ${
                     librarySub === 'textbook' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
                   }`}
                 >
-                  原创微教材
+                  微教材
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLibrarySub('plan')}
+                  className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                    librarySub === 'plan' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
+                  }`}
+                >
+                  计划
                 </button>
               </div>
 
@@ -964,12 +1179,23 @@ export function WorldMapView({
                     </div>
                   )}
                 </div>
-              ) : (
+              ) : librarySub === 'textbook' ? (
                 <MicroTextbookContent
                   topic={textbookTopic}
                   onTopicChange={setTextbookTopic}
                   mode={mode}
                   wrongNotebook={wrongNotebook}
+                  onStartBattle={onStartBattle}
+                />
+              ) : (
+                <StudyPlanView
+                  profile={profile}
+                  wrongNotebook={wrongNotebook}
+                  mode={mode}
+                  onOpenTextbookTopic={(t) => {
+                    setTextbookTopic(t)
+                    setLibrarySub('textbook')
+                  }}
                   onStartBattle={onStartBattle}
                 />
               )}
@@ -1034,7 +1260,96 @@ export function WorldMapView({
                     />
                   </div>
                 </div>
+
+                {/* 7-Type Mastery Breakdown */}
+                <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
+                  <div className="text-[11px] font-semibold ui-text-secondary">7 大微积分题型能力分布</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
+                    {GOAL_TYPES.map((gt) => {
+                      const sCount = profile?.specimenCabinet?.[gt.id] || 0
+                      const rCount = activeRedMarks.filter((w) => w.problemType === gt.id).length
+                      const pct = sCount + rCount > 0 ? Math.round((sCount / (sCount + rCount)) * 100) : 0
+                      return (
+                        <div key={gt.id} className="space-y-0.5 text-[11px] tabular-nums">
+                          <div className="flex items-center justify-between">
+                            <span className="ui-text-primary font-medium">{gt.label}</span>
+                            <span className="ui-text-muted">
+                              破 {sCount} · 红印 {rCount}
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-elevated)' }}>
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${sCount > 0 ? Math.max(12, pct) : 0}%`,
+                                background: rCount > 0 ? 'var(--semantic-warn)' : 'var(--accent)',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
               </div>
+
+              {/* Learning Process Timeline: Recent Battles & Lab Experiments */}
+              {(battleHistory.length > 0 || labRecords.length > 0) && (
+                <div className="ui-surface rounded-[18px] p-4 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold ui-text-primary flex items-center gap-1.5">
+                      <History className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                      学习过程记录（战局与实感实验）
+                    </span>
+                    <span className="text-[11px] ui-text-muted tabular-nums">
+                      {battleHistory.length} 局 · {labRecords.length} 次实验
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {battleHistory.slice(0, 4).map((b) => (
+                      <div key={b.id} className="px-3 py-2 rounded-[10px] ui-elevated flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold ui-text-primary truncate flex items-center gap-1.5">
+                            {b.isWorldBoss && (
+                              <span
+                                className="px-1.5 py-0.2 rounded-[4px] text-[10px] font-bold shrink-0"
+                                style={{ background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }}
+                              >
+                                世界Boss
+                              </span>
+                            )}
+                            <span className="truncate">{b.title}</span>
+                          </div>
+                          <div className="text-[10px] ui-text-muted tabular-nums">
+                            {b.createdAt} · {b.totalProblems} 题 · 最高连击 {b.maxCombo}
+                          </div>
+                        </div>
+                        <span className="text-[11px] font-bold shrink-0" style={{ color: 'var(--semantic-warn)' }}>
+                          {'★'.repeat(b.stars)}
+                        </span>
+                      </div>
+                    ))}
+                    {labRecords.slice(0, 2).map((lab) => (
+                      <div key={lab.id} className="px-3 py-2 rounded-[10px] ui-elevated flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold ui-text-primary truncate">
+                            物理实感实验 · {lab.polySummary}
+                          </div>
+                          <div className="text-[10px] ui-text-muted tabular-nums">
+                            {lab.createdAt} · a_max={lab.peakA.toFixed(1)} · 位移={lab.totalDisp.toFixed(2)}m
+                          </div>
+                        </div>
+                        <span
+                          className="px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold shrink-0"
+                          style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                        >
+                          已归档
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Prominent Role Switcher Card: Teacher Dashboard */}
               <button
@@ -1180,6 +1495,46 @@ export function WorldMapView({
                     </div>
                   )}
                 </div>
+
+                {/* Compliance, Prototype Scope & Open-Source Licenses */}
+                <button
+                  type="button"
+                  onClick={() => setShowCompliance(true)}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--semantic-ok)' }} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold ui-text-primary">合规边界、原型范围与开源许可</div>
+                      <div className="text-[11px] ui-text-muted truncate">
+                        AI 核验边界 · 实装与路线图说明 · 开源清单
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 ui-text-muted shrink-0" />
+                </button>
+
+                {/* One-Click Demo Cache Reset (Clean Judge Presentation Helper) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearLocalLearningCaches()
+                    setCacheVersion((v) => v + 1)
+                    setProfileToast('已清空本地复习计划、笔记归档、实验与剧情缓存（保留外观与服务地址）')
+                  }}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <RotateCcw className="w-4 h-4 ui-text-secondary shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold ui-text-primary">重置本地演示缓存</div>
+                      <div className="text-[11px] ui-text-muted truncate">
+                        清理本地笔记、计划与剧情记录，便于答辩前重置
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 ui-text-muted shrink-0" />
+                </button>
               </div>
             </section>
           )}
@@ -1260,6 +1615,8 @@ export function WorldMapView({
           onVerifyUpdated={onRefreshData}
         />
       )}
+
+      {showCompliance && <ComplianceAboutModal onClose={() => setShowCompliance(false)} />}
     </RubberBandViewport>
   )
 }

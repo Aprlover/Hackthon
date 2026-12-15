@@ -15,6 +15,7 @@ import {
   normalizeHumanInputToSympy,
   sympyToEditableHuman,
 } from '../utils/mathFormat'
+import { saveArchivedNote } from '../utils/v5LearningStore'
 import { MathLatex } from './MathLatex'
 
 interface CropRect {
@@ -207,6 +208,12 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
         setNoteNotice(notesRes.notice)
         setSupported(notesRes.suggestedProblems)
         setUnsupported([])
+        saveArchivedNote({
+          title: notesRes.title,
+          keyPoints: notesRes.keyPoints,
+          suggestedProblems: notesRes.suggestedProblems,
+          notice: notesRes.notice,
+        })
         setStep('confirm')
       } else {
         const res = await api.extractHomeworkImage(maskedDataUrl, privacyChecked)
@@ -237,6 +244,12 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
     setNoteNotice(notesRes.notice)
     setSupported(notesRes.suggestedProblems)
     setUnsupported([])
+    saveArchivedNote({
+      title: notesRes.title,
+      keyPoints: notesRes.keyPoints,
+      suggestedProblems: notesRes.suggestedProblems,
+      notice: notesRes.notice,
+    })
     setStep('confirm')
   }
 
@@ -625,7 +638,14 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                     </div>
                   ))}
                 </div>
-                {noteNotice && <div className="text-[11px] ui-text-muted">{noteNotice}</div>}
+                {noteNotice && (
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] ui-text-muted">
+                    <span>{noteNotice}</span>
+                    <span className="font-semibold" style={{ color: 'var(--semantic-ok)' }}>
+                      ✓ 已归档至「资料 → 计划」笔记库
+                    </span>
+                  </div>
+                )}
               </div>
             )}
 

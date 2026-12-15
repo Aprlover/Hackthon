@@ -16,11 +16,13 @@ import {
   ShieldAlert,
   Sparkles,
   Sun,
+  Swords,
   Trophy,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
+import { buildActCutscene, buildWorldBossCutscene, type CutsceneScript } from '../data/storyScripts'
 import type {
   AnimationEvent,
   BattleState,
@@ -32,6 +34,12 @@ import type {
 } from '../types'
 import { formatHumanMathText, normalizeHumanInputToSympy, sympyToHumanLatex } from '../utils/mathFormat'
 import { useAppTheme } from '../utils/theme'
+import {
+  markActSeen,
+  recordHomeworkStoryContribution,
+  recordWorldBossCleared,
+  saveBattleHistory,
+} from '../utils/v5LearningStore'
 import type { HeroMood, InGameDialogueData, RivalMood } from './AnimeDialogueBox'
 import { AxiomBoard3D } from './AxiomBoard3D'
 import { ExecutionFinisher } from './ExecutionFinisher'
@@ -40,6 +48,7 @@ import { FormulaKeyboard } from './FormulaKeyboard'
 import { MathLatex } from './MathLatex'
 import { MicroTextbookModal } from './MicroTextbookModal'
 import { RubberBandViewport } from './RubberBandViewport'
+import { StoryCutsceneOverlay } from './StoryCutsceneOverlay'
 import { TangentCalibrator } from './TangentCalibrator'
 
 interface Props {
@@ -63,6 +72,26 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
   const [paused, setPaused] = useState(false)
   const [focusMode, setFocusMode] = useState(false)
   const [theaterMode, setTheaterMode] = useState(false)
+
+  // Skippable opening visual-novel cutscene for World Boss Raid & Campaign Acts
+  const introScript = useMemo<CutsceneScript | null>(() => {
+    if (initialBattle.isWorldBoss && initialBattle.worldBossCode) {
+      return buildWorldBossCutscene(
+        initialBattle.worldBossCode,
+        initialBattle.title,
+        initialBattle.goalText,
+        initialBattle.totalProblems,
+        initialBattle.problems[0]?.problemType || 'derivative',
+      )
+    }
+    if (initialBattle.playCutscene) {
+      const topic = initialBattle.campaignActTopic || initialBattle.problems[0]?.problemType || 'derivative'
+      return buildActCutscene(topic)
+    }
+    return null
+  }, [initialBattle])
+  const [showIntroCutscene, setShowIntroCutscene] = useState<boolean>(() => Boolean(introScript))
+  const [insightBuffWon, setInsightBuffWon] = useState(false)
   const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 768 : false))
   const [showScaffold, setShowScaffold] = useState(false)
   const [showTextbook, setShowTextbook] = useState(false)
@@ -149,14 +178,26 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
     timeoutInFlightRef.current = false
   }, [currentProb?.problemId, currentProb?.timeLimitSec])
 
-  // Pure countdown tick (freezes cleanly during entrance animation, pause, textbook review, recognition, or advance!)
+  // Pure countdown tick (freezes cleanly during entrance animation, intro cutscene, pause, textbook review, recognition, or advance!)
   useEffect(() => {
-    if (paused || showTextbook || enteringScene || submitting || recognizingPhoto || animatingAdvance || settlement || !currentProb) return
+    if (
+      paused ||
+      showTextbook ||
+      showIntroCutscene ||
+      enteringScene ||
+      submitting ||
+      recognizingPhoto ||
+      animatingAdvance ||
+      settlement ||
+      !currentProb
+    ) {
+      return
+    }
     const timer = window.setInterval(() => {
       setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0))
     }, 1000)
     return () => clearInterval(timer)
-  }, [paused, showTextbook, enteringScene, submitting, recognizingPhoto, animatingAdvance, settlement, currentProb?.problemId])
+  }, [paused, showTextbook, showIntroCutscene, enteringScene, submitting, recognizingPhoto, animatingAdvance, settlement, currentProb?.problemId])
 
   const handleTimeout = useCallback(async () => {
     if (!currentProb || settlement || timeoutInFlightRef.current) return
@@ -191,10 +232,19 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
 
   // Trigger timeout cleanly when timeLeft reaches 0
   useEffect(() => {
-    if (timeLeft === 0 && !paused && !enteringScene && !submitting && !animatingAdvance && !settlement && currentProb) {
+    if (
+      timeLeft === 0 &&
+      !paused &&
+      !showIntroCutscene &&
+      !enteringScene &&
+      !submitting &&
+      !animatingAdvance &&
+      !settlement &&
+      currentProb
+    ) {
       void handleTimeout()
     }
-  }, [timeLeft, paused, enteringScene, submitting, animatingAdvance, settlement, currentProb, handleTimeout])
+  }, [timeLeft, paused, showIntroCutscene, enteringScene, submitting, animatingAdvance, settlement, currentProb, handleTimeout])
 
   // Called by AxiomBoard3D strictly AFTER the 3D capture/shatter animation completes!
   const handleCutsceneComplete = useCallback(() => {
@@ -210,6 +260,28 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
     }
     if (nextSettlement) {
       setSettlement(nextSettlement)
+      const resolvedBattle = nextBattle || battle
+      saveBattleHistory({
+        battleId: resolvedBattle.battleId,
+        title: resolvedBattle.title,
+        mode: resolvedBattle.mode,
+        stars: nextSettlement.stars,
+        verdict: nextSettlement.verdict,
+        endingType: nextSettlement.endingType,
+        maxCombo: nextSettlement.maxCombo,
+        totalProblems: resolvedBattle.totalProblems,
+        isWorldBoss: initialBattle.isWorldBoss,
+        taskCode: initialBattle.worldBossCode,
+      })
+      if (resolvedBattle.sourceType === 'photo_homework') {
+        const solvedTopics = resolvedBattle.problems
+          .filter((p) => p.status === 'solved')
+          .map((p) => p.problemType)
+        if (solvedTopics.length > 0) recordHomeworkStoryContribution(solvedTopics)
+      }
+      if (initialBattle.isWorldBoss) {
+        recordWorldBossCleared(initialBattle.worldBossCode || resolvedBattle.title)
+      }
       if (nextSettlement.triggerFullExecution) {
         setShowFinisher(true)
       } else if (nextSettlement.triggerFailureComic) {
@@ -221,7 +293,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
           .finally(() => setShowFailureComic(true))
       }
     }
-  }, [battle.battleId])
+  }, [battle, initialBattle.isWorldBoss, initialBattle.worldBossCode])
 
   const handleSubmit = async () => {
     if (!currentProb || !answerInput.trim() || submitting || animatingAdvance || submitLockRef.current) return
@@ -451,10 +523,31 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             >
               <ArrowLeft className="w-4 h-4" strokeWidth={1.8} />
             </button>
+            {initialBattle.isWorldBoss && (
+              <span
+                className="md:hidden inline-flex items-center gap-1 px-2 py-1 rounded-[8px] text-[10px] font-bold shrink-0"
+                style={{ background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }}
+              >
+                <Swords className="w-3 h-3" />
+                世界Boss
+              </span>
+            )}
             <div className="hidden md:block min-w-0">
-              <div className="font-semibold ui-text-primary truncate">{story?.episodeTitle || battle.title}</div>
+              <div className="flex items-center gap-1.5 min-w-0">
+                {initialBattle.isWorldBoss && (
+                  <span
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[6px] text-[10px] font-bold shrink-0"
+                    style={{ background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }}
+                  >
+                    <Swords className="w-3 h-3" />
+                    世界Boss{initialBattle.worldBossCode ? ` · ${initialBattle.worldBossCode}` : ''}
+                  </span>
+                )}
+                <span className="font-semibold ui-text-primary truncate">{story?.episodeTitle || battle.title}</span>
+              </div>
               <div className="text-[11px] ui-text-muted">
                 {battle.mode === 'challenge' ? '挑战模式 · 无伤通关解锁处决' : '练习模式 · 超时不扣血'}
+                {insightBuffWon ? ' · ✨ 洞察加护生效中' : ''}
               </div>
             </div>
           </div>
@@ -883,6 +976,24 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                   </div>
                   <h2 className="text-lg md:text-2xl font-bold ui-text-primary">{settlement.endingTitle}</h2>
                   <p className="text-xs md:text-sm ui-text-secondary">{settlement.endingNarrative}</p>
+                  {initialBattle.isWorldBoss && (
+                    <div
+                      className="inline-flex items-center gap-1.5 mt-1 px-2.5 py-1 rounded-[8px] text-[11px] font-semibold"
+                      style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                    >
+                      <Swords className="w-3.5 h-3.5" />
+                      世界 Boss 联合作战捷报已收录（口令 {initialBattle.worldBossCode}）
+                    </div>
+                  )}
+                  {battle.sourceType === 'photo_homework' && (
+                    <div
+                      className="inline-flex items-center gap-1.5 mt-1 px-2.5 py-1 rounded-[8px] text-[11px] font-semibold"
+                      style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      本次日常作业已自动计入《阿克西姆文明修复录》主线修复度！
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {settlement.triggerFullExecution && (
@@ -1101,6 +1212,18 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               )}
             </div>
           </div>
+        )}
+
+        {/* Skippable Opening Cutscene (World Boss Raid & 7-Act Axiom Campaign) */}
+        {showIntroCutscene && introScript && (
+          <StoryCutsceneOverlay
+            script={introScript}
+            onComplete={(wonInsight) => {
+              setShowIntroCutscene(false)
+              if (wonInsight) setInsightBuffWon(true)
+              if (initialBattle.campaignActTopic) markActSeen(initialBattle.campaignActTopic)
+            }}
+          />
         )}
 
         {/* 8–10s Animated 2D Character Execution Finisher */}

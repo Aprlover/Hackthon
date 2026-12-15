@@ -1,9 +1,11 @@
-import { Activity, Play, RotateCcw, Smartphone, Sparkles, Swords, Waves, X } from 'lucide-react'
+import { Activity, Download, Play, RotateCcw, Smartphone, Sparkles, Swords, Waves, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api'
 import type { BattleMode, BattleState, ExtractedProblemInput } from '../types'
+import { downloadLabReportHtml } from '../utils/labReportExport'
 import { soundEngine } from '../utils/soundEngine'
+import { saveLabRecord } from '../utils/v5LearningStore'
 
 interface SamplePoint {
   t: number // seconds (0..3)
@@ -144,6 +146,8 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
   const [sensorSource, setSensorSource] = useState<'real' | 'simulated'>('real')
   const [notice, setNotice] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [reflection, setReflection] = useState('')
+  const [exportToast, setExportToast] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
   const rawBufRef = useRef<{ t: number; a: number }[]>([])
@@ -285,15 +289,53 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
     }
   }, [samples])
 
+  const fittedPoly = useMemo(() => {
+    const k = Math.max(1, Math.min(4, Math.round(Math.abs(stats.peakA) / 1.6) || 2))
+    const tp = Math.max(1, Math.min(2, Math.round(stats.peakT)))
+    const c2 = 3 * k * tp
+    return { k, tp, c2, summary: `s(t) = -${k}t³ + ${c2}t²` }
+  }, [stats.peakA, stats.peakT])
+
+  const handleExportLabReport = () => {
+    if (samples.length === 0) return
+    downloadLabReportHtml({
+      source: sensorSource === 'real' ? 'real' : 'simulated',
+      samples,
+      peakA: stats.peakA,
+      peakV: stats.peakV,
+      peakT: stats.peakT,
+      totalDisp: stats.totalDisp,
+      polySummary: fittedPoly.summary,
+      reflection: reflection.trim(),
+    })
+    saveLabRecord({
+      source: sensorSource === 'real' ? 'real' : 'simulated',
+      peakA: stats.peakA,
+      peakV: stats.peakV,
+      peakT: stats.peakT,
+      totalDisp: stats.totalDisp,
+      polySummary: fittedPoly.summary,
+      reflection: reflection.trim() || '完成加速度-速度-位移三曲线实感积分观察。',
+    })
+    setExportToast('已导出《物理微积分实验记录单》并归档至「我的 → 学习过程轨迹」')
+  }
+
   // Convert the student's real hand motion into a clean 3-problem SymPy-verified 3D Chess Battle!
   const handleCreateBattleFromMotion = async () => {
     setCreating(true)
     setErr(null)
     try {
       // Fit clean integer-friendly polynomial parameters matching the captured peak velocity & peak time
-      const k = Math.max(1, Math.min(4, Math.round(Math.abs(stats.peakA) / 1.6) || 2))
-      const tp = Math.max(1, Math.min(2, Math.round(stats.peakT)))
-      const c2 = 3 * k * tp
+      const { k, c2 } = fittedPoly
+      saveLabRecord({
+        source: sensorSource === 'real' ? 'real' : 'simulated',
+        peakA: stats.peakA,
+        peakV: stats.peakV,
+        peakT: stats.peakT,
+        totalDisp: stats.totalDisp,
+        polySummary: fittedPoly.summary,
+        reflection: reflection.trim() || '将实感运动曲线转化为 SymPy 微积分对决。',
+      })
       // s(x) = -k*x^3 + 3*k*tp*x^2 -> velocity v(x) = s'(x) = -3*k*x^2 + 6*k*tp*x -> extrema at x=0, 2*tp
       const problems: ExtractedProblemInput[] = [
         {
@@ -377,6 +419,30 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* 3-Step Guided Lab Instruction Strip */}
+        <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+          {[
+            { step: '1', title: '水平握持', active: phase === 'idle', done: phase !== 'idle' },
+            { step: '2', title: '3秒推停采样', active: phase === 'recording', done: phase === 'done' },
+            { step: '3', title: '导出记录/开局', active: phase === 'done', done: false },
+          ].map((s) => (
+            <div
+              key={s.step}
+              className="px-2 py-1.5 rounded-[8px] flex items-center gap-1.5 border transition"
+              style={
+                s.active
+                  ? { background: 'var(--accent-soft)', borderColor: 'var(--accent)', color: 'var(--accent)' }
+                  : s.done
+                    ? { background: 'var(--semantic-ok-soft)', borderColor: 'transparent', color: 'var(--semantic-ok)' }
+                    : { background: 'var(--bg-elevated)', borderColor: 'transparent', color: 'var(--text-muted)' }
+              }
+            >
+              <span className="font-bold tabular-nums">{s.step}.</span>
+              <span className="font-medium truncate">{s.title}</span>
+            </div>
+          ))}
         </div>
 
         {/* Action Controls */}
@@ -491,29 +557,55 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
               unit="m"
             />
 
-            {/* CTA: Turn captured physical motion directly into a 3D SymPy-verified Chess Battle! */}
+            {/* CTA: Export Lab Record Sheet OR Turn into 3D SymPy-verified Chess Battle! */}
             {phase === 'done' && (
-              <div className="pt-1 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSamples([])
-                    setPhase('idle')
-                    setNotice(null)
-                  }}
-                  className="h-10 px-3 rounded-[10px] ui-surface-interactive ui-text-secondary text-xs flex items-center gap-1 cursor-pointer shrink-0"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" /> 重测
-                </button>
-                <button
-                  type="button"
-                  disabled={creating}
-                  onClick={handleCreateBattleFromMotion}
-                  className="flex-1 h-10 px-4 rounded-[10px] ui-btn-accent font-semibold text-xs md:text-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <Swords className="w-4 h-4 shrink-0" strokeWidth={1.9} />
-                  {creating ? '正在生成 SymPy 题局' : '将这段运动生成 3D 棋局'}
-                </button>
+              <div className="space-y-2 pt-1">
+                <input
+                  type="text"
+                  value={reflection}
+                  onChange={(e) => setReflection(e.target.value)}
+                  placeholder="实验观察反思（选填，将写入实验记录单）：如加速度过零时速度达峰值"
+                  className="w-full px-3 py-1.5 rounded-[9px] ui-input text-[16px] md:text-xs"
+                />
+                {exportToast && (
+                  <div
+                    className="px-2.5 py-1.5 rounded-[8px] text-[11px] font-medium"
+                    style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                  >
+                    {exportToast}
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSamples([])
+                      setPhase('idle')
+                      setNotice(null)
+                      setExportToast(null)
+                    }}
+                    className="h-10 px-3 rounded-[10px] ui-surface-interactive ui-text-secondary text-xs flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> 重测
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportLabReport}
+                    className="h-10 px-3.5 rounded-[10px] ui-surface-interactive ui-text-primary text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                    导出实验记录单
+                  </button>
+                  <button
+                    type="button"
+                    disabled={creating}
+                    onClick={handleCreateBattleFromMotion}
+                    className="flex-1 min-w-[150px] h-10 px-4 rounded-[10px] ui-btn-accent font-semibold text-xs md:text-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Swords className="w-4 h-4 shrink-0" strokeWidth={1.9} />
+                    {creating ? '正在生成 SymPy 题局' : '生成 3D 棋局'}
+                  </button>
+                </div>
               </div>
             )}
             <div className="text-[10px] ui-text-muted flex items-center justify-between px-0.5">

@@ -19,6 +19,7 @@ import type {
 } from '../types'
 import { exportStudyGuideMarkdown, openPrintableA4Guide } from '../utils/studyExport'
 import { CalculusDiagramSvg } from './CalculusDiagramSvg'
+import { CourseQaDrawer } from './CourseQaDrawer'
 import { MathLatex } from './MathLatex'
 import { MicroLecturePlayer } from './MicroLecturePlayer'
 
@@ -75,13 +76,14 @@ export function MicroTextbookContent({
     }
   }, [canonicalTopic])
 
-  const handlePracticeChapter = async () => {
+  const handlePracticeTopic = async (targetTopic: ProblemType, customGoal?: string) => {
     if (!onStartBattle) return
+    const targetCard = ORIGINAL_TEXTBOOK_CARDS.find((c) => c.topic === targetTopic) || activeCard
     setStarting(true)
     try {
       const battle = await api.startGoalAdventure({
-        goalText: activeCard.goalText,
-        selectedTypes: [activeCard.topic],
+        goalText: customGoal || targetCard.goalText,
+        selectedTypes: [targetTopic],
         availableMinutes: 15,
         mode,
       })
@@ -92,6 +94,8 @@ export function MicroTextbookContent({
       setStarting(false)
     }
   }
+
+  const handlePracticeChapter = () => handlePracticeTopic(activeCard.topic, activeCard.goalText)
 
   const [selectedLecIdx, setSelectedLecIdx] = useState(0)
 
@@ -130,6 +134,14 @@ export function MicroTextbookContent({
           )
         })}
       </div>
+
+      {/* Source-Cited Zero-Hallucination Course Q&A Assistant */}
+      {!compact && (
+        <CourseQaDrawer
+          onJumpToTopic={onTopicChange}
+          onPracticeTopic={onStartBattle ? (t) => void handlePracticeTopic(t) : undefined}
+        />
+      )}
 
       {/* Scrollable Textbook + Micro-Lecture Body */}
       <div data-no-rubber="true" className={`flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3 ${compact ? '' : 'pb-1'}`}>

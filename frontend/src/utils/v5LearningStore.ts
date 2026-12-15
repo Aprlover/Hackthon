@@ -1,0 +1,245 @@
+import type {
+  BattleMode,
+  EndingType,
+  ExtractedNotePoint,
+  ExtractedProblemInput,
+  ProblemType,
+  TeacherTaskCode,
+} from '../types'
+
+const KEY_ARCHIVED_NOTES = 'axiom_v5_notes'
+const KEY_STUDY_PLAN = 'axiom_v5_study_plan'
+const KEY_LAB_RECORDS = 'axiom_v5_lab_records'
+const KEY_BATTLE_HISTORY = 'axiom_v5_battle_history'
+const KEY_STORY_STATE = 'axiom_v5_story_state'
+const SESSION_TEACHER_TASKS = 'axiom_v5_teacher_tasks_session'
+
+export interface ArchivedNoteRecord {
+  id: string
+  title: string
+  keyPoints: ExtractedNotePoint[]
+  suggestedProblems: ExtractedProblemInput[]
+  notice: string
+  createdAt: string
+}
+
+export interface StudyPlanConfig {
+  examName: string
+  examDate: string // YYYY-MM-DD
+  dailyGoal: number
+  checkedChapters: ProblemType[]
+}
+
+export interface LabExperimentRecord {
+  id: string
+  createdAt: string
+  source: 'real' | 'simulated'
+  peakA: number
+  peakV: number
+  peakT: number
+  totalDisp: number
+  polySummary: string
+  reflection: string
+}
+
+export interface BattleHistoryRecord {
+  id: string
+  battleId: string
+  title: string
+  mode: BattleMode
+  stars: number
+  verdict: string
+  endingType: EndingType
+  maxCombo: number
+  totalProblems: number
+  isWorldBoss?: boolean
+  taskCode?: string
+  createdAt: string
+}
+
+export interface StoryProgressState {
+  seenActs: ProblemType[]
+  seenWorldBossIntro: boolean
+  completedWorldBosses: string[]
+  homeworkActBonus: Partial<Record<ProblemType, number>>
+}
+
+function readJson<T>(storage: Storage | undefined, key: string, fallback: T): T {
+  if (!storage) return fallback
+  try {
+    const raw = storage.getItem(key)
+    if (!raw) return fallback
+    return JSON.parse(raw) as T
+  } catch {
+    return fallback
+  }
+}
+
+function writeJson(storage: Storage | undefined, key: string, value: unknown): void {
+  if (!storage) return
+  try {
+    storage.setItem(key, JSON.stringify(value))
+  } catch {
+    // ignore quota / restricted WebView storage errors
+  }
+}
+
+function getLocal(): Storage | undefined {
+  return typeof window !== 'undefined' ? window.localStorage : undefined
+}
+
+function getSession(): Storage | undefined {
+  return typeof window !== 'undefined' ? window.sessionStorage : undefined
+}
+
+// ===== 1. Archived Blackboard / Notes Cards =====
+
+export function loadArchivedNotes(): ArchivedNoteRecord[] {
+  return readJson<ArchivedNoteRecord[]>(getLocal(), KEY_ARCHIVED_NOTES, [])
+}
+
+export function saveArchivedNote(note: Omit<ArchivedNoteRecord, 'id' | 'createdAt'>): ArchivedNoteRecord[] {
+  const existing = loadArchivedNotes()
+  const record: ArchivedNoteRecord = {
+    ...note,
+    id: `note-${Date.now().toString(36)}`,
+    createdAt: new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+  }
+  const deduped = existing.filter((n) => n.title !== record.title)
+  const next = [record, ...deduped].slice(0, 12)
+  writeJson(getLocal(), KEY_ARCHIVED_NOTES, next)
+  return next
+}
+
+export function deleteArchivedNote(id: string): ArchivedNoteRecord[] {
+  const next = loadArchivedNotes().filter((n) => n.id !== id)
+  writeJson(getLocal(), KEY_ARCHIVED_NOTES, next)
+  return next
+}
+
+// ===== 2. Study Plan & Exam Countdown =====
+
+function defaultExamDate(): string {
+  const d = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
+  return d.toISOString().slice(0, 10)
+}
+
+export function loadStudyPlan(): StudyPlanConfig {
+  return readJson<StudyPlanConfig>(getLocal(), KEY_STUDY_PLAN, {
+    examName: '高等数学期中 / 期末测验',
+    examDate: defaultExamDate(),
+    dailyGoal: 5,
+    checkedChapters: [],
+  })
+}
+
+export function saveStudyPlan(plan: StudyPlanConfig): StudyPlanConfig {
+  writeJson(getLocal(), KEY_STUDY_PLAN, plan)
+  return plan
+}
+
+// ===== 3. Physical Lab Experiment Records =====
+
+export function loadLabRecords(): LabExperimentRecord[] {
+  return readJson<LabExperimentRecord[]>(getLocal(), KEY_LAB_RECORDS, [])
+}
+
+export function saveLabRecord(rec: Omit<LabExperimentRecord, 'id' | 'createdAt'>): LabExperimentRecord[] {
+  const record: LabExperimentRecord = {
+    ...rec,
+    id: `lab-${Date.now().toString(36)}`,
+    createdAt: new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+  }
+  const next = [record, ...loadLabRecords()].slice(0, 8)
+  writeJson(getLocal(), KEY_LAB_RECORDS, next)
+  return next
+}
+
+// ===== 4. Battle Process History =====
+
+export function loadBattleHistory(): BattleHistoryRecord[] {
+  return readJson<BattleHistoryRecord[]>(getLocal(), KEY_BATTLE_HISTORY, [])
+}
+
+export function saveBattleHistory(rec: Omit<BattleHistoryRecord, 'id' | 'createdAt'>): BattleHistoryRecord[] {
+  const existing = loadBattleHistory().filter((r) => r.battleId !== rec.battleId)
+  const record: BattleHistoryRecord = {
+    ...rec,
+    id: `hist-${Date.now().toString(36)}`,
+    createdAt: new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+  }
+  const next = [record, ...existing].slice(0, 10)
+  writeJson(getLocal(), KEY_BATTLE_HISTORY, next)
+  return next
+}
+
+// ===== 5. Teacher Session-Only Task Code Cache (NEVER stores X-Teacher-Key!) =====
+
+export function loadSessionTeacherTasks(): TeacherTaskCode[] {
+  return readJson<TeacherTaskCode[]>(getSession(), SESSION_TEACHER_TASKS, [])
+}
+
+export function saveSessionTeacherTasks(tasks: TeacherTaskCode[]): void {
+  writeJson(getSession(), SESSION_TEACHER_TASKS, tasks.slice(0, 16))
+}
+
+// ===== 6. Campaign & Story Progress State =====
+
+export function loadStoryProgress(): StoryProgressState {
+  return readJson<StoryProgressState>(getLocal(), KEY_STORY_STATE, {
+    seenActs: [],
+    seenWorldBossIntro: false,
+    completedWorldBosses: [],
+    homeworkActBonus: {},
+  })
+}
+
+export function markActSeen(topic: ProblemType): StoryProgressState {
+  const cur = loadStoryProgress()
+  if (!cur.seenActs.includes(topic)) {
+    cur.seenActs = [...cur.seenActs, topic]
+    writeJson(getLocal(), KEY_STORY_STATE, cur)
+  }
+  return cur
+}
+
+export function recordHomeworkStoryContribution(topics: ProblemType[]): StoryProgressState {
+  const cur = loadStoryProgress()
+  const bonus = { ...cur.homeworkActBonus }
+  topics.forEach((t) => {
+    bonus[t] = (bonus[t] || 0) + 1
+  })
+  const next: StoryProgressState = { ...cur, homeworkActBonus: bonus }
+  writeJson(getLocal(), KEY_STORY_STATE, next)
+  return next
+}
+
+export function recordWorldBossCleared(codeOrTitle: string): StoryProgressState {
+  const cur = loadStoryProgress()
+  const next: StoryProgressState = {
+    ...cur,
+    seenWorldBossIntro: true,
+    completedWorldBosses: [codeOrTitle, ...cur.completedWorldBosses.filter((x) => x !== codeOrTitle)].slice(0, 12),
+  }
+  writeJson(getLocal(), KEY_STORY_STATE, next)
+  return next
+}
+
+// ===== 7. Clean Judge-Demo Reset (Preserves Theme & Custom Server URL) =====
+
+export function clearLocalLearningCaches(): void {
+  const ls = getLocal()
+  const ss = getSession()
+  ;[KEY_ARCHIVED_NOTES, KEY_STUDY_PLAN, KEY_LAB_RECORDS, KEY_BATTLE_HISTORY, KEY_STORY_STATE].forEach((k) => {
+    try {
+      ls?.removeItem(k)
+    } catch {
+      // ignore
+    }
+  })
+  try {
+    ss?.removeItem(SESSION_TEACHER_TASKS)
+  } catch {
+    // ignore
+  }
+}

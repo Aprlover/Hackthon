@@ -11,6 +11,7 @@ import {
   Link2,
   Lock,
   Plus,
+  QrCode,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -38,8 +39,10 @@ import type {
   VerifyQueueItem,
 } from '../types'
 import { formatHumanMathText, sympyToHumanLatex } from '../utils/mathFormat'
+import { loadSessionTeacherTasks, saveSessionTeacherTasks } from '../utils/v5LearningStore'
 import { MathLatex } from './MathLatex'
 import { MicroLecturePlayer } from './MicroLecturePlayer'
+import { QrProjectionModal } from './QrProjectionModal'
 
 interface Props {
   onClose: () => void
@@ -85,7 +88,8 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
 
   const [includeDemoClass, setIncludeDemoClass] = useState(true)
   const [analytics, setAnalytics] = useState<TeacherAnalytics | null>(null)
-  const [tasks, setTasks] = useState<TeacherTaskCode[]>([])
+  const [tasks, setTasks] = useState<TeacherTaskCode[]>(() => loadSessionTeacherTasks())
+  const [qrTask, setQrTask] = useState<TeacherTaskCode | null>(null)
   const [verifyQueue, setVerifyQueue] = useState<VerifyQueueItem[]>([])
   const [lectures, setLectures] = useState<MicroLectureItem[]>([])
   const [selectedLectureId, setSelectedLectureId] = useState<string>('')
@@ -229,8 +233,15 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
         },
         teacherKey,
       )
-      setTasks((prev) => [created, ...prev.filter((t) => t.taskCode !== created.taskCode)])
-      setBanner({ kind: 'ok', text: `已生成 6 位数字课堂口令 ${created.taskCode}，学生端输入即可进入同组题局。` })
+      setTasks((prev) => {
+        const next = [created, ...prev.filter((t) => t.taskCode !== created.taskCode)]
+        saveSessionTeacherTasks(next)
+        return next
+      })
+      setBanner({
+        kind: 'ok',
+        text: `已生成世界 Boss 作战口令 ${created.taskCode}，可点击「大屏二维码」投影给全班扫码协同攻坚。`,
+      })
     } catch (e) {
       if (!handleAuthFailure(e)) {
         setBanner({ kind: 'err', text: e instanceof Error ? e.message : '生成课堂口令失败' })
@@ -808,14 +819,25 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                               >
                                 {t.taskCode}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => void handleCopyCode(t.taskCode)}
-                                className="px-2 py-1 rounded-[7px] ui-surface-interactive text-[11px] ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer"
-                              >
-                                {copiedCode === t.taskCode ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                                {copiedCode === t.taskCode ? '已复制' : '复制口令'}
-                              </button>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setQrTask(t)}
+                                  className="px-2 py-1 rounded-[7px] text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                                >
+                                  <QrCode className="w-3 h-3" />
+                                  大屏二维码
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyCode(t.taskCode)}
+                                  className="px-2 py-1 rounded-[7px] ui-surface-interactive text-[11px] ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer"
+                                >
+                                  {copiedCode === t.taskCode ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                  {copiedCode === t.taskCode ? '已复制' : '复制'}
+                                </button>
+                              </div>
                             </div>
                             <div className="font-semibold ui-text-primary">{t.title}</div>
                             <div className="text-[11px] ui-text-muted">
@@ -1102,6 +1124,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
           </>
         )}
       </div>
+      {qrTask && <QrProjectionModal task={qrTask} onClose={() => setQrTask(null)} />}
     </div>
   )
 

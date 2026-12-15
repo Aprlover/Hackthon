@@ -153,6 +153,11 @@ export interface BattleState {
   selectedTheme: ThemeId
   storyPack?: StoryPack | null
   problems: BattleProblemItem[]
+  /** Client-only session narrative & World Boss metadata (never breaks backend schema) */
+  isWorldBoss?: boolean
+  worldBossCode?: string
+  campaignActTopic?: ProblemType
+  playCutscene?: boolean
 }
 
 export interface SettlementData {

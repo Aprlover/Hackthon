@@ -159,9 +159,6 @@ export function openPrintableA4Guide(
   items: WrongNotebookItem[],
   verifyMap: Record<string, VerifyQueueItem> = {},
 ): boolean {
-  const win = window.open('', '_blank', 'width=920,height=1060')
-  if (!win) return false
-
   const dateStr = new Date().toLocaleDateString('zh-CN')
   const topics = Array.from(new Set(items.map((i) => i.problemType)))
   const cards =
@@ -232,7 +229,7 @@ export function openPrintableA4Guide(
           })
           .join('')
 
-  win.document.write(`<!doctype html>
+  const htmlDoc = `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
@@ -296,7 +293,23 @@ export function openPrintableA4Guide(
     ${itemsHtml}
   </div>
 </body>
-</html>`)
-  win.document.close()
+</html>`
+
+  const win = window.open('', '_blank', 'width=920,height=1060')
+  if (win) {
+    win.document.write(htmlDoc)
+    win.document.close()
+    return true
+  }
+  // Android APK / WebView popup-blocked fallback: download self-contained graphic HTML directly!
+  const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `数理棋局_图文A4微讲义_${new Date().toISOString().slice(0, 10)}.html`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
   return true
 }
