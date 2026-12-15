@@ -554,7 +554,6 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             paused={paused}
             theaterMode={theaterMode}
             fillHeight={isMobile}
-            appTheme={theme}
             inGameDialogue={inGameDialogue}
             onToggleTheater={() => setTheaterMode((v) => !v)}
             onEntranceStateChange={setEnteringScene}

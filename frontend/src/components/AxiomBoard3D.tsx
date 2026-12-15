@@ -39,7 +39,6 @@ interface AxiomBoard3DProps {
   paused: boolean
   theaterMode?: boolean
   fillHeight?: boolean
-  appTheme?: 'light' | 'dark'
   inGameDialogue?: InGameDialogueData | null
   onToggleTheater?: () => void
   onEntranceStateChange?: (entering: boolean) => void
@@ -171,7 +170,6 @@ function BoardScene({
   urgencyRatio,
   focusMode,
   paused,
-  appTheme = 'light',
   highQuality = true,
   onFlash,
   onVignette,
@@ -1539,29 +1537,18 @@ function BoardScene({
   return (
     <>
       {/* Calibrated Studio Key & Rim Lighting (Marble stays < 0.95 luminance -> ZERO Selective Bloom blowout!) */}
-      <hemisphereLight
-        args={appTheme === 'light' ? ['#f5f8ff', '#cfd8e6', 0.72] : ['#a9c2e8', '#0a101d', 0.42]}
-      />
-      <directionalLight
-        position={[-5.5, 11.2, 5.5]}
-        intensity={appTheme === 'light' ? 0.96 : 1.08}
-        color={appTheme === 'light' ? '#fffaf0' : '#fff6e6'}
-        castShadow
-      />
-      <directionalLight
-        position={[6.5, 7.2, -6.2]}
-        intensity={appTheme === 'light' ? 0.46 : 0.54}
-        color={appTheme === 'light' ? '#bfd2ed' : '#94b8e0'}
-      />
+      <hemisphereLight args={['#a9c2e8', '#0a101d', 0.42]} />
+      <directionalLight position={[-5.5, 11.2, 5.5]} intensity={1.08} color="#fff6e6" castShadow />
+      <directionalLight position={[6.5, 7.2, -6.2]} intensity={0.54} color="#94b8e0" />
       <pointLight
         position={[enemyHome.x, 2.2, enemyHome.z]}
-        intensity={focusMode ? 1.4 : (appTheme === 'light' ? 2.0 : 2.8) + urgencyRatio * 10}
+        intensity={focusMode ? 1.4 : 2.8 + urgencyRatio * 10}
         color="#ff2a4b"
         distance={7.0}
       />
 
-      {/* Unified 100x 3D Magic Clockwork Sanctuary (Daylight Ivory-Cloud in Light Mode / Deep Cosmic Gold in Dark Mode) */}
-      <AxiomEnvironment3D regionId={regionId} paused={paused} lightMode={appTheme === 'light'} />
+      {/* Unified 100x 3D Magic Clockwork Sanctuary (Sky Dome + God Rays + Rim-Lit Gears + Obelisks + Particles) */}
+      <AxiomEnvironment3D regionId={regionId} paused={paused} />
 
       {/* Thick Beveled Obsidian & Embossed Champagne-Gold 8x8 Border Frame */}
       <mesh position={[0, -0.23, 0]} receiveShadow>
@@ -1782,15 +1769,9 @@ function BoardScene({
         <Lightformer form="ring" intensity={0.42} color="#d4af37" position={[0, 11, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[11, 11, 1]} />
       </Environment>
 
-      {/* Selective Bloom with 4x MSAA in HD mode: higher threshold in Light Mode to prevent any bright-surface washout */}
+      {/* Selective Bloom with 4x MSAA in HD mode: razor-sharp marble tiles & chess pieces on retina phone screens! */}
       <EffectComposer multisampling={highQuality ? 4 : 0}>
-        <Bloom
-          mipmapBlur
-          luminanceThreshold={appTheme === 'light' ? 1.48 : 1.25}
-          luminanceSmoothing={0.22}
-          intensity={appTheme === 'light' ? 0.34 : 0.54}
-          radius={0.6}
-        />
+        <Bloom mipmapBlur luminanceThreshold={1.25} luminanceSmoothing={0.22} intensity={0.54} radius={0.62} />
       </EffectComposer>
 
       <OrbitControls
@@ -1925,13 +1906,6 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
     soundEngine.setMuted(next)
   }
 
-  const isLight = (props.appTheme ?? 'light') === 'light'
-  const hudPill = isLight
-    ? 'bg-white/86 hover:bg-white border-slate-900/12 text-slate-800 shadow-xs'
-    : 'bg-black/78 hover:bg-slate-900 border-white/15 text-slate-200'
-  const hudPillMuted = isLight
-    ? 'bg-white/75 border-slate-900/10 text-slate-500'
-    : 'bg-black/65 border-slate-700 text-slate-400'
   const remainingEnemies = Math.max(0, props.totalProblems - props.currentIndex)
   const isFinalBossNow = props.currentIndex === props.totalProblems - 1
   const rookSq = squareNotation(Math.min(props.currentIndex, props.totalProblems))
@@ -1940,9 +1914,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
   return (
     <div
       data-no-rubber="true"
-      className={`relative w-full rounded-[14px] overflow-hidden border border-[var(--border-strong)] transition-all duration-300 ${
-        isLight ? 'bg-[#e6edf6]' : 'bg-[#09090d]'
-      } ${
+      className={`relative w-full rounded-[14px] overflow-hidden border border-[var(--border-strong)] bg-[#09090d] transition-all duration-300 ${
         props.fillHeight
           ? 'h-full min-h-[220px]'
           : props.theaterMode
@@ -1950,27 +1922,17 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
             : 'h-[350px] sm:h-[460px]'
       }`}
     >
-      {/* Top HUD Pills (Theme-Harmonized Frosted Glass, Larger Mobile Touch Targets) */}
+      {/* Top HUD Pills */}
       <div className="absolute top-2.5 left-2.5 right-2.5 sm:left-3 sm:right-3 z-10 flex items-center justify-between gap-1.5 sm:gap-2 pointer-events-none">
         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          <span
-            className={`hidden md:inline-flex h-7 items-center px-2.5 rounded-[8px] border text-[11px] font-semibold backdrop-blur-md whitespace-nowrap ${hudPill}`}
-          >
-            阿克西姆 · 8×8 秩序棋盘
+          <span className="hidden md:inline-flex px-2.5 py-0.5 rounded bg-black/75 border border-amber-400/45 text-[11px] text-amber-200 font-medium backdrop-blur-sm whitespace-nowrap">
+            阿克西姆 · 8×8 秩序圣殿
           </span>
-          <span
-            className={`hidden sm:inline-flex h-7 items-center px-2 rounded-[8px] border text-[11px] font-mono backdrop-blur-md whitespace-nowrap ${hudPill}`}
-          >
+          <span className="hidden sm:inline-flex px-2 py-0.5 rounded bg-black/75 border border-cyan-400/40 text-[11px] text-cyan-200 font-mono backdrop-blur-sm whitespace-nowrap">
             白王 {rookSq} → {enemySq}
           </span>
-          <span
-            className={`h-7 inline-flex items-center px-2.5 rounded-[8px] border text-[11px] font-semibold backdrop-blur-md truncate max-w-[168px] sm:max-w-none tabular-nums ${
-              isLight
-                ? 'bg-white/90 border-rose-500/30 text-rose-700 shadow-xs'
-                : 'bg-black/80 border-rose-500/45 text-rose-200'
-            }`}
-          >
-            {isFinalBossNow ? '铁笼黑王' : `${props.activePieceName}`} · 剩 {remainingEnemies}/{props.totalProblems}
+          <span className="px-2 py-0.5 rounded bg-black/80 border border-rose-500/45 text-[11px] text-rose-200 backdrop-blur-sm truncate max-w-[190px] sm:max-w-none">
+            {isFinalBossNow ? '👑 铁笼黑王' : `${props.activePieceName}`} · 剩 {remainingEnemies}/{props.totalProblems}
           </span>
         </div>
 
@@ -1979,8 +1941,10 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
             <button
               type="button"
               onClick={() => setShowDialogue((v) => !v)}
-              className={`h-7 px-2 rounded-[8px] border text-[11px] font-medium flex items-center gap-1 cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0 transition ${
-                showDialogue ? hudPill : hudPillMuted
+              className={`px-2 py-1 rounded border text-[11px] flex items-center gap-1 cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0 ${
+                showDialogue
+                  ? 'bg-black/80 border-white/40 text-white'
+                  : 'bg-black/65 border-slate-700 text-slate-400'
               }`}
               title={showDialogue ? '隐藏游戏内对话' : '显示游戏内对话'}
             >
@@ -1992,7 +1956,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
             <button
               type="button"
               onClick={props.onToggleTheater}
-              className={`hidden sm:flex h-7 px-2 rounded-[8px] border text-[11px] font-medium items-center gap-1 cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0 transition ${hudPill}`}
+              className="hidden sm:flex px-2 py-1 rounded bg-black/80 hover:bg-slate-900 border border-cyan-400/35 text-[11px] text-cyan-200 items-center gap-1 cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
               title={props.theaterMode ? '退出剧场宽屏' : '开启剧场宽屏视角'}
             >
               {props.theaterMode ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
@@ -2002,7 +1966,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
           <button
             type="button"
             onClick={() => setResetCamNonce((n) => n + 1)}
-            className={`h-7 px-2 rounded-[8px] border text-[11px] font-medium cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0 transition ${hudPill}`}
+            className="px-1.5 py-1 sm:py-0.5 rounded bg-black/80 hover:bg-slate-900 border border-slate-700 text-[10px] text-slate-200 cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
             title="重置为高空45°全景视角"
           >
             全景
@@ -2010,12 +1974,10 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
           <button
             type="button"
             onClick={() => setHighQuality((v) => !v)}
-            className={`h-7 px-2 rounded-[8px] border text-[10px] font-mono font-bold cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0 transition ${
+            className={`px-1.5 py-1 sm:py-0.5 rounded border text-[10px] font-mono font-bold cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0 ${
               highQuality
-                ? isLight
-                  ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
-                  : 'bg-cyan-500/20 border-cyan-400/55 text-cyan-200'
-                : hudPillMuted
+                ? 'bg-cyan-500/20 border-cyan-400/55 text-cyan-200'
+                : 'bg-black/75 border-slate-700 text-slate-400'
             }`}
             title={highQuality ? '当前：超清视网膜画质（点击切换省电流畅）' : '当前：流畅省电画质（点击切换超清画质）'}
           >
@@ -2024,21 +1986,15 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
           <button
             type="button"
             onClick={toggleMute}
-            className={`h-7 w-7 rounded-[8px] border flex items-center justify-center cursor-pointer backdrop-blur-md shrink-0 transition ${
-              muted ? hudPillMuted : hudPill
-            }`}
+            className="p-1.5 sm:p-1 rounded bg-black/80 hover:bg-slate-900 border border-slate-700 text-slate-300 hover:text-cyan-200 cursor-pointer backdrop-blur-sm shrink-0"
             title={muted ? '开启打击音效' : '静音'}
           >
-            {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+            {muted ? <VolumeX className="w-3.5 h-3.5 text-slate-500" /> : <Volume2 className="w-3.5 h-3.5 text-cyan-300" />}
           </button>
           <button
             type="button"
             onClick={() => setShowDirectorBar((v) => !v)}
-            className={`h-7 px-2 rounded-[8px] border text-[11px] font-medium cursor-pointer backdrop-blur-md whitespace-nowrap shrink-0 transition ${
-              showDirectorBar
-                ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
-                : hudPill
-            }`}
+            className="px-2 py-1 sm:py-0.5 rounded-[7px] bg-black/75 hover:bg-black/90 border border-white/15 text-[11px] text-white/90 font-medium cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
             title={showDirectorBar ? '收起演示台' : '展开演示台'}
           >
             <span className="sm:hidden">{showDirectorBar ? '收起' : '演示'}</span>
@@ -2171,10 +2127,8 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
         </div>
       )}
 
-      <div className="absolute bottom-1.5 left-2.5 right-2.5 sm:bottom-2 sm:left-3 sm:right-3 z-10 flex items-center justify-between text-[10px] sm:text-[11px] pointer-events-none">
-        <span
-          className={`px-2 py-0.5 rounded-[7px] border backdrop-blur-md font-medium tabular-nums ${hudPill}`}
-        >
+      <div className="absolute bottom-1.5 left-2.5 right-2.5 sm:bottom-2 sm:left-3 sm:right-3 z-10 flex items-center justify-between text-[10px] sm:text-[11px] text-slate-300/90 pointer-events-none">
+        <span className="px-1.5 py-0.5 rounded bg-black/55 backdrop-blur-xs">
           {props.mode === 'challenge' ? (
             <>
               护卫白兵 {props.hp ?? 5} 枚<span className="hidden sm:inline">（对应生命值）</span>
@@ -2183,9 +2137,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
             '练习模式 · 单骑破阵'
           )}
         </span>
-        <span
-          className={`px-2 py-0.5 rounded-[7px] border backdrop-blur-md font-medium tabular-nums ${hudPill}`}
-        >
+        <span className="px-1.5 py-0.5 rounded bg-black/55 backdrop-blur-xs">
           敌棋 {remainingEnemies}/{props.totalProblems}
           <span className="hidden sm:inline"> · 拖拽旋转3D视角</span>
         </span>
@@ -2252,13 +2204,9 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
       )}
 
       {props.paused && (
-        <div
-          className={`absolute inset-0 z-20 backdrop-blur-sm flex items-center justify-center ${
-            isLight ? 'bg-white/65' : 'bg-black/75'
-          }`}
-        >
-          <span className="px-4 py-2 rounded-[10px] ui-surface ui-text-primary text-xs sm:text-sm font-semibold shadow-lg">
-            棋局已暂停 · 计时与 3D 棋盘已冻结
+        <div className="absolute inset-0 z-20 bg-black/75 backdrop-blur-sm flex items-center justify-center">
+          <span className="px-4 py-2 rounded-lg border border-amber-400/40 bg-slate-900/90 text-amber-200 text-sm font-medium">
+            ⏸ 棋局已暂停 · 计时与3D机械城已冻结
           </span>
         </div>
       )}
