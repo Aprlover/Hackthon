@@ -1900,6 +1900,21 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
     popupTimerRef.current = window.setTimeout(() => setHitPopup(null), 950)
   }, [])
 
+  const secretFinisherTapRef = useRef<{ count: number; lastTs: number }>({ count: 0, lastTs: 0 })
+
+  const handleSecretFinisherTap = () => {
+    if (!props.onDemoFinisher) return
+    const now = Date.now()
+    const prev = secretFinisherTapRef.current
+    const nextCount = now - prev.lastTs <= 1400 ? prev.count + 1 : 1
+    if (nextCount >= 3) {
+      secretFinisherTapRef.current = { count: 0, lastTs: 0 }
+      props.onDemoFinisher()
+    } else {
+      secretFinisherTapRef.current = { count: nextCount, lastTs: now }
+    }
+  }
+
   const toggleMute = () => {
     const next = !muted
     setMuted(next)
@@ -1924,7 +1939,10 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
     >
       {/* Top HUD Pills */}
       <div className="absolute top-2.5 left-2.5 right-2.5 sm:left-3 sm:right-3 z-10 flex items-center justify-between gap-1.5 sm:gap-2 pointer-events-none">
-        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+        <div
+          onClick={handleSecretFinisherTap}
+          className="flex flex-wrap items-center gap-1.5 min-w-0 pointer-events-auto select-none"
+        >
           <span className="hidden md:inline-flex px-2.5 py-0.5 rounded bg-black/75 border border-amber-400/45 text-[11px] text-amber-200 font-medium backdrop-blur-sm whitespace-nowrap">
             阿克西姆 · 8×8 秩序圣殿
           </span>

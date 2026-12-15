@@ -579,6 +579,122 @@ body,
   );
 }
 
+/* 8-Beat Anime Sakuga Finisher Keyframes */
+@keyframes finisherLetterboxTop {
+  0% {
+    transform: translateY(-100%);
+  }
+  70% {
+    transform: translateY(4%);
+  }
+  100% {
+    transform: translateY(0%);
+  }
+}
+
+@keyframes finisherLetterboxBottom {
+  0% {
+    transform: translateY(100%);
+  }
+  70% {
+    transform: translateY(-4%);
+  }
+  100% {
+    transform: translateY(0%);
+  }
+}
+
+@keyframes finisherPlateSlam {
+  0% {
+    opacity: 0;
+    transform: translateX(-110%) skewX(-16deg) scaleX(1.22);
+  }
+  65% {
+    opacity: 1;
+    transform: translateX(4%) skewX(-16deg) scaleX(0.96);
+  }
+  84% {
+    transform: translateX(-1.5%) skewX(-16deg) scaleX(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0%) skewX(-16deg) scaleX(1);
+  }
+}
+
+@keyframes finisherStatPop {
+  0% {
+    opacity: 0;
+    transform: translateY(24px) skewX(-12deg) scale(0.84);
+  }
+  68% {
+    opacity: 1;
+    transform: translateY(-3px) skewX(-12deg) scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) skewX(-12deg) scale(1);
+  }
+}
+
+@keyframes finisherWhiteFlash {
+  0% {
+    opacity: 0.96;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes finisherEyeZoom {
+  0% {
+    transform: scale(1.26) translateY(2%);
+  }
+  35% {
+    transform: scale(1.06) translateY(0%);
+  }
+  100% {
+    transform: scale(1.12) translateY(-1%);
+  }
+}
+
+@keyframes finisherFinaleSettle {
+  0% {
+    transform: scale(1.11) translate(1.2%, -0.8%);
+  }
+  100% {
+    transform: scale(1.01) translate(0%, 0%);
+  }
+}
+
+.animate-finisher-letterbox-top {
+  animation: finisherLetterboxTop 0.24s cubic-bezier(0.22, 1.3, 0.36, 1) forwards;
+}
+
+.animate-finisher-letterbox-bottom {
+  animation: finisherLetterboxBottom 0.24s cubic-bezier(0.22, 1.3, 0.36, 1) forwards;
+}
+
+.animate-finisher-plate-slam {
+  animation: finisherPlateSlam 0.42s cubic-bezier(0.2, 1.25, 0.32, 1) forwards;
+}
+
+.animate-finisher-stat-pop {
+  animation: finisherStatPop 0.36s cubic-bezier(0.22, 1.3, 0.36, 1) both;
+}
+
+.animate-finisher-flash {
+  animation: finisherWhiteFlash 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-finisher-eye-zoom {
+  animation: finisherEyeZoom 0.78s cubic-bezier(0.18, 1, 0.3, 1) forwards;
+}
+
+.animate-finisher-finale {
+  animation: finisherFinaleSettle 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-comic-pop,
   .animate-plate-in,
@@ -588,7 +704,11 @@ body,
   .animate-char-left,
   .animate-dialogue-rise,
   .animate-aura-breathe,
-  .animate-slash-sweep {
+  .animate-slash-sweep,
+  .animate-finisher-plate-slam,
+  .animate-finisher-stat-pop,
+  .animate-finisher-eye-zoom,
+  .animate-finisher-finale {
     animation: none !important;
   }
 }
