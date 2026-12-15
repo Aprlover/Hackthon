@@ -30,6 +30,7 @@ import type {
   StoryPack,
   TangentPreview,
 } from '../types'
+import { formatHumanMathText, normalizeHumanInputToSympy, sympyToHumanLatex } from '../utils/mathFormat'
 import { useAppTheme } from '../utils/theme'
 import type { HeroMood, InGameDialogueData, RivalMood } from './AnimeDialogueBox'
 import { AxiomBoard3D } from './AxiomBoard3D'
@@ -229,7 +230,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
     try {
       const res = await api.submitAnswer(battle.battleId, {
         problemId: currentProb.problemId,
-        studentAnswer: answerInput.trim(),
+        studentAnswer: normalizeHumanInputToSympy(answerInput),
         processSummary,
         inputSource: processSummary ? 'photo_confirmed' : 'formula_keyboard',
       })
@@ -352,12 +353,13 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
     setBattle(fresh)
   }
 
-  // Demo helper: neatly fill the SymPy-verified standard answer for smooth live judge walkthroughs
+  // Demo helper: fill standard answer in natural human math style (e.g. `2x+2`, `2xcos(x^2)`)
   const handleDemoAutoFill = () => {
     if (!currentProb) return
     const st = currentProb.standardAnswer.structured
     if (currentProb.problemType === 'derivative') {
-      setAnswerInput(String(st.derivativeSympy || ''))
+      const raw = String(st.derivativeSympy || '')
+      setAnswerInput(raw.replace(/\*\*/g, '^').replace(/(\d)\*([a-zA-Z(])/g, '$1$2').replace(/([a-zA-Z)])\*([a-zA-Z(])/g, '$1$2'))
     } else if (currentProb.problemType === 'definite_integral') {
       setAnswerInput(String(st.exactSympy || ''))
     } else {
@@ -675,9 +677,9 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             {/* Crisp HTML + KaTeX Problem Statement */}
             <div className="space-y-1.5 md:space-y-2">
               <div className="text-xs md:text-base font-semibold ui-text-primary leading-snug line-clamp-2 md:line-clamp-none">
-                {currentProb.stem}
+                {formatHumanMathText(currentProb.stem)}
               </div>
-              <div className="px-3 py-2 md:px-4 md:py-2.5 rounded-[10px] ui-elevated overflow-x-auto ui-text-primary text-sm md:text-base">
+              <div className="px-3 py-2 md:px-4 md:py-2.5 rounded-[10px] ui-elevated overflow-x-auto overflow-y-hidden ui-text-primary text-sm md:text-base">
                 <MathLatex latex={displayFormulaLatex} displayMode />
               </div>
             </div>
@@ -768,7 +770,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               compactMobile
               placeholder={
                 currentProb.problemType === 'derivative'
-                  ? '输入导函数，如 2*x*cos(x^2)'
+                  ? '直接输入导函数，如 2xcos(x^2) 或 2x+2'
                   : currentProb.problemType === 'definite_integral'
                     ? '输入积分值，如 pi 或 16/3'
                     : '输入 x 值，逗号隔开（无填 none）'
@@ -826,10 +828,15 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
 
             {revealedInfo && (
               <div className="hidden md:block p-3.5 rounded-[12px] ui-elevated space-y-1.5 text-xs">
-                <div className="font-semibold" style={{ color: 'var(--accent)' }}>
-                  SymPy 验算结果：{revealedInfo.display}
+                <div className="font-semibold flex flex-wrap items-center gap-2" style={{ color: 'var(--accent)' }}>
+                  <span>SymPy 验算结果：</span>
+                  <span className="ui-text-primary text-sm">
+                    <MathLatex latex={sympyToHumanLatex(revealedInfo.display)} />
+                  </span>
                 </div>
-                <pre className="whitespace-pre-wrap font-sans ui-text-primary leading-relaxed">{revealedInfo.explanation}</pre>
+                <pre className="whitespace-pre-wrap font-sans ui-text-primary leading-relaxed">
+                  {formatHumanMathText(revealedInfo.explanation)}
+                </pre>
                 <div className="text-[11px] ui-text-muted">{revealedInfo.notice}</div>
               </div>
             )}
@@ -903,14 +910,16 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                         ) : (
                           <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--semantic-ok)' }} />
                         )}
-                        <span className="truncate">{p.stem}</span>
+                        <span className="truncate">{formatHumanMathText(p.stem)}</span>
                       </span>
-                      <span className="font-mono shrink-0 tabular-nums" style={{ color: 'var(--accent)' }}>
-                        {p.standardAnswer.standardDisplay}
+                      <span className="shrink-0 ui-text-primary">
+                        <MathLatex latex={sympyToHumanLatex(p.standardAnswer.standardDisplay)} />
                       </span>
                     </summary>
                     <div className="mt-2.5 pt-2.5 border-t border-[var(--border-subtle)] space-y-1.5">
-                      <pre className="whitespace-pre-wrap font-sans ui-text-secondary leading-relaxed">{p.aiExplanation}</pre>
+                      <pre className="whitespace-pre-wrap font-sans ui-text-secondary leading-relaxed">
+                        {formatHumanMathText(p.aiExplanation)}
+                      </pre>
                       <div className="text-[11px] ui-text-muted">{p.explanationNotice}</div>
                     </div>
                   </details>
@@ -1040,10 +1049,15 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
 
                   {revealedInfo ? (
                     <div className="p-3 rounded-[10px] ui-elevated space-y-1.5">
-                      <div className="font-semibold" style={{ color: 'var(--accent)' }}>
-                        SymPy 验算结果：{revealedInfo.display}
+                      <div className="font-semibold flex flex-wrap items-center gap-1.5" style={{ color: 'var(--accent)' }}>
+                        <span>SymPy 验算结果：</span>
+                        <span className="ui-text-primary text-sm">
+                          <MathLatex latex={sympyToHumanLatex(revealedInfo.display)} />
+                        </span>
                       </div>
-                      <pre className="whitespace-pre-wrap font-sans ui-text-primary leading-relaxed">{revealedInfo.explanation}</pre>
+                      <pre className="whitespace-pre-wrap font-sans ui-text-primary leading-relaxed">
+                        {formatHumanMathText(revealedInfo.explanation)}
+                      </pre>
                       <div className="text-[11px] ui-text-muted">{revealedInfo.notice}</div>
                     </div>
                   ) : (

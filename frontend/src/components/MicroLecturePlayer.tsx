@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MicroLectureItem, MicroLectureScene } from '../types'
+import { CalculusDiagramSvg } from './CalculusDiagramSvg'
 import { MathLatex } from './MathLatex'
 
 interface Props {
@@ -174,9 +175,10 @@ export function MicroLecturePlayer({ lecture, editable = false, onSaveLecture }:
             </span>
           </div>
 
-          {/* Animated Chalkboard Formula Focal Box */}
-          <div className="rounded-[12px] bg-[#131724] border border-white/10 px-4 py-5 md:py-6 flex flex-col items-center justify-center gap-3 min-h-[126px] transition-all duration-300">
-            <div className="w-full overflow-x-auto text-center text-white text-sm md:text-lg">
+          {/* Animated Chalkboard Visual Diagram + Formula Focal Box */}
+          <div className="rounded-[12px] bg-[#131724] border border-white/10 p-3 md:p-4 flex flex-col items-center justify-center gap-3 transition-all duration-300">
+            <CalculusDiagramSvg topic={lecture.topic} variant="chalkboard" className="max-h-[150px]" />
+            <div className="w-full overflow-x-auto overflow-y-hidden text-center text-white text-sm md:text-base">
               <MathLatex latex={currentScene.latex} displayMode />
             </div>
             {currentScene.callout && (

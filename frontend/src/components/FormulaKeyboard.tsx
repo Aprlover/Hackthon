@@ -1,6 +1,7 @@
 import { Camera, Delete, Keyboard, Send, Trash2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { normalizeHumanInputToSympy, sympyToHumanLatex } from '../utils/mathFormat'
 import { MathLatex } from './MathLatex'
 
 interface Props {
@@ -34,29 +35,11 @@ const KEYS: { label: string; insert: string; cursorBack?: number }[] = [
   { label: '无(none)', insert: 'none' },
 ]
 
-/** Best-effort lightweight conversion of typed math string into readable KaTeX preview */
+/** Converts natural human math typing (e.g. `2xcos(x^2)`) into crisp textbook KaTeX preview */
 function toPreviewLatex(raw: string): string {
   const s = raw.trim()
   if (!s) return ''
-  if (/^(none|无|无极值|无拐点)$/i.test(s)) return rText('无 (none)')
-  let out = s
-    .replace(/\*\*/g, '^')
-    .replace(/\*/g, ' \\cdot ')
-    .replace(/\bpi\b/gi, '\\pi')
-    .replace(/\bsin\(/g, '\\sin(')
-    .replace(/\bcos\(/g, '\\cos(')
-    .replace(/\btan\(/g, '\\tan(')
-    .replace(/\bln\(/g, '\\ln(')
-    .replace(/\blog\(/g, '\\ln(')
-    .replace(/\bsqrt\(([^()]+)\)/g, '\\sqrt{$1}')
-    .replace(/\bexp\(([^()]+)\)/g, 'e^{$1}')
-    .replace(/\^\(([^()]+)\)/g, '^{$1}')
-    .replace(/\^([a-zA-Z0-9]+)/g, '^{$1}')
-  return out
-}
-
-function rText(txt: string): string {
-  return `\\text{${txt}}`
+  return sympyToHumanLatex(normalizeHumanInputToSympy(s))
 }
 
 const MOBILE_NUM_KEYS = ['7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', '0', '.', ',', '+']

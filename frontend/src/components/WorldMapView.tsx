@@ -3,7 +3,6 @@ import {
   ArrowUpRight,
   BookMarked,
   BookOpen,
-  CalendarPlus,
   Camera,
   Check,
   CheckCircle2,
@@ -35,14 +34,16 @@ import type {
   WorldInfo,
   WrongNotebookItem,
 } from '../types'
+import { formatHumanMathText, sympyToHumanLatex } from '../utils/mathFormat'
 import {
-  downloadEbbinghausIcs,
   exportStudyGuideMarkdown,
-  getEbbinghausStage,
+  getMemoryRetention,
   openPrintableA4Guide,
 } from '../utils/studyExport'
 import { useAppTheme } from '../utils/theme'
+import { EbbinghausCurveCard } from './EbbinghausCurveCard'
 import { HomeworkUploadModal } from './HomeworkUploadModal'
+import { MathLatex } from './MathLatex'
 import { MicroTextbookContent } from './MicroTextbookContent'
 import { MotionCalculusLabModal } from './MotionCalculusLabModal'
 import { RubberBandViewport } from './RubberBandViewport'
@@ -110,8 +111,9 @@ export function WorldMapView({
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
-  // Library (mistakes + verify) state
+  // Library (mistakes + verify + interactive Ebbinghaus curve selection) state
   const [verifyMap, setVerifyMap] = useState<Record<string, VerifyQueueItem>>({})
+  const [selectedMistakeId, setSelectedMistakeId] = useState<string | null>(null)
   const [askingVerifyId, setAskingVerifyId] = useState<string | null>(null)
   const [verifyQuestionDraft, setVerifyQuestionDraft] = useState('')
   const [libraryToast, setLibraryToast] = useState<string | null>(null)
@@ -652,54 +654,49 @@ export function WorldMapView({
               </div>
 
               {librarySub === 'mistakes' ? (
-                <div className="flex-1 min-h-0 flex flex-col gap-2.5">
-                  {/* Compact Output Actions Row */}
-                  <div className="shrink-0 flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const ok = openPrintableA4Guide(wrongNotebook, verifyMap)
-                        if (!ok) {
+                <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-2.5">
+                  {/* Direct Visual Ebbinghaus Forgetting Curve (Zero Downloads!) */}
+                  <EbbinghausCurveCard
+                    items={wrongNotebook}
+                    selectedEntryId={selectedMistakeId}
+                    onSelectEntry={setSelectedMistakeId}
+                  />
+
+                  {/* Compact Study Guide Export Row (With Diagrams & Worked Examples) */}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-xs font-semibold ui-text-secondary">错题明细与记忆留存</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ok = openPrintableA4Guide(wrongNotebook, verifyMap)
+                          if (!ok) {
+                            exportStudyGuideMarkdown(wrongNotebook, verifyMap)
+                            setLibraryToast('打印窗口被拦截，已自动下载 Markdown 错题讲义。')
+                          }
+                        }}
+                        className="h-8 px-2.5 rounded-[8px] ui-surface-interactive text-[11px] font-medium ui-text-primary flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                        导出图文 A4 讲义
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
                           exportStudyGuideMarkdown(wrongNotebook, verifyMap)
-                          setLibraryToast('打印窗口被拦截，已自动下载 Markdown 错题讲义。')
-                        }
-                      }}
-                      className="h-8 px-2.5 rounded-[8px] ui-surface-interactive text-[11px] font-medium ui-text-primary flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Printer className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                      导出 A4 讲义
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        exportStudyGuideMarkdown(wrongNotebook, verifyMap)
-                        setLibraryToast('已导出个人错题微讲义（.md）')
-                      }}
-                      className="h-8 px-2.5 rounded-[8px] ui-elevated text-[11px] font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      Markdown
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const ok = downloadEbbinghausIcs(wrongNotebook)
-                        setLibraryToast(
-                          ok
-                            ? '已下载 Day 1 / 3 / 7 艾宾浩斯复习日程（.ics），手机点击即可导入日历！'
-                            : '当前暂无错题可生成日程提醒',
-                        )
-                      }}
-                      className="h-8 px-2.5 rounded-[8px] ui-elevated text-[11px] font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <CalendarPlus className="w-3.5 h-3.5" style={{ color: 'var(--semantic-ok)' }} />
-                      艾宾浩斯日历 (.ics)
-                    </button>
+                          setLibraryToast('已导出个人错题微讲义（.md）')
+                        }}
+                        className="h-8 px-2.5 rounded-[8px] ui-elevated text-[11px] font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        MD
+                      </button>
+                    </div>
                   </div>
 
                   {libraryToast && (
                     <div
-                      className="shrink-0 px-3 py-2 rounded-[9px] text-[11px] font-medium"
+                      className="px-3 py-2 rounded-[9px] text-[11px] font-medium"
                       style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
                     >
                       {libraryToast}
@@ -707,62 +704,89 @@ export function WorldMapView({
                   )}
 
                   {wrongNotebook.length === 0 ? (
-                    <div className="flex-1 flex flex-col items-center justify-center gap-2 ui-surface rounded-[14px] p-6 text-center">
+                    <div className="flex flex-col items-center justify-center gap-2 ui-surface rounded-[14px] p-8 text-center">
                       <BookOpen className="w-6 h-6 ui-text-muted" strokeWidth={1.6} />
                       <p className="text-xs ui-text-muted">暂无错题红印，保持无伤通关！</p>
                     </div>
                   ) : (
-                    <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-2.5">
-                      {wrongNotebook.map((item) => {
-                        const eb = getEbbinghausStage(item)
+                    <div className="space-y-2.5 pb-1">
+                      {wrongNotebook.map((item, idx) => {
+                        const mem = getMemoryRetention(item, idx)
                         const vInfo = verifyMap[item.entryId]
                         const isAsking = askingVerifyId === item.entryId
+                        const isHighlighted = selectedMistakeId === item.entryId
+                        const barColor =
+                          mem.urgency === 'danger'
+                            ? 'var(--semantic-err)'
+                            : mem.urgency === 'warn'
+                              ? 'var(--semantic-warn)'
+                              : 'var(--semantic-ok)'
                         return (
-                          <div key={item.entryId} className="p-3.5 rounded-[14px] ui-surface space-y-2 text-xs">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className="px-1.5 py-0.5 rounded-[6px] font-medium text-[10px]"
-                                style={
-                                  item.redMark
-                                    ? { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
-                                    : { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
-                                }
-                              >
-                                {item.redMark ? '残局红印' : '已消印'}
-                              </span>
-                              <span
-                                className="px-1.5 py-0.5 rounded-[6px] font-medium text-[10px]"
-                                style={
-                                  eb.urgency === 'today'
-                                    ? { background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }
-                                    : { background: 'var(--accent-soft)', color: 'var(--accent)' }
-                                }
-                              >
-                                {eb.label}
-                              </span>
-                              {vInfo?.status === 'verified' && (
-                                <span
-                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[6px] font-semibold text-[10px]"
-                                  style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
-                                >
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  教师已核验
-                                </span>
-                              )}
-                              {vInfo?.status === 'pending' && (
+                          <div
+                            key={item.entryId}
+                            onClick={() => setSelectedMistakeId(isHighlighted ? null : item.entryId)}
+                            className="p-3.5 rounded-[14px] ui-surface space-y-2 text-xs transition"
+                            style={
+                              isHighlighted
+                                ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 1px var(--accent)' }
+                                : undefined
+                            }
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <span
                                   className="px-1.5 py-0.5 rounded-[6px] font-medium text-[10px]"
-                                  style={{ background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }}
+                                  style={
+                                    item.redMark
+                                      ? { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
+                                      : { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
+                                  }
                                 >
-                                  待教师核验
+                                  {item.redMark ? '残局红印' : '已消印'}
                                 </span>
-                              )}
+                                {vInfo?.status === 'verified' && (
+                                  <span
+                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[6px] font-semibold text-[10px]"
+                                    style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                                  >
+                                    <CheckCircle2 className="w-3 h-3" />
+                                    教师已核验
+                                  </span>
+                                )}
+                                {vInfo?.status === 'pending' && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded-[6px] font-medium text-[10px]"
+                                    style={{ background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }}
+                                  >
+                                    待教师核验
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] font-semibold tabular-nums" style={{ color: barColor }}>
+                                记忆度 {mem.retentionPct}% · {mem.statusText}
+                              </span>
                             </div>
 
-                            <div className="ui-text-primary font-semibold break-words leading-snug">{item.stem}</div>
-                            <div className="text-[11px] ui-text-muted break-all tabular-nums">
-                              SymPy：{item.standardDisplay} · {item.reason}
+                            {/* Visual Memory Retention Bar */}
+                            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-elevated)' }}>
+                              <div
+                                className="h-full rounded-full transition-all duration-300"
+                                style={{ width: `${mem.retentionPct}%`, background: barColor }}
+                              />
                             </div>
+
+                            <div className="ui-text-primary font-semibold break-words leading-snug">
+                              {formatHumanMathText(item.stem)}
+                            </div>
+
+                            {/* Textbook-Grade KaTeX Answer Display (Zero `*` / `**`!) */}
+                            <div className="px-2.5 py-1.5 rounded-[8px] ui-elevated flex flex-wrap items-center gap-1.5 text-[11px] overflow-x-auto overflow-y-hidden">
+                              <span className="ui-text-muted shrink-0">标准答案：</span>
+                              <span className="ui-text-primary text-xs">
+                                <MathLatex latex={sympyToHumanLatex(item.standardDisplay)} />
+                              </span>
+                            </div>
+                            <div className="text-[11px] ui-text-muted">{formatHumanMathText(item.reason)}</div>
 
                             {vInfo?.status === 'verified' && vInfo.teacherComment && (
                               <div
@@ -775,7 +799,10 @@ export function WorldMapView({
                             )}
 
                             {isAsking && (
-                              <div className="flex flex-col sm:flex-row gap-1.5 pt-1">
+                              <div
+                                onClick={(e) => e.stopPropagation()}
+                                className="flex flex-col sm:flex-row gap-1.5 pt-1"
+                              >
                                 <input
                                   type="text"
                                   value={verifyQuestionDraft}
@@ -808,7 +835,10 @@ export function WorldMapView({
                               </div>
                             )}
 
-                            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--border-subtle)]">
+                            <div
+                              onClick={(e) => e.stopPropagation()}
+                              className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--border-subtle)]"
+                            >
                               <button
                                 type="button"
                                 onClick={() => {

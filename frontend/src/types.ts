@@ -250,6 +250,13 @@ export interface ProfileSummary {
 
 // ===== v4.0 Pedagogical Loop & Track-1 Addon Types =====
 
+export interface TextbookExample {
+  questionLatex: string
+  questionText: string
+  steps: { label: string; latex: string }[]
+  answerLatex: string
+}
+
 export interface TextbookCard {
   id: string
   topic: ProblemType
@@ -259,7 +266,9 @@ export interface TextbookCard {
   theoremName: string
   formulaLatex: string
   intuition: string
+  diagramCaption: string
   steps: string[]
+  workedExample: TextbookExample
   redTrapTitle: string
   redTrapLatex: string
   blackFixTitle: string

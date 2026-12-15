@@ -24,6 +24,8 @@ import type {
   TeacherTaskCode,
   VerifyQueueItem,
 } from '../types'
+import { formatHumanMathText, sympyToHumanLatex } from '../utils/mathFormat'
+import { MathLatex } from './MathLatex'
 import { MicroLecturePlayer } from './MicroLecturePlayer'
 
 interface Props {
@@ -529,14 +531,17 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                         >
                           {item.status === 'verified' ? '✓ 教师已核验' : '待核验'}
                         </span>
-                        <span className="font-semibold ui-text-primary truncate">{item.stem}</span>
+                        <span className="font-semibold ui-text-primary truncate">{formatHumanMathText(item.stem)}</span>
                       </div>
                       <span className="text-[11px] ui-text-muted shrink-0">{item.updatedAt}</span>
                     </div>
 
                     <div className="px-3 py-2 rounded-[9px] ui-surface space-y-1">
-                      <div className="text-[11px] ui-text-muted tabular-nums">
-                        SymPy 独立验算正解：<strong className="ui-text-primary font-mono">{item.standardDisplay}</strong>
+                      <div className="text-[11px] ui-text-muted flex flex-wrap items-center gap-1.5">
+                        <span>SymPy 独立验算正解：</span>
+                        <span className="ui-text-primary text-xs">
+                          <MathLatex latex={sympyToHumanLatex(item.standardDisplay)} />
+                        </span>
                       </div>
                       <div className="ui-text-secondary">
                         <strong className="ui-text-primary">学生疑问：</strong>

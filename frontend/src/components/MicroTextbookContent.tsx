@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
   Download,
   Play,
@@ -18,6 +19,7 @@ import type {
   WrongNotebookItem,
 } from '../types'
 import { exportStudyGuideMarkdown, openPrintableA4Guide } from '../utils/studyExport'
+import { CalculusDiagramSvg } from './CalculusDiagramSvg'
 import { MathLatex } from './MathLatex'
 import { MicroLecturePlayer } from './MicroLecturePlayer'
 
@@ -152,6 +154,12 @@ export function MicroTextbookContent({
             <MathLatex latex={activeCard.formulaLatex} displayMode />
           </div>
 
+          {/* 3B1B Precision Geometric Diagram */}
+          <div className="space-y-1.5">
+            <CalculusDiagramSvg topic={activeCard.topic} variant="card" />
+            <p className="text-[11px] ui-text-muted leading-relaxed">{activeCard.diagramCaption}</p>
+          </div>
+
           <p className="text-xs ui-text-secondary leading-relaxed">
             <span className="font-semibold ui-text-primary">几何 / 物理直觉：</span>
             {activeCard.intuition}
@@ -164,6 +172,44 @@ export function MicroTextbookContent({
                 <li key={idx}>{s}</li>
               ))}
             </ol>
+          </div>
+        </div>
+
+        {/* Full Step-by-Step Worked Example Card */}
+        <div className="rounded-[14px] ui-surface p-3.5 md:p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-bold ui-text-primary flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+              {activeCard.workedExample.questionText}
+            </div>
+            <span
+              className="px-2 py-0.5 rounded-[6px] text-[10px] font-semibold shrink-0"
+              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+            >
+              分步示例
+            </span>
+          </div>
+          <div className="px-3 py-2 rounded-[9px] ui-elevated overflow-x-auto overflow-y-hidden ui-text-primary text-sm">
+            <MathLatex latex={activeCard.workedExample.questionLatex} displayMode />
+          </div>
+          <div className="space-y-2">
+            {activeCard.workedExample.steps.map((st, idx) => (
+              <div key={idx} className="p-2.5 rounded-[10px] ui-elevated space-y-1">
+                <div className="text-[11px] font-semibold ui-text-secondary">{st.label}</div>
+                <div className="overflow-x-auto overflow-y-hidden ui-text-primary text-xs md:text-sm">
+                  <MathLatex latex={st.latex} displayMode />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div
+            className="px-3 py-2 rounded-[10px] overflow-x-auto overflow-y-hidden text-xs md:text-sm"
+            style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+          >
+            <div className="text-[11px] font-semibold mb-1">最终结论（SymPy 核验一致）</div>
+            <div className="ui-text-primary">
+              <MathLatex latex={activeCard.workedExample.answerLatex} displayMode />
+            </div>
           </div>
         </div>
 
