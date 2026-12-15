@@ -49,12 +49,7 @@ export function MicroTextbookContent({
   const [starting, setStarting] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
-  const canonicalTopic: ProblemType =
-    topic === 'indefinite_integral'
-      ? 'definite_integral'
-      : topic === 'higher_derivative' || topic === 'limit'
-        ? 'derivative'
-        : topic
+  const canonicalTopic: ProblemType = topic
 
   const activeCard = useMemo(
     () => ORIGINAL_TEXTBOOK_CARDS.find((c) => c.topic === canonicalTopic) || ORIGINAL_TEXTBOOK_CARDS[0],

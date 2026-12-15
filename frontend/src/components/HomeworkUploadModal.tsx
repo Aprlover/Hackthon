@@ -688,6 +688,15 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                               </option>
                             ))}
                           </select>
+                          {p.sympyVerified && (
+                            <span
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[6px] text-[10px] font-semibold shrink-0"
+                              style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              SymPy 已验算
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">

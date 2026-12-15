@@ -97,27 +97,28 @@ function MiniCurveSVG({
   const hl = typeof highlightIdx === 'number' && samples[highlightIdx] ? samples[highlightIdx] : null
 
   return (
-    <div className="rounded-xl bg-[#070d1d] border border-slate-800/90 p-2">
+    <div className="rounded-xl ui-elevated border border-[var(--border-subtle)] p-2.5">
       <div className="flex items-center justify-between text-[11px] mb-1 px-1">
         <span className="font-semibold" style={{ color }}>
           {label}
         </span>
-        <span className="font-mono text-slate-400">
+        <span className="font-mono ui-text-muted tabular-nums">
           末值 {vals.length ? accessor(samples[samples.length - 1]).toFixed(2) : '0.00'} {unit}
         </span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-[72px]">
-        <line x1={padX} y1={zeroY} x2={W - padX} y2={zeroY} stroke="rgba(148,163,184,0.22)" strokeDasharray="3 3" strokeWidth="1" />
-        {areaD && <path d={areaD} fill={color} fillOpacity={0.16} />}
+        <line x1={padX} y1={zeroY} x2={W - padX} y2={zeroY} stroke="rgba(148,163,184,0.38)" strokeDasharray="3 3" strokeWidth="1" />
+        {areaD && <path d={areaD} fill={color} fillOpacity={0.18} />}
         {pathD && <path d={pathD} fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" />}
         {hl && (
           <g>
-            <circle cx={sx(hl.t)} cy={sy(accessor(hl))} r="4.2" fill="#fde047" stroke="#060913" strokeWidth="1.5" />
+            <circle cx={sx(hl.t)} cy={sy(accessor(hl))} r="4.2" fill="#d97706" stroke="#ffffff" strokeWidth="1.5" />
             <text
               x={Math.min(W - 88, Math.max(padX + 4, sx(hl.t) + 6))}
               y={Math.max(13, sy(accessor(hl)) - 5)}
-              fill="#fde047"
+              fill="#d97706"
               fontSize="9.5"
+              fontWeight="700"
               fontFamily="monospace"
             >
               t={hl.t.toFixed(2)}s ({accessor(hl).toFixed(2)})

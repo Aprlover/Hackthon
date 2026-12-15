@@ -848,7 +848,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                     className="px-3 py-2 rounded-[9px] text-xs ui-text-primary"
                     style={{ background: 'var(--semantic-warn-soft)' }}
                   >
-                    {h}
+                    {formatHumanMathText(h)}
                   </div>
                 ))}
               </div>
@@ -1055,7 +1055,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                           className="px-3 py-2 rounded-[9px] ui-text-primary"
                           style={{ background: 'var(--semantic-warn-soft)' }}
                         >
-                          {h}
+                          {formatHumanMathText(h)}
                         </div>
                       ))}
                     </div>

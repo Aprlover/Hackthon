@@ -1,7 +1,7 @@
 {
-  "name": "数理棋局 · Calculus Gambit",
+  "name": "数理棋局 · Axiom",
   "short_name": "数理棋局",
-  "description": "AI 游戏化微积分教学与实感交互平台",
+  "description": "AI 驱动的 3D 微积分对弈、原创微教材与师生协同教学平台",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
@@ -9,10 +9,15 @@
   "theme_color": "#ffffff",
   "icons": [
     {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
       "src": "/assets/hero_calm.png",
       "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "type": "image/png"
     }
   ]
 }

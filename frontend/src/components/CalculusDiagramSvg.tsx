@@ -209,6 +209,127 @@ export function CalculusDiagramSvg({ topic, variant = 'card', className = '' }: 
     )
   }
 
+  if (topic === 'limit') {
+    // Removable hole at (0, 1) for y = sin(x)/x with left/right convergence arrows
+    return (
+      <svg viewBox="0 0 420 170" className={`w-full h-auto rounded-[10px] ${className}`} role="img" aria-label="极限逼近与空洞收敛示意图">
+        <rect width="420" height="170" rx="10" fill={c.bg} />
+        {[40, 82, 124].map((y) => (
+          <line key={y} x1="28" y1={y} x2="394" y2={y} stroke={c.grid} strokeWidth="1" />
+        ))}
+        <line x1="28" y1="124" x2="394" y2="124" stroke={c.axis} strokeWidth="1.3" />
+        <line x1="210" y1="152" x2="210" y2="20" stroke={c.axis} strokeWidth="1.3" />
+        {/* Horizontal asymptote/limit level y = 1 */}
+        <line x1="28" y1="48" x2="394" y2="48" stroke={c.ok} strokeWidth="1.4" strokeDasharray="5 3" />
+        {/* Sinc curve y = sin(x)/x */}
+        <path
+          d="M 42 128 C 72 138, 102 124, 130 92 C 156 62, 180 49, 205 48"
+          fill="none"
+          stroke={c.primary}
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 215 48 C 240 49, 264 62, 290 92 C 318 124, 348 138, 378 128"
+          fill="none"
+          stroke={c.primary}
+          strokeWidth="2.6"
+          strokeLinecap="round"
+        />
+        {/* Hollow removable discontinuity at (0, 1) */}
+        <circle cx="210" cy="48" r="5" fill={c.bg} stroke={c.accent} strokeWidth="2.4" />
+        {/* Left & Right approach arrows */}
+        <line x1="146" y1="138" x2="196" y2="138" stroke={c.accent} strokeWidth="1.8" />
+        <polygon points="194,134 202,138 194,142" fill={c.accent} />
+        <line x1="274" y1="138" x2="224" y2="138" stroke={c.accent} strokeWidth="1.8" />
+        <polygon points="226,134 218,138 226,142" fill={c.accent} />
+        <text x="156" y="152" fill={c.accent} fontSize="9.5" fontWeight="700">x → 0⁻</text>
+        <text x="234" y="152" fill={c.accent} fontSize="9.5" fontWeight="700">x → 0⁺</text>
+        <text x="38" y="38" fill={c.ok} fontSize="10.5" fontWeight="700">极限高度 L = 1（空洞处仍收敛）</text>
+        <text x="298" y="38" fill={c.primary} fontSize="10" fontWeight="700">y = sin(x) / x</text>
+      </svg>
+    )
+  }
+
+  if (topic === 'higher_derivative') {
+    // 4-step cyclic derivative wheel (sin -> cos -> -sin -> -cos) + degree ladder
+    return (
+      <svg viewBox="0 0 420 170" className={`w-full h-auto rounded-[10px] ${className}`} role="img" aria-label="高阶导数周期循环与逐阶降幂示意图">
+        <rect width="420" height="170" rx="10" fill={c.bg} />
+        {/* Left: Trig 4-cycle */}
+        <text x="112" y="24" textAnchor="middle" fill={c.text} fontSize="10.5" fontWeight="700">三角函数 4 阶循环</text>
+        <rect x="82" y="34" width="60" height="24" rx="6" fill={c.primary} fillOpacity="0.18" stroke={c.primary} />
+        <text x="112" y="50" textAnchor="middle" fill={c.text} fontSize="10" fontWeight="700">sin x</text>
+        <rect x="148" y="76" width="58" height="24" rx="6" fill={c.secondary} fillOpacity="0.18" stroke={c.secondary} />
+        <text x="177" y="92" textAnchor="middle" fill={c.text} fontSize="10" fontWeight="700">cos x</text>
+        <rect x="82" y="118" width="60" height="24" rx="6" fill={c.warn} fillOpacity="0.18" stroke={c.warn} />
+        <text x="112" y="134" textAnchor="middle" fill={c.text} fontSize="10" fontWeight="700">-sin x</text>
+        <rect x="18" y="76" width="58" height="24" rx="6" fill={c.accent} fillOpacity="0.18" stroke={c.accent} />
+        <text x="47" y="92" textAnchor="middle" fill={c.text} fontSize="10" fontWeight="700">-cos x</text>
+        {/* Cycle curved arrows */}
+        <path d="M 145 48 Q 174 52 177 73" fill="none" stroke={c.muted} strokeWidth="1.5" />
+        <path d="M 177 103 Q 174 124 145 130" fill="none" stroke={c.muted} strokeWidth="1.5" />
+        <path d="M 79 130 Q 50 124 47 103" fill="none" stroke={c.muted} strokeWidth="1.5" />
+        <path d="M 47 73 Q 50 52 79 48" fill="none" stroke={c.muted} strokeWidth="1.5" />
+        <text x="112" y="92" textAnchor="middle" fill={c.muted} fontSize="9.5">每步 d/dx</text>
+
+        {/* Divider */}
+        <line x1="222" y1="18" x2="222" y2="152" stroke={c.grid} strokeWidth="1.2" strokeDasharray="4 4" />
+
+        {/* Right: Polynomial / Kinematic Ladder */}
+        <text x="318" y="24" textAnchor="middle" fill={c.text} fontSize="10.5" fontWeight="700">多项式逐阶降幂阶梯</text>
+        {[
+          { y: 36, tag: '原函数', expr: 'f(x) = x³', col: c.primary },
+          { y: 66, tag: '一阶导', expr: "f'(x) = 3x²", col: c.secondary },
+          { y: 96, tag: '二阶导', expr: "f''(x) = 6x", col: c.accent },
+          { y: 126, tag: '三阶导', expr: "f'''(x) = 6", col: c.ok },
+        ].map((row) => (
+          <g key={row.tag}>
+            <rect x="242" y={row.y} width="152" height="22" rx="6" fill={row.col} fillOpacity="0.14" stroke={row.col} strokeWidth="0.9" />
+            <text x="252" y={row.y + 14.5} fill={row.col} fontSize="9.5" fontWeight="700">{row.tag}</text>
+            <text x="384" y={row.y + 14.5} textAnchor="end" fill={c.text} fontSize="10" fontWeight="600">{row.expr}</text>
+          </g>
+        ))}
+      </svg>
+    )
+  }
+
+  if (topic === 'indefinite_integral') {
+    // Parallel family of antiderivatives F(x) + C sharing identical tangent slopes at x0
+    return (
+      <svg viewBox="0 0 420 170" className={`w-full h-auto rounded-[10px] ${className}`} role="img" aria-label="不定积分原函数族平行切线示意图">
+        <rect width="420" height="170" rx="10" fill={c.bg} />
+        {[38, 72, 106, 140].map((y) => (
+          <line key={y} x1="28" y1={y} x2="275" y2={y} stroke={c.grid} strokeWidth="1" />
+        ))}
+        <line x1="28" y1="112" x2="276" y2="112" stroke={c.axis} strokeWidth="1.3" />
+        <line x1="146" y1="154" x2="146" y2="18" stroke={c.axis} strokeWidth="1.3" />
+        {/* Vertical slice x = x0 */}
+        <line x1="192" y1="22" x2="192" y2="148" stroke={c.accent} strokeWidth="1.2" strokeDasharray="4 3" />
+        {/* 3 shifted parabolas F(x)+C */}
+        <path d="M 64 46 Q 146 116 228 46" fill="none" stroke={c.primary} strokeWidth="2.2" strokeOpacity="0.55" />
+        <path d="M 64 74 Q 146 144 228 74" fill="none" stroke={c.primary} strokeWidth="2.8" />
+        <path d="M 64 102 Q 146 172 228 102" fill="none" stroke={c.secondary} strokeWidth="2.2" strokeOpacity="0.65" />
+        {/* Parallel short tangent segments at x = 192 */}
+        {[65, 93, 121].map((cy) => (
+          <g key={cy}>
+            <line x1="176" y1={cy + 14} x2="208" y2={cy - 14} stroke={c.ok} strokeWidth="2" />
+            <circle cx="192" cy={cy} r="3.6" fill={c.accent} stroke="#ffffff" strokeWidth="1.2" />
+          </g>
+        ))}
+        <text x="234" y="48" fill={c.primary} fontSize="9.5" fontWeight="700">C = +1</text>
+        <text x="234" y="76" fill={c.primary} fontSize="9.5" fontWeight="700">C = 0</text>
+        <text x="234" y="104" fill={c.secondary} fontSize="9.5" fontWeight="700">C = -1</text>
+        {/* Right summary box */}
+        <rect x="286" y="24" width="120" height="122" rx="8" fill={variant === 'chalkboard' ? 'rgba(255,255,255,0.04)' : 'rgba(99,70,245,0.06)'} stroke={c.grid} />
+        <text x="346" y="45" textAnchor="middle" fill={c.text} fontSize="10.5" fontWeight="700">原函数族 F(x)+C</text>
+        <text x="346" y="70" textAnchor="middle" fill={c.ok} fontSize="9.5" fontWeight="600">同 x 处切线全平行</text>
+        <text x="346" y="94" textAnchor="middle" fill={c.muted} fontSize="9.5">上下平移不改变斜率</text>
+        <text x="346" y="122" textAnchor="middle" fill={c.accent} fontSize="10" fontWeight="700">求导反查 100% 验算</text>
+      </svg>
+    )
+  }
+
   // definite_integral: Signed area (positive + negative cancellation) & integral of x sin x
   return (
     <svg viewBox="0 0 420 170" className={`w-full h-auto rounded-[10px] ${className}`} role="img" aria-label="定积分有向面积与牛顿莱布尼茨示意图">
@@ -323,6 +444,48 @@ export function getCalculusDiagramSvgString(topic: ProblemType): string {
       <text x="96" y="34" text-anchor="middle" fill="#b45309" font-size="10" font-weight="700">上凸 f''(x) &lt; 0</text>
       <text x="322" y="132" text-anchor="middle" fill="#4f46e5" font-size="10" font-weight="700">下凸 f''(x) &gt; 0</text>
       <text x="224" y="74" fill="#15803d" font-size="10.5" font-weight="700">拐点 x = 1（切线穿曲线）</text>
+    </svg>`
+  }
+  if (topic === 'limit') {
+    return `<svg viewBox="0 0 420 155" width="100%" style="display:block;max-width:520px;margin:8px 0;border-radius:8px;border:1px solid #e5e7eb;background:#f8fafc" xmlns="http://www.w3.org/2000/svg">
+      <line x1="28" y1="114" x2="394" y2="114" stroke="#94a3b8"/>
+      <line x1="210" y1="142" x2="210" y2="18" stroke="#94a3b8"/>
+      <line x1="28" y1="44" x2="394" y2="44" stroke="#16a34a" stroke-dasharray="5 3" stroke-width="1.4"/>
+      <path d="M 42 118 C 72 128, 102 114, 130 84 C 156 56, 180 45, 205 44" fill="none" stroke="#4f46e5" stroke-width="2.4"/>
+      <path d="M 215 44 C 240 45, 264 56, 290 84 C 318 114, 348 128, 378 118" fill="none" stroke="#4f46e5" stroke-width="2.4"/>
+      <circle cx="210" cy="44" r="5" fill="#f8fafc" stroke="#d97706" stroke-width="2.2"/>
+      <text x="38" y="34" fill="#15803d" font-size="10.5" font-weight="700">极限值 L = 1（左右逼近空心点收敛）</text>
+      <text x="304" y="34" fill="#4f46e5" font-size="10" font-weight="700">y = sin(x)/x</text>
+    </svg>`
+  }
+  if (topic === 'higher_derivative') {
+    return `<svg viewBox="0 0 420 155" width="100%" style="display:block;max-width:520px;margin:8px 0;border-radius:8px;border:1px solid #e5e7eb;background:#f8fafc" xmlns="http://www.w3.org/2000/svg">
+      <text x="210" y="24" text-anchor="middle" fill="#1e293b" font-size="11" font-weight="700">高阶导数：三角 4 阶循环（sin→cos→-sin→-cos）与多项式降幂</text>
+      <rect x="28" y="42" width="170" height="92" rx="7" fill="#eef2ff" stroke="#c7d2fe"/>
+      <text x="113" y="68" text-anchor="middle" fill="#4338ca" font-size="10.5" font-weight="700">sin x → cos x → -sin x → -cos x</text>
+      <text x="113" y="96" text-anchor="middle" fill="#b45309" font-size="10">复合函数 (sin 2x)'' = -4 sin 2x</text>
+      <text x="113" y="118" text-anchor="middle" fill="#64748b" font-size="9.5">每求一阶均须补乘内层因子</text>
+      <rect x="218" y="42" width="174" height="92" rx="7" fill="#f0fdf4" stroke="#bbf7d0"/>
+      <text x="305" y="64" text-anchor="middle" fill="#15803d" font-size="10.5" font-weight="700">多项式降幂阶梯</text>
+      <text x="305" y="88" text-anchor="middle" fill="#1e293b" font-size="10">x³ → 3x² → 6x → 6 → 0</text>
+      <text x="305" y="114" text-anchor="middle" fill="#15803d" font-size="9.5">莱布尼茨公式：(uv)^(n)</text>
+    </svg>`
+  }
+  if (topic === 'indefinite_integral') {
+    return `<svg viewBox="0 0 420 155" width="100%" style="display:block;max-width:520px;margin:8px 0;border-radius:8px;border:1px solid #e5e7eb;background:#f8fafc" xmlns="http://www.w3.org/2000/svg">
+      <line x1="28" y1="106" x2="275" y2="106" stroke="#94a3b8"/>
+      <line x1="146" y1="142" x2="146" y2="16" stroke="#94a3b8"/>
+      <line x1="192" y1="20" x2="192" y2="138" stroke="#d97706" stroke-dasharray="4 3"/>
+      <path d="M 64 42 Q 146 110 228 42" fill="none" stroke="#4f46e5" stroke-width="2" stroke-opacity="0.55"/>
+      <path d="M 64 68 Q 146 136 228 68" fill="none" stroke="#4f46e5" stroke-width="2.6"/>
+      <path d="M 64 94 Q 146 162 228 94" fill="none" stroke="#0284c7" stroke-width="2" stroke-opacity="0.65"/>
+      <text x="234" y="45" fill="#4f46e5" font-size="9.5" font-weight="700">F(x)+1</text>
+      <text x="234" y="71" fill="#4f46e5" font-size="9.5" font-weight="700">F(x)</text>
+      <text x="234" y="97" fill="#0284c7" font-size="9.5" font-weight="700">F(x)-1</text>
+      <rect x="286" y="24" width="120" height="106" rx="7" fill="#eef2ff" stroke="#c7d2fe"/>
+      <text x="346" y="52" text-anchor="middle" fill="#1e1b4b" font-size="10.5" font-weight="700">原函数族 F(x)+C</text>
+      <text x="346" y="78" text-anchor="middle" fill="#15803d" font-size="9.5" font-weight="600">同 x 处切线全平行</text>
+      <text x="346" y="106" text-anchor="middle" fill="#b45309" font-size="9.5" font-weight="700">求导反查 100% 验算</text>
     </svg>`
   }
   return `<svg viewBox="0 0 420 155" width="100%" style="display:block;max-width:520px;margin:8px 0;border-radius:8px;border:1px solid #e5e7eb;background:#f8fafc" xmlns="http://www.w3.org/2000/svg">
