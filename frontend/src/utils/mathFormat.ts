@@ -113,18 +113,153 @@ export function normalizeHumanInputToSympy(raw: string): string {
   return normalizeSingleExpr(normalizedComma)
 }
 
-/** Converts simple top-level or parenthesized `a/b` fractions into clean `\frac{a}{b}` */
+function stripOuterParens(s: string): string {
+  const t = s.trim()
+  if (!t.startsWith('(') || !t.endsWith(')')) return t
+  let depth = 0
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === '(') depth += 1
+    else if (t[i] === ')') {
+      depth -= 1
+      if (depth === 0 && i < t.length - 1) return t
+    }
+  }
+  return t.slice(1, -1).trim()
+}
+
+/**
+ * Balanced-parenthesis fraction converter: turns nested expressions like
+ * `1/(x^6(1+x^2))`, `(x+2)/(x^2\sqrt{1-x^2})`, `(1+\sqrt{1-x^2})/(1-\sqrt{1-x^2})`
+ * into crisp textbook stacked `\frac{...}{...}`.
+ */
 function convertSimpleFractions(expr: string): string {
   let out = expr
-  // (A)/(B)
-  out = out.replace(/\(([^()]+)\)\s*\/\s*\(([^()]+)\)/g, '\\frac{$1}{$2}')
-  // A/(B)
-  out = out.replace(/([a-zA-Z0-9\\{}^]+)\s*\/\s*\(([^()]+)\)/g, '\\frac{$1}{$2}')
-  // (A)/B
-  out = out.replace(/\(([^()]+)\)\s*\/\s*([a-zA-Z0-9\\{}^]+)/g, '\\frac{$1}{$2}')
-  // plain number/symbol fraction like 16/3 or 1/2
-  out = out.replace(/\b(\d+)\s*\/\s*(\d+)\b/g, '\\frac{$1}{$2}')
+  let guard = 0
+  while (guard < 12) {
+    guard += 1
+    // Find a '/' that is NOT already inside \frac command
+    const slashIdx = out.indexOf('/')
+    if (slashIdx === -1) break
+
+    // Scan LEFT for numerator operand (stops at top-level +, -, =, comma, or unmatched '(' / '{')
+    let leftStart = slashIdx - 1
+    while (leftStart >= 0 && out[leftStart] === ' ') leftStart -= 1
+    let pDepth = 0
+    let bDepth = 0
+    let numStart = leftStart
+    for (let i = leftStart; i >= 0; i--) {
+      const ch = out[i]
+      if (ch === ')') pDepth += 1
+      else if (ch === '(') {
+        if (pDepth === 0) {
+          numStart = i + 1
+          break
+        }
+        pDepth -= 1
+      } else if (ch === '}') bDepth += 1
+      else if (ch === '{') {
+        if (bDepth === 0) {
+          numStart = i + 1
+          break
+        }
+        bDepth -= 1
+      } else if (pDepth === 0 && bDepth === 0 && (ch === '+' || ch === '-' || ch === '=' || ch === ',')) {
+        numStart = i + 1
+        break
+      }
+      numStart = i
+    }
+
+    // Scan RIGHT for denominator operand (stops at top-level +, -, =, comma, '/', or unmatched ')' / '}')
+    let rightStart = slashIdx + 1
+    while (rightStart < out.length && out[rightStart] === ' ') rightStart += 1
+    pDepth = 0
+    bDepth = 0
+    let denEnd = rightStart
+    for (let i = rightStart; i < out.length; i++) {
+      const ch = out[i]
+      if (ch === '(') pDepth += 1
+      else if (ch === ')') {
+        if (pDepth === 0) {
+          denEnd = i
+          break
+        }
+        pDepth -= 1
+      } else if (ch === '{') bDepth += 1
+      else if (ch === '}') {
+        if (bDepth === 0) {
+          denEnd = i
+          break
+        }
+        bDepth -= 1
+      } else if (pDepth === 0 && bDepth === 0 && (ch === '+' || ch === '-' || ch === '=' || ch === ',' || ch === '/')) {
+        denEnd = i
+        break
+      }
+      denEnd = i + 1
+    }
+
+    const numRaw = out.slice(numStart, slashIdx).trim()
+    const denRaw = out.slice(slashIdx + 1, denEnd).trim()
+    if (!numRaw || !denRaw) break
+
+    const numClean = stripOuterParens(numRaw)
+    const denClean = stripOuterParens(denRaw)
+    out = out.slice(0, numStart) + `\\frac{${numClean}}{${denClean}}` + out.slice(denEnd)
+  }
   return out
+}
+
+/**
+ * Converts machine SymPy string into clean, natural editable human input
+ * (e.g. `1/(x**6*(1+x**2))` -> `1/(x^6(1+x^2))`, `(x+2)/(x**2*sqrt(1-x**2))` -> `(x+2)/(x^2√(1-x^2))`).
+ */
+export function sympyToEditableHuman(raw: string): string {
+  if (!raw) return ''
+  return raw
+    .trim()
+    .replace(/\*\*/g, '^')
+    .replace(/\bpi\b/gi, 'π')
+    .replace(/\boo\b/gi, '∞')
+    .replace(/\bsqrt\(/g, '√(')
+    .replace(/\blog\(/g, 'ln(')
+    .replace(/(\d)\s*\*\s*([a-zA-Z(π√])/g, '$1$2')
+    .replace(/([a-zA-Z)π])\s*\*\s*([a-zA-Z(π√])/g, '$1$2')
+    .replace(/\^\(([^()]+)\)/g, '^($1)')
+}
+
+/** Builds full textbook problem LaTeX for any of the 7 supported problem types */
+export function buildProblemPreviewLatex(
+  problemType: string,
+  exprRaw: string,
+  variable = 'x',
+  lowerBound?: string | null,
+  upperBound?: string | null,
+): string {
+  const v = variable || 'x'
+  const exprTex = sympyToHumanLatex(normalizeHumanInputToSympy(exprRaw))
+  if (!exprTex) return ''
+  if (problemType === 'indefinite_integral') {
+    return `\\int ${exprTex}\\,d${v}`
+  }
+  if (problemType === 'definite_integral') {
+    const a = sympyToHumanLatex(normalizeHumanInputToSympy(lowerBound || '0')) || '0'
+    const b = sympyToHumanLatex(normalizeHumanInputToSympy(upperBound || '1')) || '1'
+    return `\\int_{${a}}^{${b}} ${exprTex}\\,d${v}`
+  }
+  if (problemType === 'limit') {
+    const pt = sympyToHumanLatex(normalizeHumanInputToSympy(lowerBound || '0')) || '0'
+    const dir = upperBound === '+' ? '^+' : upperBound === '-' ? '^-' : ''
+    return `\\lim_{${v} \\to ${pt}${dir}} ${exprTex}`
+  }
+  if (problemType === 'higher_derivative') {
+    const ord = upperBound && /^\d+$/.test(upperBound.trim()) ? upperBound.trim() : '2'
+    return `\\frac{d^{${ord}}}{d${v}^{${ord}}}\\!\\left(${exprTex}\\right)`
+  }
+  if (problemType === 'derivative') {
+    return `\\frac{d}{d${v}}\\!\\left(${exprTex}\\right)`
+  }
+  return `f(${v}) = ${exprTex}`
 }
 
 function replaceBalancedCall(input: string, fnName: string, builder: (inner: string) => string): string {

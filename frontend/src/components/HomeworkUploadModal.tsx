@@ -1,4 +1,4 @@
-import { AlertTriangle, BookOpen, Camera, CheckCircle2, Crop, Eraser, ShieldCheck, Trash2, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, Camera, CheckCircle2, Crop, Edit3, Eraser, ShieldCheck, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api'
@@ -9,6 +9,12 @@ import type {
   ExtractedProblemInput,
   ProblemType,
 } from '../types'
+import {
+  buildProblemPreviewLatex,
+  formatHumanMathText,
+  normalizeHumanInputToSympy,
+  sympyToEditableHuman,
+} from '../utils/mathFormat'
 import { MathLatex } from './MathLatex'
 
 interface CropRect {
@@ -59,6 +65,7 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
   const [redrawNonce, setRedrawNonce] = useState(0)
   const [canvasTool, setCanvasTool] = useState<'crop' | 'mask'>('crop')
   const [cropRect, setCropRect] = useState<CropRect | null>(null)
+  const [editingTempId, setEditingTempId] = useState<string | null>(null)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const drawingRef = useRef(false)
@@ -296,12 +303,22 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
     setStarting(true)
     setError(null)
     try {
+      // Silently normalize any human-edited formulas (e.g. `1/(x^6(1+x^2))`, `2x`, `√(...)`, `π`, `∞`) back to SymPy!
+      const normalizedProblems = supported.map((p) => ({
+        ...p,
+        exprSympy: normalizeHumanInputToSympy(p.exprSympy),
+        lowerBound: p.lowerBound ? normalizeHumanInputToSympy(p.lowerBound) : p.lowerBound,
+        upperBound:
+          p.upperBound && p.upperBound !== '+' && p.upperBound !== '-'
+            ? normalizeHumanInputToSympy(p.upperBound)
+            : p.upperBound,
+      }))
       const battle = await api.startCustomBattle({
         title: uploadKind === 'notes' && noteTitle ? noteTitle : '高数作业冒险',
         sourceType: 'photo_homework',
         mode,
         sortByDifficulty,
-        problems: supported,
+        problems: normalizedProblems,
       })
       onBattleCreated(battle)
     } catch (err) {
@@ -617,134 +634,195 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
               </div>
             )}
 
-            {/* 1-Second Editable Formula Confirm Bar */}
+            {/* Textbook-Grade KaTeX Problem Confirm List (Clean human display + tap-to-edit natural math!) */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--semantic-ok)' }}>
                   <CheckCircle2 className="w-4 h-4" />
-                  已识别 {supported.length} 道可验算题目（可直接修正表达式）
+                  已识别 {supported.length} 道可验算题目（点右侧可微调）
                 </span>
               </div>
 
-              <div className="space-y-2 max-h-[250px] overflow-y-auto pr-1">
-                {supported.map((p, idx) => (
-                  <div key={p.tempId} className="p-3 rounded-[10px] ui-elevated space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="ui-text-primary font-medium truncate">{p.stem}</span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <select
-                          value={p.problemType}
-                          onChange={(e) => {
-                            const nextType = e.target.value as ProblemType
-                            const next = [...supported]
-                            next[idx] = {
-                              ...p,
-                              problemType: nextType,
-                              lowerBound:
-                                nextType === 'definite_integral'
-                                  ? p.lowerBound || '0'
-                                  : nextType === 'limit'
+              <div className="space-y-2.5 max-h-[290px] overflow-y-auto no-scrollbar pr-0.5">
+                {supported.map((p, idx) => {
+                  const isEditing = editingTempId === p.tempId
+                  const previewLatex = buildProblemPreviewLatex(
+                    p.problemType,
+                    p.exprSympy,
+                    p.variable,
+                    p.lowerBound,
+                    p.upperBound,
+                  )
+                  return (
+                    <div key={p.tempId} className="p-3 rounded-[12px] ui-elevated space-y-2">
+                      {/* Header Row: Index + Problem Type Select + Edit/Delete */}
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-5 h-5 rounded-[6px] flex items-center justify-center text-[11px] font-bold tabular-nums shrink-0"
+                            style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                          >
+                            {idx + 1}
+                          </span>
+                          <select
+                            value={p.problemType}
+                            onChange={(e) => {
+                              const nextType = e.target.value as ProblemType
+                              const next = [...supported]
+                              next[idx] = {
+                                ...p,
+                                problemType: nextType,
+                                lowerBound:
+                                  nextType === 'definite_integral' || nextType === 'limit'
                                     ? p.lowerBound || '0'
                                     : null,
-                              upperBound:
-                                nextType === 'definite_integral'
-                                  ? p.upperBound || '1'
-                                  : nextType === 'higher_derivative'
-                                    ? p.upperBound || '2'
-                                    : null,
-                            }
-                            setSupported(next)
-                          }}
-                          className="px-2 py-0.5 rounded-[6px] ui-input text-[11px] cursor-pointer"
-                        >
-                          {TYPE_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => setSupported((prev) => prev.filter((_, i) => i !== idx))}
-                          className="p-1 rounded ui-text-muted hover:text-rose-500 cursor-pointer"
-                          title="移除此题"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                                upperBound:
+                                  nextType === 'definite_integral'
+                                    ? p.upperBound || '1'
+                                    : nextType === 'higher_derivative'
+                                      ? p.upperBound || '2'
+                                      : null,
+                              }
+                              setSupported(next)
+                            }}
+                            className="px-2 py-0.5 rounded-[7px] ui-input text-[11px] font-medium cursor-pointer"
+                          >
+                            {TYPE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!isEditing) {
+                                // Convert SymPy syntax into natural human-editable text on open
+                                const next = [...supported]
+                                next[idx] = {
+                                  ...p,
+                                  exprSympy: sympyToEditableHuman(p.exprSympy),
+                                  lowerBound: p.lowerBound ? sympyToEditableHuman(p.lowerBound) : p.lowerBound,
+                                  upperBound: p.upperBound ? sympyToEditableHuman(p.upperBound) : p.upperBound,
+                                }
+                                setSupported(next)
+                              }
+                              setEditingTempId(isEditing ? null : p.tempId)
+                            }}
+                            className="px-2 py-1 rounded-[7px] ui-surface-interactive text-[11px] ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            {isEditing ? '完成' : '修改'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSupported((prev) => prev.filter((_, i) => i !== idx))}
+                            className="p-1.5 rounded-[7px] ui-text-muted hover:text-rose-500 cursor-pointer"
+                            title="移除此题"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
+
+                      {/* Crisp Textbook KaTeX Formula Card (ZERO `*`, `**`, `sqrt(...)` noise!) */}
+                      <div className="px-3 py-2.5 rounded-[9px] ui-surface overflow-x-auto overflow-y-hidden no-scrollbar ui-text-primary text-sm">
+                        {previewLatex ? (
+                          <MathLatex latex={previewLatex} displayMode />
+                        ) : (
+                          <span className="text-xs ui-text-secondary">{formatHumanMathText(p.stem)}</span>
+                        )}
+                      </div>
+
+                      {/* Optional Natural Human Editor (Only shown when user taps "修改") */}
+                      {isEditing && (
+                        <div className="pt-1 space-y-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="ui-text-muted text-[11px] shrink-0">自然式</span>
+                            <input
+                              type="text"
+                              autoCapitalize="off"
+                              autoCorrect="off"
+                              spellCheck={false}
+                              value={p.exprSympy}
+                              onChange={(e) => {
+                                const next = [...supported]
+                                next[idx] = { ...p, exprSympy: e.target.value }
+                                setSupported(next)
+                              }}
+                              placeholder="可直接写如 2xcos(x^2) 或 1/(x^2√(1-x^2))"
+                              className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-[8px] ui-input font-mono text-[16px] md:text-xs"
+                            />
+                          </div>
+
+                          {p.problemType === 'definite_integral' && (
+                            <div className="flex items-center gap-1.5 text-[11px] ui-text-muted">
+                              <span>下限</span>
+                              <input
+                                type="text"
+                                value={p.lowerBound ?? ''}
+                                onChange={(e) => {
+                                  const next = [...supported]
+                                  next[idx] = { ...p, lowerBound: e.target.value }
+                                  setSupported(next)
+                                }}
+                                className="w-14 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center text-[16px] md:text-xs"
+                              />
+                              <span>上限</span>
+                              <input
+                                type="text"
+                                value={p.upperBound ?? ''}
+                                onChange={(e) => {
+                                  const next = [...supported]
+                                  next[idx] = { ...p, upperBound: e.target.value }
+                                  setSupported(next)
+                                }}
+                                className="w-14 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center text-[16px] md:text-xs"
+                              />
+                            </div>
+                          )}
+
+                          {p.problemType === 'limit' && (
+                            <div className="flex items-center gap-1.5 text-[11px] ui-text-muted">
+                              <span>趋近于 x →</span>
+                              <input
+                                type="text"
+                                value={p.lowerBound ?? '0'}
+                                onChange={(e) => {
+                                  const next = [...supported]
+                                  next[idx] = { ...p, lowerBound: e.target.value }
+                                  setSupported(next)
+                                }}
+                                className="w-16 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center text-[16px] md:text-xs"
+                                placeholder="0 / ∞"
+                              />
+                            </div>
+                          )}
+
+                          {p.problemType === 'higher_derivative' && (
+                            <div className="flex items-center gap-1.5 text-[11px] ui-text-muted">
+                              <span>求导阶数</span>
+                              <input
+                                type="text"
+                                value={p.upperBound ?? '2'}
+                                onChange={(e) => {
+                                  const next = [...supported]
+                                  next[idx] = { ...p, upperBound: e.target.value }
+                                  setSupported(next)
+                                }}
+                                className="w-12 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center text-[16px] md:text-xs"
+                              />
+                              <span>阶</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="ui-text-muted shrink-0">表达式</span>
-                      <input
-                        type="text"
-                        value={p.exprSympy}
-                        onChange={(e) => {
-                          const next = [...supported]
-                          next[idx] = { ...p, exprSympy: e.target.value }
-                          setSupported(next)
-                        }}
-                        className="flex-1 min-w-[160px] px-2.5 py-1 rounded-[7px] ui-input font-mono text-xs"
-                      />
-                      {p.problemType === 'definite_integral' && (
-                        <div className="flex items-center gap-1 text-[11px] ui-text-muted">
-                          <span>下限</span>
-                          <input
-                            type="text"
-                            value={p.lowerBound ?? ''}
-                            onChange={(e) => {
-                              const next = [...supported]
-                              next[idx] = { ...p, lowerBound: e.target.value }
-                              setSupported(next)
-                            }}
-                            className="w-12 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center"
-                          />
-                          <span>上限</span>
-                          <input
-                            type="text"
-                            value={p.upperBound ?? ''}
-                            onChange={(e) => {
-                              const next = [...supported]
-                              next[idx] = { ...p, upperBound: e.target.value }
-                              setSupported(next)
-                            }}
-                            className="w-12 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center"
-                          />
-                        </div>
-                      )}
-                      {p.problemType === 'limit' && (
-                        <div className="flex items-center gap-1 text-[11px] ui-text-muted">
-                          <span>x →</span>
-                          <input
-                            type="text"
-                            value={p.lowerBound ?? '0'}
-                            onChange={(e) => {
-                              const next = [...supported]
-                              next[idx] = { ...p, lowerBound: e.target.value }
-                              setSupported(next)
-                            }}
-                            className="w-14 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center"
-                            placeholder="0 / oo"
-                          />
-                        </div>
-                      )}
-                      {p.problemType === 'higher_derivative' && (
-                        <div className="flex items-center gap-1 text-[11px] ui-text-muted">
-                          <span>阶数</span>
-                          <input
-                            type="text"
-                            value={p.upperBound ?? '2'}
-                            onChange={(e) => {
-                              const next = [...supported]
-                              next[idx] = { ...p, upperBound: e.target.value }
-                              setSupported(next)
-                            }}
-                            className="w-10 px-1.5 py-1 rounded-[7px] ui-input font-mono text-center"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
 
@@ -759,9 +837,11 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                 </div>
                 {unsupported.map((u) => (
                   <div key={u.tempId} className="text-xs space-y-1 ui-surface rounded-[8px] p-2.5">
-                    <div className="ui-text-primary font-medium">{u.stem}</div>
+                    <div className="ui-text-primary font-medium">{formatHumanMathText(u.stem)}</div>
                     <div style={{ color: 'var(--semantic-warn)' }}>{u.unsupportedReason}</div>
-                    {u.aiUnverifiedSolution && <div className="ui-text-secondary pt-1">{u.aiUnverifiedSolution}</div>}
+                    {u.aiUnverifiedSolution && (
+                      <div className="ui-text-secondary pt-1">{formatHumanMathText(u.aiUnverifiedSolution)}</div>
+                    )}
                   </div>
                 ))}
               </div>
