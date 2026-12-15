@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from './api'
+import { api, getApiBaseUrl } from './api'
 import { BattleArenaView } from './components/BattleArenaView'
 import { WorldMapView } from './components/WorldMapView'
 import type { BattleState, PresetSummary, ProfileSummary, WorldInfo, WrongNotebookItem } from './types'
@@ -17,6 +17,7 @@ export default function App() {
   } | null>(null)
   const [activeBattle, setActiveBattle] = useState<BattleState | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
+  const [apiBaseDraft, setApiBaseDraft] = useState(() => getApiBaseUrl())
 
   const refreshData = useCallback(async () => {
     try {
@@ -48,16 +49,40 @@ export default function App() {
 
   if (bootError) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="max-w-md axiom-card rounded-2xl p-6 text-center space-y-3">
-          <div className="text-lg font-bold text-amber-300">后端服务未连接</div>
-          <p className="text-xs text-slate-300 leading-relaxed">{bootError}</p>
+      <div className="min-h-screen flex items-center justify-center p-6 ui-canvas">
+        <div className="max-w-md w-full ui-surface rounded-2xl p-6 text-center space-y-3.5">
+          <div className="text-base font-bold ui-text-primary">后端服务未连接</div>
+          <p className="text-xs ui-text-secondary leading-relaxed">{bootError}</p>
+          <div className="text-left space-y-1.5 pt-1">
+            <label className="block text-[11px] ui-text-muted">
+              服务器地址（留空默认同源；手机 APK 可填公网或局域网地址）
+            </label>
+            <input
+              type="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              value={apiBaseDraft}
+              onChange={(e) => setApiBaseDraft(e.target.value)}
+              placeholder="例如 http://10.106.14.88:8000"
+              className="w-full px-3 py-2 rounded-[10px] ui-input text-[16px] md:text-xs font-mono"
+            />
+          </div>
           <button
             type="button"
-            onClick={() => void refreshData()}
-            className="px-4 py-2 rounded-lg bg-cyan-500 text-slate-950 font-bold text-xs cursor-pointer"
+            onClick={() => {
+              try {
+                const clean = apiBaseDraft.trim().replace(/\/+$/, '')
+                if (clean) window.localStorage.setItem('axiom_api_base', clean)
+                else window.localStorage.removeItem('axiom_api_base')
+              } catch {
+                // ignore storage failure
+              }
+              void refreshData()
+            }}
+            className="w-full h-10 rounded-[10px] ui-btn-accent font-semibold text-xs cursor-pointer"
           >
-            重新连接
+            保存地址并重新连接
           </button>
         </div>
       </div>

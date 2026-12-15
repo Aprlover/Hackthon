@@ -118,33 +118,45 @@ const SKY_VERTEX = /* glsl */ `
 
 const SKY_FRAGMENT = /* glsl */ `
   uniform float uTime;
+  uniform float uLightMode;
   varying vec3 vWorldPos;
 
   void main() {
     vec3 dir = normalize(vWorldPos);
     float h = dir.y;
 
-    // 4-stop cinematic palette: sapphire zenith -> mystic navy -> warm antique-gold horizon -> cyan abyss
+    // Dark Mode: 4-stop cinematic palette (sapphire zenith -> mystic navy -> warm antique-gold horizon -> cyan abyss)
     vec3 abyssCol = vec3(0.02, 0.09, 0.14);
     vec3 horizonGold = vec3(0.17, 0.13, 0.09);
     vec3 midNavy = vec3(0.055, 0.105, 0.21);
     vec3 zenithCol = vec3(0.03, 0.06, 0.14);
 
-    vec3 col = mix(abyssCol, horizonGold, smoothstep(-0.42, 0.02, h));
-    col = mix(col, midNavy, smoothstep(0.0, 0.32, h));
-    col = mix(col, zenithCol, smoothstep(0.32, 0.85, h));
+    vec3 darkCol = mix(abyssCol, horizonGold, smoothstep(-0.42, 0.02, h));
+    darkCol = mix(darkCol, midNavy, smoothstep(0.0, 0.32, h));
+    darkCol = mix(darkCol, zenithCol, smoothstep(0.32, 0.85, h));
 
-    // Subtle drifting arcane nebula / golden starlight shimmer
     float wave1 = sin(dir.x * 4.5 + uTime * 0.18) * cos(dir.z * 4.0 - uTime * 0.14);
     float wave2 = sin((dir.x + dir.z) * 6.5 - uTime * 0.22);
     float band = smoothstep(-0.08, 0.22, h) * (1.0 - smoothstep(0.25, 0.65, h));
-    col += vec3(0.015, 0.09, 0.14) * max(0.0, wave1) * band * 0.75;
-    col += vec3(0.11, 0.08, 0.03) * max(0.0, wave2) * band * 0.5;
+    darkCol += vec3(0.015, 0.09, 0.14) * max(0.0, wave1) * band * 0.75;
+    darkCol += vec3(0.11, 0.08, 0.03) * max(0.0, wave2) * band * 0.5;
 
-    // Warm sanctuary horizon glow behind the Black King side (negative Z)
     float backGlow = pow(max(0.0, -dir.z), 3.0) * (1.0 - abs(h) * 1.9);
-    col += vec3(0.14, 0.095, 0.04) * max(0.0, backGlow);
+    darkCol += vec3(0.14, 0.095, 0.04) * max(0.0, backGlow);
 
+    // Light Mode: Bright Daylight Ivory-Cloud Marble Sanctuary (crisp daylight blue-ivory sky + warm champagne horizon)
+    vec3 lightFloor = vec3(0.84, 0.88, 0.94);
+    vec3 lightHorizon = vec3(0.96, 0.94, 0.90);
+    vec3 lightMid = vec3(0.89, 0.92, 0.97);
+    vec3 lightZenith = vec3(0.79, 0.85, 0.95);
+
+    vec3 lightCol = mix(lightFloor, lightHorizon, smoothstep(-0.42, 0.04, h));
+    lightCol = mix(lightCol, lightMid, smoothstep(0.02, 0.34, h));
+    lightCol = mix(lightCol, lightZenith, smoothstep(0.34, 0.88, h));
+    lightCol += vec3(0.03, 0.035, 0.045) * max(0.0, wave1) * band * 0.65;
+    lightCol += vec3(0.04, 0.03, 0.015) * max(0.0, backGlow);
+
+    vec3 col = mix(darkCol, lightCol, uLightMode);
     gl_FragColor = vec4(col, 1.0);
   }
 `
@@ -208,11 +220,14 @@ const HDR_GOLD = new THREE.Color(2.4, 1.75, 0.45)
 export function AxiomEnvironment3D({
   regionId = 'axiom',
   paused,
+  lightMode = false,
 }: {
   regionId?: string
   paused: boolean
+  lightMode?: boolean
 }) {
   const meta = REGION_BACKDROPS[regionId] || REGION_BACKDROPS.axiom
+  const fogColor = lightMode ? '#e6edf6' : meta.fogColor
 
   const daisGearTopRef = useRef<THREE.Mesh>(null)
   const daisGearBotRef = useRef<THREE.Mesh>(null)
@@ -239,7 +254,7 @@ export function AxiomEnvironment3D({
   const skyMaterial = useMemo(
     () =>
       new THREE.ShaderMaterial({
-        uniforms: { uTime: { value: 0 } },
+        uniforms: { uTime: { value: 0 }, uLightMode: { value: 0 } },
         vertexShader: SKY_VERTEX,
         fragmentShader: SKY_FRAGMENT,
         side: THREE.BackSide,
@@ -345,6 +360,7 @@ export function AxiomEnvironment3D({
   const clockRef = useRef(0)
 
   useFrame((_, rawDelta) => {
+    skyMaterial.uniforms.uLightMode.value = lightMode ? 1.0 : 0.0
     if (paused) return
     const dt = Math.min(0.05, rawDelta)
     clockRef.current += dt
@@ -429,24 +445,28 @@ export function AxiomEnvironment3D({
       <mesh scale={[48, 48, 48]} material={skyMaterial}>
         <sphereGeometry args={[1, 32, 24]} />
       </mesh>
-      <fog attach="fog" args={[meta.fogColor, meta.fogNear, meta.fogFar]} />
+      <fog attach="fog" args={[fogColor, lightMode ? 22 : meta.fogNear, lightMode ? 52 : meta.fogFar]} />
 
       {/* Dedicated Architectural Rim Lights illuminating 3D Clockwork Gears & Obelisks (keeps board glare-free!) */}
-      <pointLight position={[-6.8, 3.6, -5.6]} intensity={22} color="#ffd074" distance={16} decay={2} />
-      <pointLight position={[7.2, 3.2, -5.4]} intensity={18} color="#3ceaff" distance={16} decay={2} />
-      <pointLight position={[0, -2.6, 0]} intensity={14} color="#38e8ff" distance={13} decay={2} />
-      <pointLight position={[0, 4.2, -10.5]} intensity={16} color="#f5b84c" distance={18} decay={2} />
+      <pointLight position={[-6.8, 3.6, -5.6]} intensity={lightMode ? 12 : 22} color="#ffd074" distance={16} decay={2} />
+      <pointLight position={[7.2, 3.2, -5.4]} intensity={lightMode ? 10 : 18} color="#3ceaff" distance={16} decay={2} />
+      <pointLight position={[0, -2.6, 0]} intensity={lightMode ? 8 : 14} color="#38e8ff" distance={13} decay={2} />
+      <pointLight position={[0, 4.2, -10.5]} intensity={lightMode ? 10 : 16} color="#f5b84c" distance={18} decay={2} />
 
-      {/* Volumetric God-Ray Light Shafts slanting from the Celestial Astrolabe onto the Sanctuary */}
-      <mesh position={[-3.2, 6.2, -3.5]} rotation={[0.18, 0, -0.28]} material={godRayMats[0]}>
-        <cylinderGeometry args={[0.7, 3.6, 15, 24, 1, true]} />
-      </mesh>
-      <mesh position={[3.6, 6.6, -4.0]} rotation={[0.14, 0, 0.24]} material={godRayMats[1]}>
-        <cylinderGeometry args={[0.6, 3.2, 15, 24, 1, true]} />
-      </mesh>
-      <mesh position={[0.2, 7.2, -6.2]} rotation={[0.24, 0, 0.04]} material={godRayMats[2]}>
-        <cylinderGeometry args={[0.9, 4.2, 16, 24, 1, true]} />
-      </mesh>
+      {/* Volumetric God-Ray Light Shafts (subtle in dark mode, hidden in crisp daylight mode so sky stays clean) */}
+      {!lightMode && (
+        <>
+          <mesh position={[-3.2, 6.2, -3.5]} rotation={[0.18, 0, -0.28]} material={godRayMats[0]}>
+            <cylinderGeometry args={[0.7, 3.6, 15, 24, 1, true]} />
+          </mesh>
+          <mesh position={[3.6, 6.6, -4.0]} rotation={[0.14, 0, 0.24]} material={godRayMats[1]}>
+            <cylinderGeometry args={[0.6, 3.2, 15, 24, 1, true]} />
+          </mesh>
+          <mesh position={[0.2, 7.2, -6.2]} rotation={[0.24, 0, 0.04]} material={godRayMats[2]}>
+            <cylinderGeometry args={[0.9, 4.2, 16, 24, 1, true]} />
+          </mesh>
+        </>
+      )}
 
       {/* 1. Under-Board Floating Clockwork Dais (giant illuminated gears + HDR cyan/gold arcane rings) */}
       <group position={[0, -0.58, 0]}>
@@ -595,27 +615,27 @@ export function AxiomEnvironment3D({
       <points ref={goldParticlesRef} geometry={particleData.gold.geo}>
         <pointsMaterial
           map={glowDotTex}
-          color={HDR_GOLD}
-          size={0.34}
+          color={lightMode ? '#d49a2a' : HDR_GOLD}
+          size={lightMode ? 0.24 : 0.34}
           sizeAttenuation
           transparent
-          opacity={0.92}
+          opacity={lightMode ? 0.55 : 0.92}
           depthWrite={false}
-          blending={THREE.AdditiveBlending}
-          toneMapped={false}
+          blending={lightMode ? THREE.NormalBlending : THREE.AdditiveBlending}
+          toneMapped={lightMode}
         />
       </points>
       <points ref={cyanParticlesRef} geometry={particleData.cyan.geo}>
         <pointsMaterial
           map={glowDotTex}
-          color={HDR_CYAN}
-          size={0.3}
+          color={lightMode ? '#6346f5' : HDR_CYAN}
+          size={lightMode ? 0.22 : 0.3}
           sizeAttenuation
           transparent
-          opacity={0.85}
+          opacity={lightMode ? 0.45 : 0.85}
           depthWrite={false}
-          blending={THREE.AdditiveBlending}
-          toneMapped={false}
+          blending={lightMode ? THREE.NormalBlending : THREE.AdditiveBlending}
+          toneMapped={lightMode}
         />
       </points>
     </group>

@@ -18,6 +18,7 @@ interface RubberBandViewportProps {
 export function RubberBandViewport({ children, className = '', maxPull = 115 }: RubberBandViewportProps) {
   const [pullY, setPullY] = useState(0)
   const [dragging, setDragging] = useState(false)
+  const pullYRef = useRef(0)
   const startYRef = useRef<number | null>(null)
   const startXRef = useRef<number | null>(null)
   const activeRef = useRef(false)
@@ -32,6 +33,7 @@ export function RubberBandViewport({ children, className = '', maxPull = 115 }: 
     const shouldIgnoreTarget = (target: EventTarget | null): boolean => {
       if (!(target instanceof HTMLElement)) return false
       if (target.closest('[data-no-rubber="true"]')) return true
+      if (target.closest('input, textarea, select, [contenteditable="true"]')) return true
       // Respect scrollable inner containers (drawers, modals, overflow-y-auto lists)
       let cur: HTMLElement | null = target
       while (cur && cur !== el) {
@@ -63,7 +65,7 @@ export function RubberBandViewport({ children, className = '', maxPull = 115 }: 
       const dx = e.touches[0].clientX - startXRef.current
       // Only hijack clearly vertical drag gestures
       if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return
-      if (Math.abs(dx) > Math.abs(dy) * 1.15 && Math.abs(pullY) < 2) {
+      if (Math.abs(dx) > Math.abs(dy) * 1.15 && Math.abs(pullYRef.current) < 2) {
         activeRef.current = false
         setDragging(false)
         return
@@ -71,6 +73,7 @@ export function RubberBandViewport({ children, className = '', maxPull = 115 }: 
       e.preventDefault()
       const sign = dy >= 0 ? 1 : -1
       const damped = sign * maxPull * (1 - Math.exp(-Math.abs(dy) / 210))
+      pullYRef.current = damped
       setPullY(damped)
     }
 
@@ -79,6 +82,7 @@ export function RubberBandViewport({ children, className = '', maxPull = 115 }: 
       activeRef.current = false
       startYRef.current = null
       startXRef.current = null
+      pullYRef.current = 0
       setDragging(false)
       setPullY(0)
     }
@@ -93,7 +97,7 @@ export function RubberBandViewport({ children, className = '', maxPull = 115 }: 
       el.removeEventListener('touchend', onTouchEnd)
       el.removeEventListener('touchcancel', onTouchEnd)
     }
-  }, [maxPull, pullY])
+  }, [maxPull])
 
   return (
     <div

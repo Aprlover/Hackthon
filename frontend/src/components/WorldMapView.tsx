@@ -239,6 +239,7 @@ export function WorldMapView({ worlds, presets, profile, wrongNotebook, apiHealt
               title="切换教师教学与核验工作台"
             >
               <GraduationCap className="w-3.5 h-3.5 ui-text-secondary" strokeWidth={1.8} />
+              <span className="sm:hidden">教师</span>
               <span className="hidden sm:inline">教师端</span>
             </button>
 
@@ -420,7 +421,7 @@ export function WorldMapView({ worlds, presets, profile, wrongNotebook, apiHealt
                   value={goalText}
                   onChange={(e) => setGoalText(e.target.value)}
                   placeholder="输入学习目标，如：链式法则与极值判断"
-                  className="w-full px-3 py-2 rounded-[10px] ui-input text-xs"
+                  className="w-full px-3 py-2 rounded-[10px] ui-input text-[16px] md:text-xs"
                 />
 
                 <div className="grid grid-cols-4 md:grid-cols-2 gap-1.5">
@@ -510,10 +511,13 @@ export function WorldMapView({ worlds, presets, profile, wrongNotebook, apiHealt
               <div className="flex items-center gap-1.5 shrink-0">
                 <input
                   type="text"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={taskCodeInput}
                   onChange={(e) => setTaskCodeInput(e.target.value.toUpperCase())}
                   placeholder="AXIOM-204"
-                  className="w-full sm:w-36 px-3 py-1.5 rounded-[9px] ui-input font-mono text-xs uppercase"
+                  className="w-full sm:w-36 px-3 py-1.5 rounded-[9px] ui-input font-mono text-[16px] md:text-xs uppercase"
                 />
                 <button
                   type="button"

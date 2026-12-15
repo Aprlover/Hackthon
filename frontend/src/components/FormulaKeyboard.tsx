@@ -59,6 +59,23 @@ function rText(txt: string): string {
   return `\\text{${txt}}`
 }
 
+const MOBILE_NUM_KEYS = ['7', '8', '9', '/', '4', '5', '6', '*', '1', '2', '3', '-', '0', '.', ',', '+']
+
+const MOBILE_FUNC_KEYS: { label: string; insert: string }[] = [
+  { label: 'x', insert: 'x' },
+  { label: 'x²', insert: 'x^2' },
+  { label: 'x³', insert: 'x^3' },
+  { label: '^', insert: '^' },
+  { label: '(', insert: '(' },
+  { label: ')', insert: ')' },
+  { label: 'π', insert: 'pi' },
+  { label: 'sin(', insert: 'sin(' },
+  { label: 'cos(', insert: 'cos(' },
+  { label: 'e^(', insert: 'exp(' },
+  { label: 'ln(', insert: 'ln(' },
+  { label: '√(', insert: 'sqrt(' },
+]
+
 export function FormulaKeyboard({
   value,
   onChange,
@@ -71,16 +88,18 @@ export function FormulaKeyboard({
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const sheetInputRef = useRef<HTMLInputElement>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [sheetUseSystemKb, setSheetUseSystemKb] = useState(false)
 
   const previewLatex = useMemo(() => toPreviewLatex(value), [value])
 
-  const insertAtCursor = (insert: string, cursorBack = 0) => {
+  const insertAtCursor = (insert: string, cursorBack = 0, focusMain = true) => {
     if (insert === 'none') {
       onChange('none')
       return
     }
-    const el = inputRef.current
+    const el = focusMain ? inputRef.current : null
     if (!el) {
       onChange(value + insert)
       return
@@ -96,8 +115,8 @@ export function FormulaKeyboard({
     })
   }
 
-  const backspaceAtCursor = () => {
-    const el = inputRef.current
+  const backspaceAtCursor = (focusMain = true) => {
+    const el = focusMain ? inputRef.current : null
     if (!el) {
       onChange(value.slice(0, -1))
       return
@@ -167,7 +186,7 @@ export function FormulaKeyboard({
       <button
         type="button"
         disabled={submitting}
-        onClick={backspaceAtCursor}
+        onClick={() => backspaceAtCursor(true)}
         className="min-w-[42px] min-h-[40px] md:min-w-[34px] md:min-h-[32px] px-2.5 py-1.5 md:py-1 rounded-[8px] ui-elevated hover:border-[var(--border-strong)] text-xs ui-text-secondary flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
         title="退格"
       >
@@ -193,20 +212,28 @@ export function FormulaKeyboard({
           <input
             ref={inputRef}
             type="text"
+            inputMode="text"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && value.trim() && !submitting) onSubmit()
             }}
             placeholder={placeholder}
-            className="flex-1 min-w-0 px-3 py-2 md:px-3.5 md:py-2.5 rounded-[10px] ui-input text-sm font-mono tabular-nums"
+            className="flex-1 min-w-0 px-3 py-2 md:px-3.5 md:py-2.5 rounded-[10px] ui-input text-[16px] md:text-sm font-mono tabular-nums"
           />
           {compactMobile && (
             <button
               type="button"
               disabled={submitting}
-              onClick={() => setSheetOpen(true)}
-              className="md:hidden shrink-0 h-[38px] px-2.5 rounded-[10px] ui-elevated ui-text-primary text-xs font-medium flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-40 whitespace-nowrap"
+              onClick={() => {
+                inputRef.current?.blur()
+                setSheetUseSystemKb(false)
+                setSheetOpen(true)
+              }}
+              className="md:hidden shrink-0 h-[40px] px-2.5 rounded-[10px] ui-elevated ui-text-primary text-xs font-medium flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-40 whitespace-nowrap"
               title="数学符号键盘"
             >
               <Keyboard className="w-4 h-4" strokeWidth={1.8} />
@@ -250,7 +277,7 @@ export function FormulaKeyboard({
       {/* Inline Formula Keys */}
       <div className={compactMobile ? 'hidden md:block' : 'block'}>{keyPadButtons}</div>
 
-      {/* Native Mobile Floating Formula Keyboard Sheet (Portaled to document.body) */}
+      {/* Native Mobile Floating Scientific Formula Keyboard Sheet (Zero System-Keyboard Clash!) */}
       {compactMobile &&
         sheetOpen &&
         typeof document !== 'undefined' &&
@@ -262,51 +289,133 @@ export function FormulaKeyboard({
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full ui-surface rounded-t-2xl p-4 space-y-3 shadow-2xl safe-bottom"
+              className="w-full ui-surface rounded-t-2xl p-4 space-y-2.5 shadow-2xl safe-bottom"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold ui-text-primary flex items-center gap-1.5">
                   <Keyboard className="w-4 h-4" style={{ color: 'var(--accent)' }} strokeWidth={1.8} />
-                  数学公式键盘
+                  数学公式小键盘
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setSheetOpen(false)}
-                  className="px-2.5 py-1 rounded-[8px] ui-elevated text-xs ui-text-secondary flex items-center gap-1 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" /> 收起
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !sheetUseSystemKb
+                      setSheetUseSystemKb(next)
+                      if (next) {
+                        window.requestAnimationFrame(() => sheetInputRef.current?.focus())
+                      } else {
+                        sheetInputRef.current?.blur()
+                      }
+                    }}
+                    className={`px-2 py-1 rounded-[8px] text-[11px] font-medium cursor-pointer ${
+                      sheetUseSystemKb ? 'ui-pill-active' : 'ui-elevated ui-text-secondary'
+                    }`}
+                  >
+                    {sheetUseSystemKb ? '用公式键' : '系统键盘'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSheetOpen(false)}
+                    className="px-2.5 py-1 rounded-[8px] ui-elevated text-xs ui-text-secondary flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" /> 收起
+                  </button>
+                </div>
               </div>
 
               <input
+                ref={sheetInputRef}
                 type="text"
+                readOnly={!sheetUseSystemKb}
+                inputMode={sheetUseSystemKb ? 'text' : 'none'}
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 placeholder={placeholder}
-                className="w-full px-3 py-2.5 rounded-[10px] ui-input text-sm font-mono tabular-nums"
+                className="w-full px-3 py-2.5 rounded-[10px] ui-input text-[16px] font-mono tabular-nums"
               />
 
               {previewLatex && (
-                <div className="px-3 py-1.5 rounded-[8px] ui-elevated flex items-center gap-2 text-xs ui-text-primary overflow-x-auto">
+                <div className="px-3 py-1.5 rounded-[8px] ui-elevated flex items-center gap-2 text-xs ui-text-primary overflow-x-auto overflow-y-hidden">
                   <span className="shrink-0 text-[11px] ui-text-muted">预览</span>
                   <MathLatex latex={previewLatex} />
                 </div>
               )}
 
-              {keyPadButtons}
+              {/* Function & Calculus Row */}
+              <div className="grid grid-cols-6 gap-1.5">
+                {MOBILE_FUNC_KEYS.map((k) => (
+                  <button
+                    key={k.label}
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => insertAtCursor(k.insert, 0, false)}
+                    className="h-10 rounded-[9px] ui-elevated hover:border-[var(--border-strong)] text-xs font-mono font-semibold ui-text-primary active:scale-95 cursor-pointer disabled:opacity-40"
+                  >
+                    {k.label}
+                  </button>
+                ))}
+              </div>
 
-              <button
-                type="button"
-                disabled={!value.trim() || submitting}
-                onClick={() => {
-                  setSheetOpen(false)
-                  onSubmit()
-                }}
-                className="w-full h-10 rounded-[10px] ui-btn-accent font-semibold text-sm flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
-              >
-                <Send className="w-4 h-4" strokeWidth={1.9} />
-                {submitting ? '验算中' : '提交核验'}
-              </button>
+              {/* Numeric + Operator Pad */}
+              <div className="grid grid-cols-4 gap-1.5">
+                {MOBILE_NUM_KEYS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => insertAtCursor(k === ',' ? ', ' : k, 0, false)}
+                    className="h-10 rounded-[9px] ui-surface-interactive text-sm font-mono font-semibold ui-text-primary active:scale-95 cursor-pointer disabled:opacity-40 tabular-nums"
+                  >
+                    {k === '*' ? '×' : k}
+                  </button>
+                ))}
+              </div>
+
+              {/* Bottom Utility + Submit Bar */}
+              <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => insertAtCursor('none', 0, false)}
+                  className="h-10 rounded-[9px] ui-elevated text-xs font-medium ui-text-secondary active:scale-95 cursor-pointer"
+                >
+                  无(none)
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => backspaceAtCursor(false)}
+                  className="h-10 rounded-[9px] ui-elevated ui-text-primary flex items-center justify-center active:scale-95 cursor-pointer"
+                  title="退格"
+                >
+                  <Delete className="w-4 h-4" strokeWidth={1.9} />
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => onChange('')}
+                  className="h-10 rounded-[9px] ui-elevated ui-text-muted flex items-center justify-center active:scale-95 cursor-pointer"
+                  title="清空"
+                >
+                  <Trash2 className="w-4 h-4" strokeWidth={1.9} />
+                </button>
+                <button
+                  type="button"
+                  disabled={!value.trim() || submitting}
+                  onClick={() => {
+                    setSheetOpen(false)
+                    onSubmit()
+                  }}
+                  className="h-10 rounded-[9px] ui-btn-accent font-semibold text-xs flex items-center justify-center gap-1 disabled:opacity-40 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" strokeWidth={1.9} />
+                  提交
+                </button>
+              </div>
             </div>
           </div>,
           document.body,

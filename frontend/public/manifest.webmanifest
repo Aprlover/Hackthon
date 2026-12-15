@@ -1,0 +1,18 @@
+{
+  "name": "数理棋局 · Calculus Gambit",
+  "short_name": "数理棋局",
+  "description": "AI 游戏化微积分教学与实感交互平台",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/assets/hero_calm.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
