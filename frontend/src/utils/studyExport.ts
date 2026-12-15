@@ -28,13 +28,14 @@ export function getMemoryRetention(item: WrongNotebookItem, indexFallback = 0): 
     elapsedDays = Math.max(0, (Date.now() - createdMs) / (1000 * 60 * 60 * 24))
   }
 
-  // Spread newly-created same-day demo items gracefully across realistic Ebbinghaus hours/days
-  // so the student can immediately see decay progression instead of overlapping dots at t=0.
+  // Spread newly-created same-day items cleanly across the 0–5 day decay curve so dots NEVER pile up
+  const spreadSlotsRed = [0.55, 1.35, 2.25, 3.25, 4.35, 5.4]
+  const spreadSlotsSafe = [1.4, 2.6, 3.8, 5.0, 6.0, 6.5]
   const plotDays =
-    elapsedDays < 0.08
+    elapsedDays < 0.15
       ? item.redMark
-        ? Math.min(4.8, 0.45 + indexFallback * 0.72)
-        : Math.min(5.5, 1.5 + indexFallback * 0.8)
+        ? spreadSlotsRed[indexFallback % spreadSlotsRed.length]
+        : spreadSlotsSafe[indexFallback % spreadSlotsSafe.length]
       : Math.min(6.8, elapsedDays)
 
   const retentionPct = item.redMark

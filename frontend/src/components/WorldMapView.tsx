@@ -95,6 +95,7 @@ export function WorldMapView({
   const [activeTab, setActiveTab] = useState<MainTab>('study')
   const [exploreSub, setExploreSub] = useState<ExploreSubTab>('arena')
   const [librarySub, setLibrarySub] = useState<LibrarySubTab>('mistakes')
+  const [mistakeFilter, setMistakeFilter] = useState<'active' | 'cleared'>('active')
   const [textbookTopic, setTextbookTopic] = useState<ProblemType>('derivative')
 
   const [showUpload, setShowUpload] = useState(false)
@@ -198,6 +199,8 @@ export function WorldMapView({
   }
 
   const activeRedMarks = wrongNotebook.filter((w) => w.redMark)
+  const clearedMistakes = wrongNotebook.filter((w) => !w.redMark)
+  const visibleMistakes = mistakeFilter === 'active' ? activeRedMarks : clearedMistakes
   const solvedCount = profile?.totalProblemsSolved ?? 0
   const masteryPct = Math.min(100, Math.round((solvedCount / Math.max(12, solvedCount + activeRedMarks.length)) * 100))
   const currentTabMeta = TAB_META.find((t) => t.id === activeTab) || TAB_META[0]
@@ -259,14 +262,14 @@ export function WorldMapView({
             })}
           </nav>
 
-          {/* Right: Minimal 2-Icon Quick Actions (1-Tap Teacher Switch + Theme Toggle) */}
+          {/* Right: Minimal 2-Icon Quick Actions (High-contrast in both Light & Dark) */}
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setShowTeacher(true)}
               aria-label="切换教师教学工作台"
               title="切换教师教学工作台"
-              className="w-8 h-8 rounded-[10px] ui-surface-interactive flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-[10px] ui-surface-interactive flex items-center justify-center ui-text-primary cursor-pointer shrink-0"
             >
               <GraduationCap className="w-4 h-4" strokeWidth={1.85} />
             </button>
@@ -275,7 +278,7 @@ export function WorldMapView({
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
               title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
-              className="w-8 h-8 rounded-[10px] ui-surface-interactive flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-[10px] ui-surface-interactive flex items-center justify-center ui-text-primary cursor-pointer shrink-0"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" strokeWidth={1.85} />
@@ -333,50 +336,50 @@ export function WorldMapView({
                 </div>
               </div>
 
-              {/* Dual Primary Study Actions (Clean Breathing Space, Zero Clutter) */}
+              {/* Dual Primary Study Actions (Distinct Hero vs Secondary Elevation) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                 {/* Primary Hero Card: Photo Homework & Notes */}
-                <div className="ui-surface rounded-[16px] p-4 md:p-5 flex flex-col justify-between gap-4">
+                <div className="ui-hero-surface rounded-[18px] p-4 md:p-5 flex flex-col justify-between gap-4">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold ui-text-secondary flex items-center gap-1.5">
-                        <Camera className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} strokeWidth={1.9} />
+                      <span className="text-xs font-semibold flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
+                        <Camera className="w-3.5 h-3.5" strokeWidth={2} />
                         拍照作业 / 板书
                       </span>
                       <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
                         style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
                       >
-                        <Check className="w-3 h-3" strokeWidth={2.2} />
-                        SymPy 验算
+                        <Check className="w-3 h-3" strokeWidth={2.4} />
+                        符号引擎验算
                       </span>
                     </div>
-                    <h2 className="text-[16px] md:text-lg font-bold tracking-tight ui-text-primary">
+                    <h2 className="text-[17px] md:text-lg font-bold tracking-tight ui-text-primary">
                       拍下作业或笔记，直接开局
                     </h2>
                     <p className="text-xs ui-text-secondary leading-relaxed">
-                      自动拆题并支持姓名涂黑遮挡，纸上正常写作业，写完一道核验一道，不用写两份。
+                      涂黑遮挡姓名后自动拆题，纸上正常写作业，写完一道核验一道，不用写两份。
                     </p>
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setShowUpload(true)}
-                    className="w-full h-10 md:h-11 rounded-[10px] ui-btn-accent font-semibold text-xs md:text-sm flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                    className="w-full h-11 rounded-[11px] ui-btn-accent font-semibold text-xs md:text-sm flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
                   >
-                    <Camera className="w-4 h-4" strokeWidth={1.9} />
+                    <Camera className="w-4 h-4" strokeWidth={2} />
                     上传作业照片 / 拍课堂板书
                   </button>
                 </div>
 
-                {/* Secondary Card: Targeted Practice */}
-                <div className="ui-surface rounded-[16px] p-4 md:p-5 flex flex-col justify-between gap-3">
+                {/* Secondary Card: Targeted Practice (Clean secondary hierarchy, single accent system) */}
+                <div className="ui-surface rounded-[18px] p-4 md:p-5 flex flex-col justify-between gap-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold ui-text-secondary flex items-center gap-1.5">
                       <SlidersHorizontal className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} strokeWidth={1.9} />
                       目标专项训练
                     </span>
-                    <span className="text-[11px] ui-text-muted tabular-nums">3–5 题验算库</span>
+                    <span className="text-[11px] ui-text-muted tabular-nums">3–5 题精选</span>
                   </div>
 
                   <input
@@ -419,7 +422,7 @@ export function WorldMapView({
 
                   <div className="flex items-center justify-between gap-2 pt-0.5">
                     <div
-                      className="p-0.5 rounded-[8px] flex items-center gap-0.5 border border-[var(--border-subtle)]"
+                      className="p-0.5 rounded-[9px] flex items-center gap-0.5 border border-[var(--border-subtle)]"
                       style={{ background: 'var(--bg-elevated)' }}
                     >
                       {[15, 25, 40].map((m) => (
@@ -427,7 +430,7 @@ export function WorldMapView({
                           key={m}
                           type="button"
                           onClick={() => setMinutes(m)}
-                          className={`px-2 py-1 rounded-[6px] text-[11px] font-medium tabular-nums cursor-pointer transition whitespace-nowrap ${
+                          className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium tabular-nums cursor-pointer transition whitespace-nowrap ${
                             minutes === m ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
                           }`}
                         >
@@ -439,20 +442,25 @@ export function WorldMapView({
                       type="button"
                       disabled={loading}
                       onClick={handleGoalStart}
-                      className="h-9 px-4 rounded-[10px] ui-pill-active font-semibold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap active:scale-[0.98]"
+                      className="h-9 px-4 rounded-[10px] font-semibold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap active:scale-[0.98] border transition"
+                      style={{
+                        background: 'var(--accent-soft)',
+                        borderColor: 'var(--accent)',
+                        color: 'var(--accent)',
+                      }}
                     >
-                      <Play className="w-3.5 h-3.5" strokeWidth={2} />
+                      <Play className="w-3.5 h-3.5" strokeWidth={2.2} />
                       {loading ? '生成中' : '开始练习'}
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* Compact 6-Digit Classroom / Roommate Challenge Code Strip */}
-              <div className="ui-surface rounded-[14px] px-3.5 py-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2.5">
+              {/* Lightweight Tertiary Strip: 6-Digit Classroom / Roommate Challenge Code */}
+              <div className="ui-elevated rounded-[14px] px-3.5 py-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 min-w-0">
-                  <KeyRound className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} strokeWidth={1.9} />
-                  <span className="text-xs font-medium ui-text-primary whitespace-nowrap">课堂口令</span>
+                  <KeyRound className="w-4 h-4 shrink-0 ui-text-secondary" strokeWidth={1.9} />
+                  <span className="text-xs font-medium ui-text-secondary whitespace-nowrap">课堂口令</span>
                 </div>
                 <div className="flex items-center gap-1.5 flex-1 max-w-[260px] justify-end">
                   <input
@@ -507,43 +515,40 @@ export function WorldMapView({
               </div>
 
               {exploreSub === 'arena' ? (
-                <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-3">
-                  {/* Highlighted Real-World Physics Sensor Lab Banner */}
+                <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3.5">
+                  {/* Flagship Gradient Hero Banner: Real-World Physics Sensor Lab */}
                   <button
                     type="button"
                     onClick={() => setShowMotionLab(true)}
-                    className="w-full text-left ui-surface-interactive rounded-[16px] p-4 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
+                    className="w-full text-left rounded-[18px] p-4 md:p-5 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition shadow-md text-white relative overflow-hidden"
+                    style={{
+                      background: 'linear-gradient(135deg, #4338ca 0%, #5b46f5 55%, #7c5cff 100%)',
+                    }}
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div
-                        className="w-10 h-10 rounded-[11px] flex items-center justify-center shrink-0"
-                        style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-                      >
-                        <Activity className="w-5 h-5" strokeWidth={2} />
+                    <div className="flex items-center gap-3.5 min-w-0 relative z-10">
+                      <div className="w-11 h-11 rounded-[12px] bg-white/15 backdrop-blur-xs flex items-center justify-center shrink-0 border border-white/20">
+                        <Activity className="w-5 h-5 text-white" strokeWidth={2} />
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-sm font-bold ui-text-primary truncate">物理 · 熵之星域实感实验室</span>
-                          <span
-                            className="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0"
-                            style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-                          >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-bold text-white">物理 · 熵之星域实感实验室</span>
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/20 text-white shrink-0">
                             3.0s 传感
                           </span>
                         </div>
-                        <p className="text-xs ui-text-secondary mt-0.5 line-clamp-1">
-                          轻推手机采集真实加速度，实时积分出速度与位移并生成 3D 棋局
+                        <p className="text-xs text-white/85 leading-snug">
+                          轻推手机采集真实加速度，实时积分生成速度与位移曲线并开局
                         </p>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 ui-text-muted shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-white/80 shrink-0 relative z-10" />
                   </button>
 
                   {/* 4 Built-in Offline Preset Battles */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between px-0.5">
                       <span className="text-xs font-semibold ui-text-secondary">内置离线示范局</span>
-                      <span className="text-[11px] ui-text-muted">人工与 SymPy 双核验</span>
+                      <span className="text-[11px] ui-text-muted">精选高数陷阱 · 免联网可玩</span>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                       {presets.map((p, idx) => (
@@ -552,17 +557,17 @@ export function WorldMapView({
                           type="button"
                           disabled={loading}
                           onClick={() => handlePresetStart(p.presetId)}
-                          className="text-left ui-surface-interactive rounded-[14px] p-3.5 flex items-center justify-between gap-3 cursor-pointer group active:scale-[0.99]"
+                          className="text-left ui-surface-interactive rounded-[15px] p-3.5 flex items-center justify-between gap-3 cursor-pointer group active:scale-[0.99]"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <div
-                              className="w-8 h-8 rounded-[9px] flex items-center justify-center text-xs font-bold tabular-nums shrink-0"
+                              className="w-9 h-9 rounded-[10px] flex items-center justify-center text-xs font-bold tabular-nums shrink-0"
                               style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
                             >
                               0{idx + 1}
                             </div>
                             <div className="space-y-0.5 min-w-0">
-                              <div className="text-xs md:text-sm font-semibold ui-text-primary truncate">{p.title}</div>
+                              <div className="text-[13px] md:text-sm font-semibold ui-text-primary truncate">{p.title}</div>
                               <div className="text-[11px] ui-text-muted line-clamp-1">{p.subtitle}</div>
                             </div>
                           </div>
@@ -573,46 +578,68 @@ export function WorldMapView({
                   </div>
                 </div>
               ) : (
-                <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto pr-0.5">
-                  <div className="grid grid-cols-3 gap-2 md:gap-3">
-                    {worlds.map((w) => {
-                      const isPhysicsLab = w.worldId === 'entropy' || w.subject === '物理'
-                      const interactive = w.playable || isPhysicsLab
-                      return (
-                        <div
-                          key={w.worldId}
-                          onClick={() => {
-                            if (w.playable) setActiveTab('study')
-                            else if (isPhysicsLab) setShowMotionLab(true)
-                          }}
-                          className={`rounded-[14px] p-2.5 md:p-4 transition flex flex-col justify-between ${
-                            interactive ? 'ui-surface-interactive cursor-pointer' : 'ui-surface opacity-55'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <span
-                              className="text-[10px] md:text-[11px] font-medium px-1.5 py-0.5 rounded-[6px] truncate"
-                              style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3">
+                  {/* Active Playable Worlds (2-Column Spacious Cards) */}
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold ui-text-secondary px-0.5">已开放学科世界</div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {worlds
+                        .filter((w) => w.playable || w.worldId === 'entropy' || w.subject === '物理')
+                        .map((w) => {
+                          const isPhysicsLab = w.worldId === 'entropy' || w.subject === '物理'
+                          return (
+                            <button
+                              key={w.worldId}
+                              type="button"
+                              onClick={() => (w.playable ? setActiveTab('study') : setShowMotionLab(true))}
+                              className="text-left ui-hero-surface rounded-[16px] p-3.5 space-y-2 cursor-pointer active:scale-[0.99] transition"
                             >
-                              {w.subject}
-                            </span>
-                            {w.playable ? (
-                              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--semantic-ok)' }} />
-                            ) : isPhysicsLab ? (
-                              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--accent)' }} />
-                            ) : (
+                              <div className="flex items-center justify-between gap-1">
+                                <span
+                                  className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+                                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                                >
+                                  {w.subject}
+                                </span>
+                                <span
+                                  className="text-[10px] font-semibold"
+                                  style={{ color: w.playable ? 'var(--semantic-ok)' : 'var(--accent)' }}
+                                >
+                                  {w.playable ? '已实装' : '实感实验'}
+                                </span>
+                              </div>
+                              <div>
+                                <div className="text-sm font-bold ui-text-primary">{w.name}</div>
+                                <div className="text-[11px] ui-text-secondary mt-0.5 leading-snug line-clamp-2">
+                                  {isPhysicsLab ? '3 秒加速度传感微积分实验' : w.subtitle}
+                                </div>
+                              </div>
+                            </button>
+                          )
+                        })}
+                    </div>
+                  </div>
+
+                  {/* Upcoming Roadmap Worlds (Clean 2-Column Mobile Grid, Zero Cramped 3-Line Wrapping!) */}
+                  <div className="space-y-2 pb-1">
+                    <div className="text-xs font-semibold ui-text-muted px-0.5">多学科拓展路线图</div>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                      {worlds
+                        .filter((w) => !w.playable && w.worldId !== 'entropy' && w.subject !== '物理')
+                        .map((w) => (
+                          <div
+                            key={w.worldId}
+                            className="rounded-[13px] ui-elevated p-3 space-y-1 opacity-75"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[11px] font-semibold ui-text-secondary">{w.subject}</span>
                               <Lock className="w-3 h-3 ui-text-muted shrink-0" strokeWidth={1.7} />
-                            )}
-                          </div>
-                          <div className="mt-2">
-                            <div className="text-xs md:text-sm font-semibold ui-text-primary truncate">{w.name}</div>
-                            <div className="text-[10px] md:text-xs ui-text-muted mt-0.5 line-clamp-2">
-                              {isPhysicsLab ? '3 秒加速度微积分实验' : w.subtitle}
                             </div>
+                            <div className="text-xs font-bold ui-text-primary truncate">{w.name}</div>
+                            <div className="text-[11px] ui-text-muted line-clamp-1">{w.subtitle}</div>
                           </div>
-                        </div>
-                      )
-                    })}
+                        ))}
+                    </div>
                   </div>
                 </div>
               )}
@@ -654,7 +681,7 @@ export function WorldMapView({
               </div>
 
               {librarySub === 'mistakes' ? (
-                <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-2.5">
+                <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3">
                   {/* Direct Visual Ebbinghaus Forgetting Curve (Zero Downloads!) */}
                   <EbbinghausCurveCard
                     items={wrongNotebook}
@@ -662,9 +689,32 @@ export function WorldMapView({
                     onSelectEntry={setSelectedMistakeId}
                   />
 
-                  {/* Compact Study Guide Export Row (With Diagrams & Worked Examples) */}
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-xs font-semibold ui-text-secondary">错题明细与记忆留存</span>
+                  {/* Mistake Filter + Study Guide Export Row (Stops endless 25+ cleared item scroll!) */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      className="p-0.5 rounded-[9px] flex items-center border border-[var(--border-subtle)]"
+                      style={{ background: 'var(--bg-elevated)' }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setMistakeFilter('active')}
+                        className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium cursor-pointer transition tabular-nums ${
+                          mistakeFilter === 'active' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
+                        }`}
+                      >
+                        待复盘 ({activeRedMarks.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMistakeFilter('cleared')}
+                        className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium cursor-pointer transition tabular-nums ${
+                          mistakeFilter === 'cleared' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
+                        }`}
+                      >
+                        已巩固 ({clearedMistakes.length})
+                      </button>
+                    </div>
+
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -678,7 +728,7 @@ export function WorldMapView({
                         className="h-8 px-2.5 rounded-[8px] ui-surface-interactive text-[11px] font-medium ui-text-primary flex items-center gap-1.5 cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                        导出图文 A4 讲义
+                        图文 A4 讲义
                       </button>
                       <button
                         type="button"
@@ -686,7 +736,7 @@ export function WorldMapView({
                           exportStudyGuideMarkdown(wrongNotebook, verifyMap)
                           setLibraryToast('已导出个人错题微讲义（.md）')
                         }}
-                        className="h-8 px-2.5 rounded-[8px] ui-elevated text-[11px] font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1.5 cursor-pointer"
+                        className="h-8 px-2 rounded-[8px] ui-elevated text-[11px] font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
                         MD
@@ -703,14 +753,16 @@ export function WorldMapView({
                     </div>
                   )}
 
-                  {wrongNotebook.length === 0 ? (
+                  {visibleMistakes.length === 0 ? (
                     <div className="flex flex-col items-center justify-center gap-2 ui-surface rounded-[14px] p-8 text-center">
                       <BookOpen className="w-6 h-6 ui-text-muted" strokeWidth={1.6} />
-                      <p className="text-xs ui-text-muted">暂无错题红印，保持无伤通关！</p>
+                      <p className="text-xs ui-text-muted">
+                        {mistakeFilter === 'active' ? '所有红印已清空，继续保持！' : '暂无已巩固的错题记录'}
+                      </p>
                     </div>
                   ) : (
                     <div className="space-y-2.5 pb-1">
-                      {wrongNotebook.map((item, idx) => {
+                      {visibleMistakes.slice(0, 12).map((item, idx) => {
                         const mem = getMemoryRetention(item, idx)
                         const vInfo = verifyMap[item.entryId]
                         const isAsking = askingVerifyId === item.entryId
@@ -725,7 +777,7 @@ export function WorldMapView({
                           <div
                             key={item.entryId}
                             onClick={() => setSelectedMistakeId(isHighlighted ? null : item.entryId)}
-                            className="p-3.5 rounded-[14px] ui-surface space-y-2 text-xs transition"
+                            className="p-3.5 rounded-[15px] ui-surface space-y-2 text-xs transition"
                             style={
                               isHighlighted
                                 ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 1px var(--accent)' }
@@ -742,7 +794,7 @@ export function WorldMapView({
                                       : { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
                                   }
                                 >
-                                  {item.redMark ? '残局红印' : '已消印'}
+                                  {item.redMark ? '待复盘' : '已巩固'}
                                 </span>
                                 {vInfo?.status === 'verified' && (
                                   <span
@@ -758,12 +810,12 @@ export function WorldMapView({
                                     className="px-1.5 py-0.5 rounded-[6px] font-medium text-[10px]"
                                     style={{ background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }}
                                   >
-                                    待教师核验
+                                    待核验
                                   </span>
                                 )}
                               </div>
                               <span className="text-[11px] font-semibold tabular-nums" style={{ color: barColor }}>
-                                记忆度 {mem.retentionPct}% · {mem.statusText}
+                                记忆度 {mem.retentionPct}%
                               </span>
                             </div>
 
@@ -780,13 +832,12 @@ export function WorldMapView({
                             </div>
 
                             {/* Textbook-Grade KaTeX Answer Display (Zero `*` / `**`!) */}
-                            <div className="px-2.5 py-1.5 rounded-[8px] ui-elevated flex flex-wrap items-center gap-1.5 text-[11px] overflow-x-auto overflow-y-hidden">
-                              <span className="ui-text-muted shrink-0">标准答案：</span>
+                            <div className="px-2.5 py-1.5 rounded-[9px] ui-elevated flex flex-wrap items-center gap-1.5 text-[11px] overflow-x-auto overflow-y-hidden no-scrollbar">
+                              <span className="ui-text-muted shrink-0">标准答案</span>
                               <span className="ui-text-primary text-xs">
                                 <MathLatex latex={sympyToHumanLatex(item.standardDisplay)} />
                               </span>
                             </div>
-                            <div className="text-[11px] ui-text-muted">{formatHumanMathText(item.reason)}</div>
 
                             {vInfo?.status === 'verified' && vInfo.teacherComment && (
                               <div
@@ -835,34 +886,38 @@ export function WorldMapView({
                               </div>
                             )}
 
+                            {/* De-noised Card Footer: Clean Ghost Links Left + Single Action Pill Right */}
                             <div
                               onClick={(e) => e.stopPropagation()}
-                              className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-[var(--border-subtle)]"
+                              className="flex items-center justify-between gap-2 pt-1.5 border-t border-[var(--border-subtle)]"
                             >
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setTextbookTopic(item.problemType)
-                                  setLibrarySub('textbook')
-                                }}
-                                className="px-2.5 py-1 rounded-[7px] ui-elevated text-[11px] ui-text-primary flex items-center gap-1 cursor-pointer"
-                              >
-                                <BookMarked className="w-3 h-3" style={{ color: 'var(--accent)' }} />
-                                看本章微教材
-                              </button>
-                              {!vInfo && (
+                              <div className="flex items-center gap-3">
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setAskingVerifyId(item.entryId)
-                                    setVerifyQuestionDraft('')
+                                    setTextbookTopic(item.problemType)
+                                    setLibrarySub('textbook')
                                   }}
-                                  className="px-2.5 py-1 rounded-[7px] ui-elevated text-[11px] ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer"
+                                  className="text-[11px] font-medium flex items-center gap-1 cursor-pointer hover:opacity-80"
+                                  style={{ color: 'var(--accent)' }}
                                 >
-                                  <MessageSquarePlus className="w-3 h-3" />
-                                  请求教师核验
+                                  <BookMarked className="w-3.5 h-3.5" />
+                                  微教材
                                 </button>
-                              )}
+                                {!vInfo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setAskingVerifyId(item.entryId)
+                                      setVerifyQuestionDraft('')
+                                    }}
+                                    className="text-[11px] font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <MessageSquarePlus className="w-3.5 h-3.5" />
+                                    问老师
+                                  </button>
+                                )}
+                              </div>
                               {item.redMark && (
                                 <button
                                   type="button"
@@ -870,7 +925,7 @@ export function WorldMapView({
                                     await api.clearRedMark(item.entryId)
                                     onRefreshData()
                                   }}
-                                  className="ml-auto px-2.5 py-1 rounded-[7px] ui-surface-interactive text-[11px] ui-text-secondary hover:ui-text-primary cursor-pointer"
+                                  className="px-2.5 py-1 rounded-[7px] ui-elevated text-[11px] font-medium ui-text-primary cursor-pointer active:scale-95"
                                 >
                                   标为已复盘
                                 </button>
@@ -894,11 +949,11 @@ export function WorldMapView({
             </section>
           )}
 
-          {/* ================= TAB 4: 我的 (Personal Growth, Role Switch & Settings) ================= */}
+          {/* ================= TAB 4: 我的 (Personal Growth, Role Switch & Unified Settings) ================= */}
           {activeTab === 'profile' && (
-            <section data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-3">
-              {/* Personal Learning Card */}
-              <div className="ui-surface rounded-[16px] p-4 md:p-5 space-y-4">
+            <section data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3.5">
+              {/* Personal Learning Card (Clean 2-Metric Row + Single Mastery Bar — Zero Duplicate %) */}
+              <div className="ui-surface rounded-[18px] p-4 md:p-5 space-y-4">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-[14px] overflow-hidden border border-[var(--border-strong)] shrink-0 ui-elevated">
                     <img
@@ -909,46 +964,43 @@ export function WorldMapView({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm md:text-base font-bold ui-text-primary">秩序修复者 · 学生端</div>
-                    <div className="text-xs ui-text-muted mt-0.5 truncate">阿克西姆文明 · 一元微积分学习档案</div>
+                    <div className="text-xs ui-text-muted mt-0.5">阿克西姆文明 · 一元微积分学习档案</div>
                   </div>
                 </div>
 
-                {/* Clean 3-Column Tabular Stats */}
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   <div className="rounded-[12px] ui-elevated p-3 space-y-0.5">
                     <div className="text-[11px] ui-text-muted">已攻克题数</div>
-                    <div className="text-lg font-bold tabular-nums ui-text-primary">{solvedCount}</div>
-                  </div>
-                  <div className="rounded-[12px] ui-elevated p-3 space-y-0.5">
-                    <div className="text-[11px] ui-text-muted">章节掌握度</div>
-                    <div className="text-lg font-bold tabular-nums" style={{ color: 'var(--accent)' }}>
-                      {masteryPct}%
-                    </div>
+                    <div className="text-xl font-bold tabular-nums ui-text-primary">{solvedCount}</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => {
                       setLibrarySub('mistakes')
+                      setMistakeFilter('active')
                       setActiveTab('library')
                     }}
-                    className="text-left rounded-[12px] ui-elevated p-3 space-y-0.5 cursor-pointer hover:opacity-90"
+                    className="text-left rounded-[12px] ui-elevated p-3 space-y-0.5 cursor-pointer hover:opacity-90 flex items-center justify-between"
                   >
-                    <div className="text-[11px] ui-text-muted">待消红印</div>
-                    <div
-                      className="text-lg font-bold tabular-nums"
-                      style={{ color: activeRedMarks.length > 0 ? 'var(--semantic-warn)' : 'var(--semantic-ok)' }}
-                    >
-                      {activeRedMarks.length}
+                    <div>
+                      <div className="text-[11px] ui-text-muted">待复盘红印</div>
+                      <div
+                        className="text-xl font-bold tabular-nums"
+                        style={{ color: activeRedMarks.length > 0 ? 'var(--semantic-warn)' : 'var(--semantic-ok)' }}
+                      >
+                        {activeRedMarks.length}
+                      </div>
                     </div>
+                    <ChevronRight className="w-4 h-4 ui-text-muted shrink-0" />
                   </button>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] ui-text-muted tabular-nums">
-                    <span>微积分核心掌握进度</span>
-                    <span>{masteryPct}%</span>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs tabular-nums">
+                    <span className="ui-text-secondary font-medium">微积分核心掌握度</span>
+                    <span className="font-bold" style={{ color: 'var(--accent)' }}>{masteryPct}%</span>
                   </div>
-                  <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-elevated)' }}>
+                  <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--bg-elevated)' }}>
                     <div
                       className="h-full rounded-full transition-all duration-300"
                       style={{ width: `${Math.max(8, masteryPct)}%`, background: 'var(--accent)' }}
@@ -961,97 +1013,99 @@ export function WorldMapView({
               <button
                 type="button"
                 onClick={() => setShowTeacher(true)}
-                className="w-full text-left ui-surface-interactive rounded-[16px] p-4 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
+                className="w-full text-left ui-hero-surface rounded-[18px] p-4 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className="w-10 h-10 rounded-[11px] flex items-center justify-center shrink-0"
+                    className="w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0"
                     style={{ background: 'var(--accent)', color: '#ffffff' }}
                   >
                     <GraduationCap className="w-5 h-5" strokeWidth={2} />
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-bold ui-text-primary">切换至教师教学工作台</div>
-                    <div className="text-xs ui-text-muted mt-0.5 truncate">
-                      脱敏班级学情 · 6 位课堂挑战码 · 错题核验 · 双通道微课
+                    <div className="text-xs ui-text-secondary mt-0.5">
+                      学情分析、课堂口令、错题核验与微课发布
                     </div>
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 ui-text-muted shrink-0" />
               </button>
 
-              {/* Native Grouped Settings Card */}
-              <div className="ui-surface rounded-[16px] divide-y divide-[var(--border-subtle)] overflow-hidden">
-                {/* Appearance Setting */}
-                <div className="px-4 py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
+              {/* Native Grouped Settings Card (Consistent iOS Right-Side Controls) */}
+              <div className="ui-surface rounded-[18px] divide-y divide-[var(--border-subtle)] overflow-hidden">
+                {/* Appearance Setting with Native Toggle Switch */}
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3">
                     {theme === 'dark' ? (
                       <Moon className="w-4 h-4 ui-text-secondary" />
                     ) : (
                       <Sun className="w-4 h-4 ui-text-secondary" />
                     )}
                     <div>
-                      <div className="text-xs font-semibold ui-text-primary">外观模式</div>
+                      <div className="text-xs font-semibold ui-text-primary">深色外观</div>
                       <div className="text-[11px] ui-text-muted">
-                        当前：{theme === 'light' ? '纯白浅色（默认）' : '炭黑深色'}
+                        当前：{theme === 'light' ? '纯白浅色' : '炭黑深色'}
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={toggleTheme}
-                    className="h-8 px-3 rounded-[8px] ui-elevated text-xs font-medium ui-text-primary cursor-pointer"
+                  <span
+                    className="w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0"
+                    style={{ background: theme === 'dark' ? 'var(--accent)' : 'var(--border-strong)' }}
                   >
-                    切换为{theme === 'light' ? '深色' : '浅色'}
-                  </button>
-                </div>
+                    <span
+                      className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                        theme === 'dark' ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </span>
+                </button>
 
-                {/* Vision Engine Status */}
-                <div className="px-4 py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                {/* Vision Engine Status (Human-readable copy, no internal jargon) */}
+                <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ background: apiHealth?.visionConfigured ? 'var(--semantic-ok)' : 'var(--text-muted)' }}
                     />
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold ui-text-primary">识图与验算服务</div>
-                      <div className="text-[11px] ui-text-muted truncate tabular-nums">
-                        {apiHealth?.visionConfigured
-                          ? `在线：${apiHealth.visionModel} + SymPy`
-                          : '离线示范模式（SymPy 本地验算）'}
+                      <div className="text-xs font-semibold ui-text-primary">智能识图与符号验算</div>
+                      <div className="text-[11px] ui-text-muted truncate">
+                        {apiHealth?.visionConfigured ? '拍照拆题与手写识别已就绪' : '当前为离线示范模式'}
                       </div>
                     </div>
                   </div>
                   <span
-                    className="px-2 py-0.5 rounded-[6px] text-[10px] font-semibold shrink-0"
-                    style={{
-                      background: apiHealth?.visionConfigured ? 'var(--semantic-ok-soft)' : 'var(--bg-elevated)',
-                      color: apiHealth?.visionConfigured ? 'var(--semantic-ok)' : 'var(--text-muted)',
-                    }}
+                    className="text-xs font-medium shrink-0"
+                    style={{ color: apiHealth?.visionConfigured ? 'var(--semantic-ok)' : 'var(--text-muted)' }}
                   >
-                    {apiHealth?.visionConfigured ? '已连线' : '离线'}
+                    {apiHealth?.visionConfigured ? '在线' : '离线'}
                   </span>
                 </div>
 
-                {/* Server Address Setting (APK & LAN friendly) */}
-                <div className="px-4 py-3 space-y-2.5">
+                {/* Server Address Setting */}
+                <div className="px-4 py-3.5 space-y-2.5">
                   <button
                     type="button"
                     onClick={() => setShowServerConfig((v) => !v)}
                     className="w-full flex items-center justify-between gap-3 cursor-pointer text-left"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0">
                       <Server className="w-4 h-4 ui-text-secondary shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold ui-text-primary">服务器地址（APK / 局域网）</div>
+                        <div className="text-xs font-semibold ui-text-primary">自定义服务连接</div>
                         <div className="text-[11px] ui-text-muted truncate font-mono">
-                          {getApiBaseUrl() || '默认同源（当前域名）'}
+                          {getApiBaseUrl() || '默认自动连接'}
                         </div>
                       </div>
                     </div>
-                    <span className="text-xs font-medium" style={{ color: 'var(--accent)' }}>
-                      {showServerConfig ? '收起' : '配置'}
-                    </span>
+                    <ChevronRight
+                      className={`w-4 h-4 ui-text-muted shrink-0 transition-transform ${showServerConfig ? 'rotate-90' : ''}`}
+                    />
                   </button>
 
                   {showServerConfig && (
@@ -1063,7 +1117,7 @@ export function WorldMapView({
                         spellCheck={false}
                         value={apiBaseDraft}
                         onChange={(e) => setApiBaseDraft(e.target.value)}
-                        placeholder="留空默认同源，或填 https://你的公网域名"
+                        placeholder="留空默认自动连接，或填公网服务地址"
                         className="w-full px-3 py-2 rounded-[9px] ui-input font-mono text-[16px] md:text-xs"
                       />
                       <div className="flex justify-end gap-2">
@@ -1072,7 +1126,7 @@ export function WorldMapView({
                           onClick={() => {
                             setApiBaseDraft('')
                             window.localStorage.removeItem('axiom_api_base')
-                            setProfileToast('已恢复默认同源地址')
+                            setProfileToast('已恢复默认连接')
                             onRefreshData()
                           }}
                           className="h-8 px-3 rounded-[8px] ui-elevated text-xs ui-text-secondary cursor-pointer"
@@ -1104,9 +1158,9 @@ export function WorldMapView({
           )}
         </main>
 
-        {/* Native Mobile Bottom 4-Tab Bar (学习 / 探索 / 资料 / 我的) */}
+        {/* Airy Apple / iOS-Style Mobile Bottom 4-Tab Bar (Zero Heavy Black/White Blocks!) */}
         <nav
-          className="md:hidden shrink-0 -mx-3.5 px-3 pt-1.5 border-t border-[var(--border-subtle)] backdrop-blur-md grid grid-cols-4 gap-1 safe-bottom"
+          className="md:hidden shrink-0 -mx-3.5 px-2 pt-1.5 border-t border-[var(--border-subtle)] backdrop-blur-md grid grid-cols-4 gap-1 safe-bottom"
           style={{ background: 'var(--bg-nav)' }}
         >
           {TAB_META.map((t) => {
@@ -1121,20 +1175,30 @@ export function WorldMapView({
                   setErr(null)
                   if (t.id === 'library') void refreshVerifyMap()
                 }}
-                className={`relative py-2 rounded-[10px] flex flex-col items-center justify-center gap-0.5 transition cursor-pointer ${
-                  active ? 'ui-pill-active' : 'ui-text-muted hover:ui-text-primary'
-                }`}
+                className="py-1.5 flex flex-col items-center justify-center gap-0.5 cursor-pointer transition active:scale-95"
+                style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
               >
-                <Icon className="w-4 h-4" strokeWidth={1.9} />
-                <span className="text-[11px] font-medium">{t.label}</span>
-                {t.id === 'library' && activeRedMarks.length > 0 && (
-                  <span
-                    className="absolute top-1.5 right-4 min-w-[14px] h-[14px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums"
-                    style={{ background: 'var(--semantic-err)', color: '#ffffff' }}
-                  >
-                    {activeRedMarks.length}
-                  </span>
-                )}
+                <span
+                  className="relative w-12 h-7 rounded-full flex items-center justify-center transition-colors"
+                  style={active ? { background: 'var(--accent-soft)' } : undefined}
+                >
+                  <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.25 : 1.75} />
+                  {t.id === 'library' && activeRedMarks.length > 0 && (
+                    <span
+                      className="absolute -top-0.5 right-1 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums ring-2"
+                      style={{
+                        background: 'var(--semantic-err)',
+                        color: '#ffffff',
+                        ['--tw-ring-color' as string]: 'var(--bg-canvas)',
+                      }}
+                    >
+                      {activeRedMarks.length}
+                    </span>
+                  )}
+                </span>
+                <span className={`text-[10px] leading-tight ${active ? 'font-bold' : 'font-medium'}`}>
+                  {t.label}
+                </span>
               </button>
             )
           })}

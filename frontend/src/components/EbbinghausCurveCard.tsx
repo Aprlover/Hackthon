@@ -16,10 +16,27 @@ interface Props {
  * a 60% forgetting threshold and a dashed "if reviewed today" reinforcement curve.
  */
 export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: Props) {
+  // SVG Coordinate Mapping: Day 0..7 -> x 36..356, Retention 0..100% -> y 118..18
+  const xForDay = (day: number) => 36 + (Math.min(7, Math.max(0, day)) / 7) * 320
+  const yForPct = (pct: number) => 118 - (Math.min(100, Math.max(0, pct)) / 100) * 100
+
+  // De-collide plotted dots along the curve so same-day/same-hour mistakes NEVER overlap visually!
   const plotted = useMemo(() => {
-    return items.slice(0, 8).map((item, idx) => {
-      const mem = getMemoryRetention(item, idx)
-      return { item, mem }
+    const sorted = [...items].sort((a, b) => Number(b.redMark) - Number(a.redMark))
+    const raw = sorted
+      .slice(0, 6)
+      .map((item, idx) => ({ item, mem: getMemoryRetention(item, idx) }))
+      .sort((a, b) => a.mem.elapsedDaysPlot - b.mem.elapsedDaysPlot)
+
+    let lastDay = -1
+    return raw.map(({ item, mem }) => {
+      // Enforce >= 0.48 day (~22px) minimum horizontal separation along the curve
+      const visualDay = lastDay >= 0 && mem.elapsedDaysPlot - lastDay < 0.48 ? Math.min(6.7, lastDay + 0.52) : mem.elapsedDaysPlot
+      lastDay = visualDay
+      const visualPct = item.redMark
+        ? Math.round(18 + 82 * Math.exp(-visualDay / 2.2))
+        : Math.round(68 + 28 * Math.exp(-visualDay / 5.5))
+      return { item, mem, visualDay, visualPct }
     })
   }, [items])
 
@@ -35,10 +52,6 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
   )
 
   const selectedPoint = plotted.find((p) => p.item.entryId === selectedEntryId) || null
-
-  // SVG Coordinate Mapping: Day 0..7 -> x 36..356, Retention 0..100% -> y 118..18
-  const xForDay = (day: number) => 36 + (Math.min(7, Math.max(0, day)) / 7) * 320
-  const yForPct = (pct: number) => 118 - (Math.min(100, Math.max(0, pct)) / 100) * 100
 
   // Natural forgetting curve R(t) = 100 * exp(-t / 2.6)
   const naturalPath = useMemo(() => {
@@ -143,7 +156,7 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
           })}
 
           {/* 60% Threshold Callout */}
-          <text x="354" y={thresholdY - 4} textAnchor="end" fill="#e11d48" fontSize="8.5" fontWeight="600">
+          <text x="354" y={thresholdY - 5} textAnchor="end" fill="#e11d48" fontSize="9.5" fontWeight="700">
             60% 遗忘警戒线
           </text>
 
@@ -179,8 +192,8 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
             strokeDasharray="4 3"
             strokeLinecap="round"
           />
-          <text x="354" y={yForPct(91)} textAnchor="end" fill="#16a34a" fontSize="8.5" fontWeight="600">
-            复盘1次可拉升至80%+
+          <text x="354" y={yForPct(92)} textAnchor="end" fill="#16a34a" fontSize="9.5" fontWeight="700">
+            复盘1次可拉升至 80%+
           </text>
 
           {/* Natural Forgetting Curve */}
@@ -192,10 +205,10 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
             strokeLinecap="round"
           />
 
-          {/* Plotted Real Mistake Nodes */}
-          {plotted.map(({ item, mem }) => {
-            const cx = xForDay(mem.elapsedDaysPlot)
-            const cy = yForPct(mem.retentionPct)
+          {/* Plotted Real Mistake Nodes (Guaranteed Non-Overlapping Along Curve) */}
+          {plotted.map(({ item, mem, visualDay, visualPct }) => {
+            const cx = xForDay(visualDay)
+            const cy = yForPct(visualPct)
             const isSelected = selectedEntryId === item.entryId
             const fill = !item.redMark
               ? '#16a34a'

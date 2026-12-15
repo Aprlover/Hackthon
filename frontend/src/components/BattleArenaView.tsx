@@ -412,6 +412,16 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
     setSpeedMode((prev) => (prev === '1x' ? '2x' : prev === '2x' ? 'skip' : '1x'))
   }
 
+  const compactInstruction = currentProb
+    ? currentProb.problemType === 'derivative'
+      ? `求下方函数的导数 f'(${currentProb.variable})`
+      : currentProb.problemType === 'extrema'
+        ? `求下方函数的极值点 ${currentProb.variable}`
+        : currentProb.problemType === 'inflection'
+          ? `求下方函数的凹凸拐点 ${currentProb.variable}`
+          : '计算下方定积分的精确值'
+    : ''
+
   return (
     <RubberBandViewport>
       <div
@@ -674,12 +684,15 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               </div>
             </div>
 
-            {/* Crisp HTML + KaTeX Problem Statement */}
+            {/* Crisp HTML + KaTeX Problem Statement (Zero duplicated formula on mobile!) */}
             <div className="space-y-1.5 md:space-y-2">
-              <div className="text-xs md:text-base font-semibold ui-text-primary leading-snug line-clamp-2 md:line-clamp-none">
+              <div className="text-xs font-medium ui-text-secondary md:hidden">
+                {compactInstruction}
+              </div>
+              <div className="hidden md:block text-base font-semibold ui-text-primary leading-snug">
                 {formatHumanMathText(currentProb.stem)}
               </div>
-              <div className="px-3 py-2 md:px-4 md:py-2.5 rounded-[10px] ui-elevated overflow-x-auto overflow-y-hidden ui-text-primary text-sm md:text-base">
+              <div className="px-3 py-2 md:px-4 md:py-2.5 rounded-[10px] ui-elevated overflow-x-auto overflow-y-hidden no-scrollbar ui-text-primary text-sm md:text-base">
                 <MathLatex latex={displayFormulaLatex} displayMode />
               </div>
             </div>

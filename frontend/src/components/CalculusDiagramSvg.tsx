@@ -68,32 +68,34 @@ export function CalculusDiagramSvg({ topic, variant = 'card', className = '' }: 
           <line key={x} x1={x} y1="18" x2={x} y2="150" stroke={c.grid} strokeWidth="1" />
         ))}
         {/* Axes */}
-        <line x1="28" y1="105" x2="270" y2="105" stroke={c.axis} strokeWidth="1.4" />
-        <line x1="60" y1="152" x2="60" y2="18" stroke={c.axis} strokeWidth="1.4" />
-        <text x="268" y="120" fill={c.muted} fontSize="10" fontFamily="monospace">x</text>
-        <text x="46" y="25" fill={c.muted} fontSize="10" fontFamily="monospace">y</text>
+        <line x1="24" y1="108" x2="262" y2="108" stroke={c.axis} strokeWidth="1.3" />
+        <line x1="56" y1="152" x2="56" y2="20" stroke={c.axis} strokeWidth="1.3" />
+        <text x="266" y="112" fill={c.muted} fontSize="10" fontFamily="monospace">x</text>
+        <text x="43" y="25" fill={c.muted} fontSize="10" fontFamily="monospace">y</text>
 
         {/* Curve y = sin(x^2) accelerating frequency */}
         <path
-          d="M 60 105 C 88 104, 112 72, 134 45 C 152 24, 168 30, 182 78 C 194 120, 206 144, 218 110 C 228 82, 238 34, 248 52 C 254 64, 260 105, 264 128"
+          d="M 56 108 C 84 107, 108 75, 130 48 C 148 27, 164 33, 178 81 C 190 123, 202 146, 214 113 C 224 85, 234 38, 244 56 C 250 67, 255 104, 259 124"
           fill="none"
           stroke={c.primary}
-          strokeWidth="2.6"
+          strokeWidth="2.5"
           strokeLinecap="round"
         />
 
         {/* Tangent Line at x0 */}
-        <line x1="88" y1="114" x2="178" y2="22" stroke={c.accent} strokeWidth="2.2" strokeDasharray="5 3" />
+        <line x1="86" y1="115" x2="174" y2="25" stroke={c.accent} strokeWidth="2.2" strokeDasharray="5 3" />
         {/* Slope triangle dx / dy */}
-        <line x1="126" y1="75" x2="160" y2="75" stroke={c.ok} strokeWidth="1.6" />
-        <line x1="160" y1="75" x2="160" y2="41" stroke={c.ok} strokeWidth="1.6" />
-        <text x="137" y="88" fill={c.ok} fontSize="9.5" fontWeight="600">Δx</text>
-        <text x="165" y="61" fill={c.ok} fontSize="9.5" fontWeight="600">Δy</text>
+        <line x1="122" y1="78" x2="154" y2="78" stroke={c.ok} strokeWidth="1.5" />
+        <line x1="154" y1="78" x2="154" y2="46" stroke={c.ok} strokeWidth="1.5" />
+        <text x="132" y="90" fill={c.ok} fontSize="9.5" fontWeight="600">Δx</text>
+        <text x="159" y="65" fill={c.ok} fontSize="9.5" fontWeight="600">Δy</text>
 
         {/* Tangent point */}
-        <circle cx="126" cy="75" r="4.5" fill={c.accent} stroke="#ffffff" strokeWidth="1.5" />
-        <text x="72" y="34" fill={c.primary} fontSize="10.5" fontWeight="700">y = sin(x²)</text>
-        <text x="166" y="31" fill={c.accent} fontSize="10" fontWeight="600">切线 k = 2x cos(x²)</text>
+        <circle cx="122" cy="78" r="4.5" fill={c.accent} stroke="#ffffff" strokeWidth="1.5" />
+        {/* Zero-collision clean header & footer legend strip inside clear margin */}
+        <text x="64" y="25" fill={c.primary} fontSize="10.5" fontWeight="700">y = sin(x²)</text>
+        <rect x="64" y="131" width="118" height="18" rx="5" fill={c.accent} fillOpacity="0.14" />
+        <text x="123" y="143" textAnchor="middle" fill={c.accent} fontSize="9.5" fontWeight="700">切线 k = 2x cos(x²)</text>
 
         {/* Right Side: Chain Rule 2-Stage Pipeline */}
         <rect x="284" y="22" width="122" height="126" rx="8" fill={variant === 'chalkboard' ? 'rgba(255,255,255,0.04)' : 'rgba(99,70,245,0.06)'} stroke={c.grid} />

@@ -1966,27 +1966,15 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
           <button
             type="button"
             onClick={() => setResetCamNonce((n) => n + 1)}
-            className="px-1.5 py-1 sm:py-0.5 rounded bg-black/80 hover:bg-slate-900 border border-slate-700 text-[10px] text-slate-200 cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
+            className="h-7 px-2 rounded-[7px] bg-black/75 hover:bg-slate-900 border border-white/15 text-[11px] text-slate-200 cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
             title="重置为高空45°全景视角"
           >
             全景
           </button>
           <button
             type="button"
-            onClick={() => setHighQuality((v) => !v)}
-            className={`px-1.5 py-1 sm:py-0.5 rounded border text-[10px] font-mono font-bold cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0 ${
-              highQuality
-                ? 'bg-cyan-500/20 border-cyan-400/55 text-cyan-200'
-                : 'bg-black/75 border-slate-700 text-slate-400'
-            }`}
-            title={highQuality ? '当前：超清视网膜画质（点击切换省电流畅）' : '当前：流畅省电画质（点击切换超清画质）'}
-          >
-            {highQuality ? 'HD' : 'SD'}
-          </button>
-          <button
-            type="button"
             onClick={toggleMute}
-            className="p-1.5 sm:p-1 rounded bg-black/80 hover:bg-slate-900 border border-slate-700 text-slate-300 hover:text-cyan-200 cursor-pointer backdrop-blur-sm shrink-0"
+            className="h-7 w-7 rounded-[7px] bg-black/75 hover:bg-slate-900 border border-white/15 text-slate-300 hover:text-cyan-200 flex items-center justify-center cursor-pointer backdrop-blur-sm shrink-0"
             title={muted ? '开启打击音效' : '静音'}
           >
             {muted ? <VolumeX className="w-3.5 h-3.5 text-slate-500" /> : <Volume2 className="w-3.5 h-3.5 text-cyan-300" />}
@@ -1994,7 +1982,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
           <button
             type="button"
             onClick={() => setShowDirectorBar((v) => !v)}
-            className="px-2 py-1 sm:py-0.5 rounded-[7px] bg-black/75 hover:bg-black/90 border border-white/15 text-[11px] text-white/90 font-medium cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
+            className="h-7 px-2 rounded-[7px] bg-black/75 hover:bg-black/90 border border-white/15 text-[11px] text-white/90 font-medium cursor-pointer backdrop-blur-sm whitespace-nowrap shrink-0"
             title={showDirectorBar ? '收起演示台' : '展开演示台'}
           >
             <span className="sm:hidden">{showDirectorBar ? '收起' : '演示'}</span>
@@ -2089,6 +2077,13 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
           </div>
           <div className="flex flex-wrap items-center gap-1 border-t border-slate-800 pt-1.5">
             <span className="text-[10px] text-amber-300 font-semibold px-1">评委快捷演示：</span>
+            <button
+              type="button"
+              onClick={() => setHighQuality((v) => !v)}
+              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[10px] sm:text-[11px] cursor-pointer"
+            >
+              画质：{highQuality ? 'HD超清' : 'SD省电'}
+            </button>
             <button
               type="button"
               onClick={() => setEntranceNonce((n) => n + 1)}

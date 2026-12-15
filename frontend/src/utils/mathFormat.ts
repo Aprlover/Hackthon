@@ -205,9 +205,15 @@ export function sympyToHumanLatex(raw: string): string {
   const s = (raw || '').trim()
   if (!s) return ''
 
-  // Handle strings containing Chinese descriptions alongside formulas (e.g. "无极值点 (none)")
+  // Handle strings containing Chinese descriptions alongside formulas
+  // e.g. `x=2 (极小值 y=-1)` -> `x = 2\;(\text{极小值 } y = -1)`
   if (/[\u4e00-\u9fa5]/.test(s)) {
-    // Split around `:` / `：` or `=` when there is a Chinese label prefix
+    const parenMatch = s.match(/^([^()（\u4e00-\u9fa5]+?)\s*[（(]([^()（）]+)[）)]$/)
+    if (parenMatch) {
+      const mathHead = convertPureExprToLatex(parenMatch[1])
+      const note = formatHumanMathText(parenMatch[2])
+      return `${mathHead}\\;\\text{（${note}）}`
+    }
     const colonMatch = s.match(/^([^:：]+[:：]\s*)(.+)$/)
     if (colonMatch) {
       const label = colonMatch[1].trim()

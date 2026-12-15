@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { SpeedMode } from '../types'
+import { useAppTheme } from '../utils/theme'
 
 export type HeroMood = 'calm' | 'sweat' | 'angry' | 'smug'
 export type RivalMood = 'smug' | 'panic' | 'angry' | 'defeat'
@@ -140,11 +141,19 @@ function ComicSpeakerCard({
     }
   }, [text, speedMode])
 
+  const { theme } = useAppTheme()
+  const isDark = theme === 'dark'
   const isLeft = side === 'left'
   const imgSrc = role === 'hero' ? HERO_IMG[mood as HeroMood] : RIVAL_IMG[mood as RivalMood]
-  const bubbleBg = urgent ? '#fff0f4' : '#fdfcff'
-  const bubbleBorder = urgent ? '#d63b64' : isLeft ? '#38bdf8' : '#8b79ad'
-  const bubbleTextColor = urgent ? '#c21b46' : '#1e2438'
+  const bubbleBg = isDark
+    ? urgent
+      ? 'rgba(42, 16, 26, 0.94)'
+      : 'rgba(19, 22, 34, 0.92)'
+    : urgent
+      ? '#fff0f4'
+      : '#fdfcff'
+  const bubbleBorder = urgent ? '#e11d48' : isLeft ? (isDark ? 'rgba(56, 189, 248, 0.65)' : '#38bdf8') : isDark ? 'rgba(167, 139, 250, 0.6)' : '#8b79ad'
+  const bubbleTextColor = isDark ? (urgent ? '#fecdd3' : '#f1f5f9') : urgent ? '#c21b46' : '#1e2438'
 
   return (
     <div

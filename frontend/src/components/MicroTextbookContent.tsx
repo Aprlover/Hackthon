@@ -102,8 +102,8 @@ export function MicroTextbookContent({
 
   return (
     <div className="flex flex-col min-h-0 flex-1 gap-2.5">
-      {/* 4-Chapter Pill Switcher */}
-      <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+      {/* 4-Chapter Pill Switcher (Clean native swipe strip, ZERO visible scrollbar!) */}
+      <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {ORIGINAL_TEXTBOOK_CARDS.map((card) => {
           const active = card.topic === topic
           return (
@@ -112,8 +112,11 @@ export function MicroTextbookContent({
               type="button"
               onClick={() => onTopicChange(card.topic)}
               className={`px-3 py-1.5 rounded-[9px] text-xs font-medium whitespace-nowrap cursor-pointer transition ${
-                active ? 'ui-pill-active' : 'ui-elevated ui-text-secondary hover:ui-text-primary'
+                active
+                  ? 'text-white shadow-xs'
+                  : 'ui-elevated ui-text-secondary hover:ui-text-primary'
               }`}
+              style={active ? { background: 'var(--accent)' } : undefined}
             >
               {card.chapterNo} · {card.title.split('与')[0]}
             </button>
@@ -122,7 +125,7 @@ export function MicroTextbookContent({
       </div>
 
       {/* Scrollable Textbook + Micro-Lecture Body */}
-      <div data-no-rubber="true" className={`flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-3 ${compact ? '' : 'pb-1'}`}>
+      <div data-no-rubber="true" className={`flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3 ${compact ? '' : 'pb-1'}`}>
         {toast && (
           <div
             className="px-3 py-2 rounded-[10px] text-xs font-medium"
@@ -175,21 +178,21 @@ export function MicroTextbookContent({
           </div>
         </div>
 
-        {/* Full Step-by-Step Worked Example Card */}
+        {/* Full Step-by-Step Worked Example Card (Single authoritative KaTeX stem, zero duplication!) */}
         <div className="rounded-[14px] ui-surface p-3.5 md:p-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="text-xs font-bold ui-text-primary flex items-center gap-1.5">
               <BookOpen className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-              {activeCard.workedExample.questionText}
+              经典例题精讲
             </div>
             <span
               className="px-2 py-0.5 rounded-[6px] text-[10px] font-semibold shrink-0"
               style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
             >
-              分步示例
+              手把手示范
             </span>
           </div>
-          <div className="px-3 py-2 rounded-[9px] ui-elevated overflow-x-auto overflow-y-hidden ui-text-primary text-sm">
+          <div className="px-3 py-2.5 rounded-[10px] ui-elevated overflow-x-auto overflow-y-hidden no-scrollbar ui-text-primary text-sm">
             <MathLatex latex={activeCard.workedExample.questionLatex} displayMode />
           </div>
           <div className="space-y-2">

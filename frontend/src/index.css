@@ -22,13 +22,15 @@ html.theme-light {
   --text-secondary: #525866;
   --text-muted: #868c98;
 
-  --accent: #6346f5;
-  --accent-hover: #5336e8;
-  --accent-soft: rgba(99, 70, 245, 0.1);
+  --accent: #5b46f5;
+  --accent-hover: #4b36e4;
+  --accent-soft: rgba(91, 70, 245, 0.09);
   --accent-fg: #ffffff;
 
-  --pill-active-bg: #111318;
-  --pill-active-fg: #ffffff;
+  /* Apple / Linear Elevated Segmented Pill (Crisp white floating card on soft tray, zero harsh black blocks!) */
+  --pill-active-bg: #ffffff;
+  --pill-active-fg: #111318;
+  --pill-active-shadow: 0 1px 3px rgba(15, 23, 42, 0.09), 0 0 0 1px rgba(15, 23, 42, 0.06);
 
   --semantic-ok: #15803d;
   --semantic-ok-soft: rgba(22, 163, 74, 0.1);
@@ -37,7 +39,8 @@ html.theme-light {
   --semantic-err: #be123c;
   --semantic-err-soft: rgba(225, 29, 72, 0.1);
 
-  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.035);
+  --hero-gradient: linear-gradient(180deg, #faf9ff 0%, #ffffff 55%);
 }
 
 :root[data-theme="dark"],
@@ -49,35 +52,37 @@ html.theme-dark {
   /* Refined Neutral Charcoal Dark Mode (De-noised Bento SaaS aesthetic) */
   --bg-canvas: #09090b;
   --bg-surface: #131317;
-  --bg-surface-hover: #18181e;
+  --bg-surface-hover: #191920;
   --bg-elevated: #1c1c23;
-  --bg-input: #0e0e12;
+  --bg-input: #0e0e13;
   --bg-nav: rgba(12, 12, 16, 0.94);
 
-  --border-subtle: rgba(255, 255, 255, 0.075);
-  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
 
   --text-primary: #fafafa;
-  --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-secondary: #b4b4be;
+  --text-muted: #82828e;
 
-  /* Single disciplined Electric Indigo Accent + Inverted High-Contrast Active Pill */
+  /* Single disciplined Electric Indigo Accent + Tinted Dark Elevated Pill (zero blinding white blocks!) */
   --accent: #7c5cff;
   --accent-hover: #8e73ff;
-  --accent-soft: rgba(124, 92, 255, 0.14);
+  --accent-soft: rgba(124, 92, 255, 0.16);
   --accent-fg: #ffffff;
 
-  --pill-active-bg: #fafafa;
-  --pill-active-fg: #09090b;
+  --pill-active-bg: #272732;
+  --pill-active-fg: #ffffff;
+  --pill-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.12);
 
   --semantic-ok: #22c55e;
-  --semantic-ok-soft: rgba(34, 197, 94, 0.13);
+  --semantic-ok-soft: rgba(34, 197, 94, 0.14);
   --semantic-warn: #f59e0b;
-  --semantic-warn-soft: rgba(245, 158, 11, 0.13);
+  --semantic-warn-soft: rgba(245, 158, 11, 0.14);
   --semantic-err: #f43f5e;
-  --semantic-err-soft: rgba(244, 63, 94, 0.13);
+  --semantic-err-soft: rgba(244, 63, 94, 0.14);
 
   --card-shadow: none;
+  --hero-gradient: linear-gradient(180deg, rgba(124, 92, 255, 0.09) 0%, #131317 65%);
 }
 
 html,
@@ -107,11 +112,50 @@ body,
     user-select: none;
     -webkit-user-select: none;
   }
+  /* Hide clunky desktop scrollbars across ALL mobile scroll containers for native iOS/Android feel */
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
   input,
   textarea,
   [data-selectable="true"] {
     user-select: text;
     -webkit-user-select: text;
+  }
+}
+
+/* Explicit scrollbar-hiding utility (for pill strips & drawers on desktop too) */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Ultra-thin refined scrollbars on desktop */
+@media (min-width: 768px) {
+  ::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(128, 136, 152, 0.25);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(128, 136, 152, 0.42);
   }
 }
 
@@ -168,9 +212,17 @@ body,
   color: var(--text-muted);
 }
 
+.ui-hero-surface {
+  background: var(--hero-gradient);
+  border: 1px solid rgba(91, 70, 245, 0.2);
+  box-shadow: var(--card-shadow);
+}
+
 .ui-pill-active {
   background: var(--pill-active-bg) !important;
   color: var(--pill-active-fg) !important;
+  box-shadow: var(--pill-active-shadow);
+  font-weight: 600;
 }
 
 .ui-pill-active svg,
@@ -181,11 +233,20 @@ body,
 .ui-btn-accent {
   background: var(--accent);
   color: var(--accent-fg);
-  transition: background-color 150ms ease, transform 120ms ease;
+  box-shadow: 0 4px 14px rgba(91, 70, 245, 0.22);
+  transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
 }
 
-.ui-btn-accent:hover {
+.ui-btn-accent:hover:not(:disabled) {
   background: var(--accent-hover);
+}
+
+.ui-btn-accent:disabled {
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  box-shadow: none;
+  border: 1px solid var(--border-subtle);
+  opacity: 1;
 }
 
 .ui-text-primary {

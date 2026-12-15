@@ -226,8 +226,8 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
           </button>
         </div>
 
-        {/* Clean Segmented Navigation */}
-        <div className="shrink-0 px-4 py-2.5 md:px-5 border-b border-[var(--border-subtle)] flex items-center gap-1.5 overflow-x-auto">
+        {/* Clean Segmented Navigation (No clunky horizontal scrollbar!) */}
+        <div className="shrink-0 px-4 py-2.5 md:px-5 border-b border-[var(--border-subtle)] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {[
             { id: 'analytics' as const, label: '学情看板', icon: BarChart3 },
             { id: 'tasks' as const, label: '课堂挑战码', icon: KeyRound },
@@ -283,17 +283,17 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
 
           {/* TAB 1: ANALYTICS */}
           {tab === 'analytics' && analytics && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs ui-text-muted">{analytics.dataNotice}</span>
-                <label className="flex items-center gap-1.5 text-xs ui-text-secondary cursor-pointer shrink-0">
+            <div className="space-y-3.5">
+              <div className="rounded-[12px] ui-elevated px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] ui-text-muted leading-snug">{analytics.dataNotice}</span>
+                <label className="flex items-center gap-1.5 text-xs font-medium ui-text-primary cursor-pointer shrink-0">
                   <input
                     type="checkbox"
                     checked={includeDemoClass}
                     onChange={(e) => setIncludeDemoClass(e.target.checked)}
-                    className="accent-[#7C5CFF]"
+                    className="accent-[#5b46f5]"
                   />
-                  融合 42 人脱敏示范班数据
+                  融合 42 人示范班
                 </label>
               </div>
 
