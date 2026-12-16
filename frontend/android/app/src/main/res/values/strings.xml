@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">数理棋局</string>
+    <string name="title_activity_main">数理棋局</string>
+    <string name="package_name">com.axiom.calculusgambit</string>
+    <string name="custom_url_scheme">com.axiom.calculusgambit</string>
+</resources>

@@ -243,15 +243,23 @@ export function WorldMapView({
     }
   }
 
-  const handleSaveServerBase = () => {
+  const handleSaveServerBase = async () => {
     try {
       const clean = apiBaseDraft.trim().replace(/\/+$/, '')
+      if (clean && !/^https?:\/\//i.test(clean)) {
+        setProfileToast('地址请以 http:// 或 https:// 开头，例如 https://your-domain.com')
+        return
+      }
       if (clean) window.localStorage.setItem('axiom_api_base', clean)
       else window.localStorage.removeItem('axiom_api_base')
-      setProfileToast(clean ? `已保存服务器地址：${clean}，正在重连...` : '已恢复默认同源地址，正在重连...')
+      setProfileToast(clean ? `正在检测连通性：${clean}...` : '已恢复默认内置地址，正在检测连通性...')
+      const health = await api.health()
+      setProfileToast(
+        `✅ 连通成功${health.version ? ` (v${health.version})` : ''} · ${health.sympyReady ? 'SymPy 已就绪' : '后端在线'}`,
+      )
       onRefreshData()
     } catch {
-      setProfileToast('无法写入本地存储，请检查浏览器权限')
+      setProfileToast('⚠️ 已保存地址但暂未连上：请确认后端已启动，且手机与服务处于可访问网络')
     }
   }
 

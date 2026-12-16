@@ -2167,7 +2167,8 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
         }
       >
         <Canvas
-          className="!w-full !h-full block"
+          className="!w-full !h-full !max-w-full block"
+          style={{ width: '100%', height: '100%', maxWidth: '100%' }}
           dpr={highQuality ? (isMobile ? [1.75, 2.25] : [1.5, 2]) : [1, 1.35]}
           shadows
           camera={{ position: isMobile ? [10.6, 12.6, 12.2] : [8.2, 9.6, 9.5], fov: isMobile ? 42 : 38 }}

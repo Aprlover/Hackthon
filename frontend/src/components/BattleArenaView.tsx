@@ -508,7 +508,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
   return (
     <RubberBandViewport>
       <div
-        className={`h-full md:h-auto w-full ${
+        className={`h-full md:h-auto w-full max-w-full min-w-0 overflow-x-hidden ${
           theaterMode ? 'md:max-w-7xl' : 'md:max-w-5xl'
         } mx-auto px-2.5 md:px-5 pt-1.5 pb-1 md:py-4 flex flex-col md:block gap-2 md:space-y-3.5 transition-all duration-300 safe-top safe-bottom`}
       >
@@ -648,7 +648,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
         </div>
 
         {/* Standard 8x8 Luxury 3D Axiom Chessboard (Flex-fills center viewport on mobile for razor-sharp view!) */}
-        <div className="flex-1 min-h-[230px] md:flex-none md:min-h-0">
+        <div className="w-full max-w-full min-w-0 flex-1 min-h-[230px] md:flex-none md:min-h-0 overflow-hidden">
           <AxiomBoard3D
             battleId={battle.battleId}
             regionId={story?.worldId || 'axiom'}

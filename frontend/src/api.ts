@@ -122,6 +122,7 @@ export const api = {
     req<{
       status: string
       version: string
+      sympyReady?: boolean
       visionConfigured: boolean
       visionModel: string
       imageGenConfigured?: boolean
