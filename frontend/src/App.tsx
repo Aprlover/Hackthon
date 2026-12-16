@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { api, getApiBaseUrl } from './api'
+import { AppUpdateBanner } from './components/AppUpdateBanner'
 import { WorldMapView } from './components/WorldMapView'
 import type { BattleState, PresetSummary, ProfileSummary, WorldInfo, WrongNotebookItem } from './types'
 
@@ -52,7 +53,9 @@ export default function App() {
 
   if (bootError) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 ui-canvas">
+      <>
+        <AppUpdateBanner />
+        <div className="min-h-screen flex items-center justify-center p-6 ui-canvas">
         <div className="max-w-md w-full ui-surface rounded-2xl p-6 text-center space-y-3.5">
           <div className="text-base font-bold ui-text-primary">后端服务未连接</div>
           <p className="text-xs ui-text-secondary leading-relaxed">{bootError}</p>
@@ -89,6 +92,7 @@ export default function App() {
           </button>
         </div>
       </div>
+      </>
     )
   }
 
@@ -114,14 +118,17 @@ export default function App() {
   }
 
   return (
-    <WorldMapView
-      worlds={worlds}
-      presets={presets}
-      profile={profile}
-      wrongNotebook={wrongNotebook}
-      apiHealth={apiHealth}
-      onStartBattle={(b) => setActiveBattle(b)}
-      onRefreshData={() => void refreshData()}
-    />
+    <>
+      <AppUpdateBanner />
+      <WorldMapView
+        worlds={worlds}
+        presets={presets}
+        profile={profile}
+        wrongNotebook={wrongNotebook}
+        apiHealth={apiHealth}
+        onStartBattle={(b) => setActiveBattle(b)}
+        onRefreshData={() => void refreshData()}
+      />
+    </>
   )
 }

@@ -33,6 +33,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, getApiBaseUrl } from '../api'
+import { getInstalledAppVersion, triggerManualUpdateCheck } from '../utils/appUpdater'
 import { getDomainById, type DomainMapNode } from '../data/axiomverseDomains'
 import { AXIOM_CAMPAIGN_ACTS } from '../data/storyScripts'
 import type {
@@ -160,7 +161,14 @@ export function WorldMapView({
   // Profile server config state (APK / LAN switch)
   const [showServerConfig, setShowServerConfig] = useState(false)
   const [apiBaseDraft, setApiBaseDraft] = useState(() => getApiBaseUrl())
+  const [appVerLabel, setAppVerLabel] = useState('v5.2.0')
   const [profileToast, setProfileToast] = useState<string | null>(null)
+
+  useEffect(() => {
+    void getInstalledAppVersion().then((v) => {
+      setAppVerLabel(`v${v.versionName} (Build #${v.versionCode})`)
+    })
+  }, [])
 
   // Parse ?join=XXXXXX scanned from Teacher's World Boss QR projection!
   useEffect(() => {
@@ -1365,6 +1373,24 @@ export function WorldMapView({
                     </div>
                   )}
                 </div>
+
+                {/* In-App APK Auto-Update Check */}
+                <button
+                  type="button"
+                  onClick={() => triggerManualUpdateCheck()}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Download className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold ui-text-primary">检查 APK 新版本 · 一键更新</div>
+                      <div className="text-[11px] ui-text-muted truncate">
+                        当前 {appVerLabel} · 有新版自动弹窗推送
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 ui-text-muted shrink-0" />
+                </button>
 
                 {/* Compliance, Prototype Scope & Open-Source Licenses */}
                 <button

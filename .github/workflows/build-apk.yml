@@ -16,6 +16,9 @@ on:
       - 'frontend/**'
       - '.github/workflows/build-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
@@ -24,6 +27,18 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Compute monotonic APK version metadata
+        run: |
+          VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))
+          VERSION_NAME="5.2.${GITHUB_RUN_NUMBER}"
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          COMMIT_MSG=$(git log -1 --pretty=%s | tr '"' "'" | head -c 140)
+          echo "APP_VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "APP_BUILD_COMMIT=${SHORT_SHA}" >> "$GITHUB_ENV"
+          echo "APP_RELEASE_NOTES=${COMMIT_MSG}" >> "$GITHUB_ENV"
+          echo "Resolved APK version: v${VERSION_NAME} (versionCode=${VERSION_CODE}, sha=${SHORT_SHA})"
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -54,29 +69,72 @@ jobs:
         working-directory: frontend
         env:
           VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.AXIOM_API_BASE_URL || 'http://10.106.14.88:8000' }}
+          VITE_APP_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
+          VITE_APP_VERSION_NAME: ${{ env.APP_VERSION_NAME }}
+          VITE_APP_BUILD_COMMIT: ${{ env.APP_BUILD_COMMIT }}
         run: |
-          echo "Building APK with VITE_API_BASE_URL=$VITE_API_BASE_URL"
+          echo "Building APK with VITE_API_BASE_URL=$VITE_API_BASE_URL, v$VITE_APP_VERSION_NAME (#$VITE_APP_VERSION_CODE)"
           npm run build
 
       - name: Sync Capacitor Android project
         working-directory: frontend
         run: npx cap sync android
 
-      - name: Assemble Android Debug APK (directly installable)
+      - name: Assemble Android Debug APK (consistent hackathon debug signature for in-place OTA updates)
         working-directory: frontend/android
+        env:
+          APP_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
+          APP_VERSION_NAME: ${{ env.APP_VERSION_NAME }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Rename APK for easy installation
+      - name: Prepare APK and version.json manifest
         run: |
           mkdir -p apk-out
           cp frontend/android/app/build/outputs/apk/debug/app-debug.apk apk-out/calculus-gambit-android.apk
-          ls -lh apk-out/calculus-gambit-android.apk
+          python3 - <<'PY'
+          import datetime, json, os
+          manifest = {
+              "versionCode": int(os.environ["APP_VERSION_CODE"]),
+              "versionName": os.environ["APP_VERSION_NAME"],
+              "buildCommit": os.environ["APP_BUILD_COMMIT"],
+              "publishedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "notes": os.environ["APP_RELEASE_NOTES"],
+              "apkUrl": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/latest-apk/calculus-gambit-android.apk",
+          }
+          with open("apk-out/version.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+          with open("apk-out/release-notes.md", "w", encoding="utf-8") as f:
+              f.write(
+                  f"## 数理棋局 Android 最新版 v{manifest['versionName']} (Build #{manifest['versionCode']})\n\n"
+                  f"- 本次更新：{manifest['notes']}\n"
+                  f"- 提交号：`{manifest['buildCommit']}`\n\n"
+                  f"```json\n{json.dumps(manifest, ensure_ascii=False, indent=2)}\n```\n"
+              )
+          PY
+          ls -lh apk-out/
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: calculus-gambit-apk
-          path: apk-out/calculus-gambit-android.apk
+          path: |
+            apk-out/calculus-gambit-android.apk
+            apk-out/version.json
           retention-days: 30
+
+      - name: Publish rolling latest-apk GitHub Release for in-app one-tap updates
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view latest-apk >/dev/null 2>&1; then
+            gh release upload latest-apk apk-out/calculus-gambit-android.apk apk-out/version.json --clobber
+            gh release edit latest-apk \
+              --title "数理棋局 Android 最新版 v${APP_VERSION_NAME}" \
+              --notes-file apk-out/release-notes.md
+          else
+            gh release create latest-apk apk-out/calculus-gambit-android.apk apk-out/version.json \
+              --title "数理棋局 Android 最新版 v${APP_VERSION_NAME}" \
+              --notes-file apk-out/release-notes.md
+          fi

@@ -1,0 +1,272 @@
+package com.axiom.calculusgambit;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.Settings;
+
+import androidx.core.content.FileProvider;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.BufferedInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+@CapacitorPlugin(name = "AppUpdater")
+public class AppUpdaterPlugin extends Plugin {
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private volatile boolean isDownloading = false;
+
+    @PluginMethod
+    public void getAppVersion(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            PackageManager pm = ctx.getPackageManager();
+            PackageInfo info = pm.getPackageInfo(ctx.getPackageName(), 0);
+            long versionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? info.getLongVersionCode()
+                : (long) info.versionCode;
+
+            JSObject ret = new JSObject();
+            ret.put("versionCode", versionCode);
+            ret.put("versionName", info.versionName != null ? info.versionName : "5.2.0");
+            ret.put("packageName", ctx.getPackageName());
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("Failed to read app version: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void canInstallPackages(PluginCall call) {
+        boolean allowed = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            allowed = getContext().getPackageManager().canRequestPackageInstalls();
+        }
+        JSObject ret = new JSObject();
+        ret.put("allowed", allowed);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openInstallPermissionSettings(PluginCall call) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                intent.setData(Uri.parse("package:" + getContext().getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Unable to open install permission settings: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void downloadAndInstall(PluginCall call) {
+        final String primaryUrl = call.getString("url", "").trim();
+        final String fallbackUrl = call.getString("fallbackUrl", "").trim();
+
+        if (primaryUrl.isEmpty()) {
+            call.reject("Missing APK download URL");
+            return;
+        }
+        if (isDownloading) {
+            call.reject("更新包正在下载中，请稍候");
+            return;
+        }
+
+        // Check Android 8+ unknown-sources permission before downloading
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (!getContext().getPackageManager().canRequestPackageInstalls()) {
+                try {
+                    Intent permIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                    permIntent.setData(Uri.parse("package:" + getContext().getPackageName()));
+                    permIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    getContext().startActivity(permIntent);
+                } catch (Exception ignored) {
+                }
+                JSObject ret = new JSObject();
+                ret.put("status", "needs_permission");
+                ret.put("message", "请先开启「允许安装来自此来源的应用」，返回后再次点击一键更新");
+                call.resolve(ret);
+                return;
+            }
+        }
+
+        isDownloading = true;
+        executor.execute(() -> {
+            try {
+                File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (dir == null) {
+                    dir = getContext().getCacheDir();
+                }
+                if (!dir.exists()) {
+                    dir.mkdirs();
+                }
+                File outFile = new File(dir, "calculus-gambit-update.apk");
+                if (outFile.exists()) {
+                    outFile.delete();
+                }
+
+                Exception lastErr = null;
+                boolean ok = false;
+                String[] candidates = fallbackUrl.isEmpty()
+                    ? new String[]{ primaryUrl }
+                    : new String[]{ primaryUrl, fallbackUrl };
+
+                for (String targetUrl : candidates) {
+                    try {
+                        downloadFileWithRedirects(targetUrl, outFile);
+                        if (isValidApkFile(outFile)) {
+                            ok = true;
+                            break;
+                        } else {
+                            lastErr = new Exception("下载文件校验失败（非有效 APK 包）");
+                            outFile.delete();
+                        }
+                    } catch (Exception e) {
+                        lastErr = e;
+                        if (outFile.exists()) {
+                            outFile.delete();
+                        }
+                    }
+                }
+
+                if (!ok) {
+                    String msg = lastErr != null ? lastErr.getMessage() : "网络下载失败";
+                    call.reject("更新包下载失败：" + msg);
+                    return;
+                }
+
+                launchApkInstaller(outFile);
+                JSObject ret = new JSObject();
+                ret.put("status", "installing");
+                ret.put("path", outFile.getAbsolutePath());
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("自动更新失败：" + e.getMessage());
+            } finally {
+                isDownloading = false;
+            }
+        });
+    }
+
+    private void downloadFileWithRedirects(String startUrl, File outFile) throws Exception {
+        String currentUrl = startUrl;
+        HttpURLConnection conn = null;
+        int redirects = 0;
+
+        while (redirects < 6) {
+            URL url = new URL(currentUrl);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(12000);
+            conn.setReadTimeout(25000);
+            conn.setRequestProperty("User-Agent", "CalculusGambit-Android-Updater/5.2");
+            int code = conn.getResponseCode();
+
+            if (code == HttpURLConnection.HTTP_MOVED_PERM
+                || code == HttpURLConnection.HTTP_MOVED_TEMP
+                || code == HttpURLConnection.HTTP_SEE_OTHER
+                || code == 307
+                || code == 308) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.isEmpty()) {
+                    throw new Exception("重定向地址为空");
+                }
+                URL next = new URL(url, location);
+                currentUrl = next.toExternalForm();
+                redirects++;
+                continue;
+            }
+
+            if (code < 200 || code >= 300) {
+                conn.disconnect();
+                throw new Exception("HTTP " + code);
+            }
+            break;
+        }
+
+        if (conn == null) {
+            throw new Exception("无法建立下载连接");
+        }
+
+        long totalBytes = conn.getContentLengthLong();
+        try (InputStream in = new BufferedInputStream(conn.getInputStream());
+             FileOutputStream fos = new FileOutputStream(outFile)) {
+            byte[] buf = new byte[16384];
+            long downloaded = 0;
+            long lastNotify = 0;
+            int read;
+
+            while ((read = in.read(buf)) != -1) {
+                fos.write(buf, 0, read);
+                downloaded += read;
+                long now = System.currentTimeMillis();
+                if (now - lastNotify >= 180) {
+                    lastNotify = now;
+                    emitProgress(downloaded, totalBytes);
+                }
+            }
+            fos.flush();
+            emitProgress(downloaded, totalBytes > 0 ? totalBytes : downloaded);
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private void emitProgress(long downloaded, long total) {
+        int pct = total > 0 ? (int) Math.min(100, (downloaded * 100L) / total) : -1;
+        JSObject data = new JSObject();
+        data.put("percent", pct);
+        data.put("downloadedBytes", downloaded);
+        data.put("totalBytes", total);
+        notifyListeners("downloadProgress", data);
+    }
+
+    private boolean isValidApkFile(File file) {
+        if (!file.exists() || file.length() < 512 * 1024) {
+            return false;
+        }
+        try (FileInputStream fis = new FileInputStream(file)) {
+            int b0 = fis.read();
+            int b1 = fis.read();
+            // APK is a ZIP archive starting with "PK" (0x50, 0x4B)
+            return b0 == 0x50 && b1 == 0x4B;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void launchApkInstaller(File apkFile) {
+        Context ctx = getContext();
+        Uri contentUri = FileProvider.getUriForFile(
+            ctx,
+            ctx.getPackageName() + ".fileprovider",
+            apkFile
+        );
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(contentUri, "application/vnd.android.package-archive");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(intent);
+    }
+}
