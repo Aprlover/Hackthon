@@ -1226,16 +1226,43 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
           />
         )}
 
-        {/* 8–10s Animated 2D Character Execution Finisher */}
-        {showFinisher && (
-          <ExecutionFinisher
-            totalSolved={battle.totalProblems}
-            maxCombo={settlement?.maxCombo || Math.max(battle.maxCombo, battle.totalProblems)}
-            episodeTitle={story?.episodeTitle || battle.title}
-            speedMode={speedMode}
-            onDone={() => setShowFinisher(false)}
-          />
-        )}
+        {/* 8–11s Animated 2D Character Execution Finisher synced to real battle problem count */}
+        {showFinisher && (() => {
+          const typeShortMap: Record<string, string> = {
+            derivative: '求导',
+            higher_derivative: '高阶导',
+            monotonicity_extrema: '极值',
+            concavity_inflection: '拐点',
+            definite_integral: '定积分',
+            indefinite_integral: '不定积分',
+            limit: '极限',
+          }
+          const totalQ = Math.max(1, battle.problems.length || battle.totalProblems)
+          const solvedQ = settlement?.triggerFullExecution
+            ? totalQ
+            : settlement
+              ? Math.max(1, battle.problems.filter((p) => p.status === 'solved' && !p.redMark).length)
+              : totalQ
+          const comboQ = settlement?.maxCombo
+            ? Math.min(totalQ, Math.max(solvedQ, settlement.maxCombo))
+            : Math.max(battle.maxCombo, solvedQ)
+          const problemSummaries = battle.problems.map((p, idx) => ({
+            index: p.originalNumber || idx + 1,
+            topicLabel: typeShortMap[p.problemType] || '微积分',
+            pieceName: p.pieceName,
+          }))
+          return (
+            <ExecutionFinisher
+              totalSolved={solvedQ}
+              totalProblems={totalQ}
+              maxCombo={comboQ}
+              episodeTitle={story?.episodeTitle || battle.title}
+              problemSummaries={problemSummaries}
+              speedMode={speedMode}
+              onDone={() => setShowFinisher(false)}
+            />
+          )
+        })()}
 
         {/* 4-Panel Story-Aware Click-to-Advance Failure Comic */}
         {showFailureComic && (

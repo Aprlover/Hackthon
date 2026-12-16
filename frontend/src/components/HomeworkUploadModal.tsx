@@ -1,7 +1,21 @@
-import { AlertTriangle, BookOpen, Camera, CheckCircle2, Crop, Edit3, Eraser, ShieldCheck, Trash2, X } from 'lucide-react'
+import {
+  Activity,
+  AlertTriangle,
+  BookOpen,
+  Camera,
+  CheckCircle2,
+  Coffee,
+  Crop,
+  Edit3,
+  Eraser,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api'
+import { AXIOMVERSE_DOMAINS, getDomainById } from '../data/axiomverseDomains'
 import type {
   BattleMode,
   BattleState,
@@ -15,6 +29,7 @@ import {
   normalizeHumanInputToSympy,
   sympyToEditableHuman,
 } from '../utils/mathFormat'
+import { loadTeaHouseNickname, loadTeaHousePosts, saveTeaHousePosts } from '../utils/teahouseStore'
 import { saveArchivedNote } from '../utils/v5LearningStore'
 import { MathLatex } from './MathLatex'
 
@@ -27,6 +42,9 @@ interface CropRect {
 
 interface Props {
   initialMode?: BattleMode
+  initialWorldId?: string
+  onOpenMotionLab?: () => void
+  onJumpTeaHouse?: () => void
   onClose: () => void
   onBattleCreated: (battle: BattleState) => void
 }
@@ -45,7 +63,18 @@ const TYPE_OPTIONS: { value: ProblemType; label: string }[] = [
  * Entry A: Homework Adventure upload with client-side canvas privacy blackout (遮挡姓名学号),
  * 1s editable formula/type/bounds confirm bar, and honest Unsupported Problems display.
  */
-export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBattleCreated }: Props) {
+export function HomeworkUploadModal({
+  initialMode = 'challenge',
+  initialWorldId = 'axiom',
+  onOpenMotionLab,
+  onJumpTeaHouse,
+  onClose,
+  onBattleCreated,
+}: Props) {
+  const [selectedWorldId, setSelectedWorldId] = useState<string>(initialWorldId)
+  const [subjectTitleDraft, setSubjectTitleDraft] = useState('')
+  const [subjectNoteDraft, setSubjectNoteDraft] = useState('')
+  const [subjectSavedMsg, setSubjectSavedMsg] = useState<string | null>(null)
   const [uploadKind, setUploadKind] = useState<'homework' | 'notes'>('homework')
   const [step, setStep] = useState<'upload' | 'confirm'>('upload')
   const [imgSrc, setImgSrc] = useState<string | null>(null)
@@ -350,12 +379,14 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
               ) : (
                 <Camera className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} strokeWidth={1.9} />
               )}
-              {uploadKind === 'notes' ? '拍自有笔记 / 板书提炼微教材' : '拍照上传高数作业'}
+              {uploadKind === 'notes' ? '拍自有笔记 / 板书提炼微教材' : '全科拍照识题 / 笔记归档'}
             </h2>
             <p className="text-xs ui-text-muted mt-0.5">
-              {uploadKind === 'notes'
-                ? '将课堂笔记或公开板书提炼为公式要点卡，并生成可验算练习题'
-                : '支持一阶/高阶求导、极值、拐点、定积分、不定积分与极限 7 大题型自动验算'}
+              {selectedWorldId === 'axiom'
+                ? uploadKind === 'notes'
+                  ? '将课堂笔记或公开板书提炼为公式要点卡，并生成可验算练习题'
+                  : '数学支持一阶/高阶求导、极值、拐点、定积分、不定积分与极限 7 大题型 SymPy 自动验算'
+                : `已切换至「${getDomainById(selectedWorldId).subject} · ${getDomainById(selectedWorldId).name}」：支持隐私涂黑归档至资料库或分享到弈理茶馆`}
             </p>
           </div>
           <button
@@ -367,8 +398,65 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
           </button>
         </div>
 
-        {/* Mode Switcher: Homework vs Notes/Blackboard */}
+        {/* 9-Subject Selector Bar (All Axiomverse Domains!) */}
         {step === 'upload' && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {AXIOMVERSE_DOMAINS.map((d) => {
+                const active = selectedWorldId === d.worldId
+                return (
+                  <button
+                    key={d.worldId}
+                    type="button"
+                    onClick={() => {
+                      setSelectedWorldId(d.worldId)
+                      setError(null)
+                      setSubjectSavedMsg(null)
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer transition border ${
+                      active ? 'text-white border-transparent shadow-xs' : 'ui-text-secondary border-[var(--border-subtle)] hover:ui-text-primary'
+                    }`}
+                    style={active ? { background: d.accent } : { background: 'var(--bg-elevated)' }}
+                  >
+                    {d.subject}
+                    {d.worldId === 'axiom' ? ' · 验算' : ''}
+                  </button>
+                )
+              })}
+            </div>
+
+            {selectedWorldId !== 'axiom' && (
+              <div
+                className="rounded-[11px] px-3 py-2 text-[11px] leading-relaxed border border-[var(--border-subtle)] flex items-center justify-between gap-2"
+                style={{ background: 'var(--bg-elevated)' }}
+              >
+                <span className="ui-text-secondary">
+                  <strong style={{ color: getDomainById(selectedWorldId).accent }}>
+                    {getDomainById(selectedWorldId).subject}拍照模式：
+                  </strong>
+                  可涂黑隐私并归档至「学习资料」或一键分享至「弈理茶馆」（学科自动判题引擎将于 v6 陆续开放）。
+                </span>
+                {selectedWorldId === 'entropy' && onOpenMotionLab && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose()
+                      onOpenMotionLab()
+                    }}
+                    className="px-2.5 py-1 rounded-full text-[10px] font-bold text-white shrink-0 flex items-center gap-1 cursor-pointer"
+                    style={{ background: '#ea580c' }}
+                  >
+                    <Activity className="w-3 h-3" />
+                    实感实验
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Mode Switcher: Homework vs Notes/Blackboard (Math full OCR mode) */}
+        {step === 'upload' && selectedWorldId === 'axiom' && (
           <div
             className="p-0.5 rounded-[10px] grid grid-cols-2 border border-[var(--border-subtle)]"
             style={{ background: 'var(--bg-elevated)' }}
@@ -582,31 +670,155 @@ export function HomeworkUploadModal({ initialMode = 'challenge', onClose, onBatt
                   </div>
                 )}
 
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={extracting || !privacyChecked || (uploadKind === 'notes' && !copyrightChecked)}
-                    onClick={handleExtract}
-                    className="flex-1 h-10 rounded-[10px] ui-btn-accent font-semibold text-xs cursor-pointer disabled:opacity-40"
-                  >
-                    {extracting
-                      ? uploadKind === 'notes'
-                        ? '正在提炼板书知识点...'
-                        : '多模态识图拆题中...'
-                      : uploadKind === 'notes'
-                        ? '提炼微教材要点与练习题'
-                        : cropRect
-                          ? '识别框选的多道题目'
-                          : '识别并拆分作业题目'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => (uploadKind === 'notes' ? void loadDemoNotesSheet() : loadDemoHomeworkSheet())}
-                    className="h-10 px-3.5 rounded-[10px] ui-surface-interactive text-xs ui-text-secondary hover:ui-text-primary cursor-pointer"
-                  >
-                    跳过并用示例
-                  </button>
-                </div>
+                {selectedWorldId !== 'axiom' ? (
+                  <div className="space-y-2.5">
+                    {subjectSavedMsg && (
+                      <div
+                        className="rounded-[10px] px-3 py-2 text-xs font-semibold flex items-center justify-between gap-2"
+                        style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          {subjectSavedMsg}
+                        </span>
+                        {onJumpTeaHouse && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose()
+                              onJumpTeaHouse()
+                            }}
+                            className="underline text-[11px] font-bold cursor-pointer shrink-0"
+                          >
+                            去茶馆查看 →
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-2">
+                      <input
+                        type="text"
+                        value={subjectTitleDraft}
+                        onChange={(e) => setSubjectTitleDraft(e.target.value)}
+                        maxLength={40}
+                        placeholder={`给这份${getDomainById(selectedWorldId).subject}作业/笔记起个标题（可选）`}
+                        className="w-full px-3 py-2 rounded-[10px] ui-input text-xs"
+                      />
+                      <textarea
+                        value={subjectNoteDraft}
+                        onChange={(e) => setSubjectNoteDraft(e.target.value)}
+                        rows={2}
+                        maxLength={240}
+                        placeholder="写一句核心考点、解题思路或错因备忘（可选）"
+                        className="w-full px-3 py-2 rounded-[10px] ui-input text-xs resize-none"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={!privacyChecked}
+                        onClick={() => {
+                          const dom = getDomainById(selectedWorldId)
+                          const cleanTitle =
+                            subjectTitleDraft.trim() || `[${dom.subject}] 拍照作业与笔记归档`
+                          const summary =
+                            subjectNoteDraft.trim() ||
+                            `已通过全科拍照工具完成隐私涂黑并归档至「${dom.subject} · ${dom.name}」复习清单。`
+                          saveArchivedNote({
+                            title: cleanTitle,
+                            keyPoints: [
+                              {
+                                heading: `${dom.subject}核心记录`,
+                                formulaLatex: '',
+                                summary,
+                                commonTrap: `${dom.subject}复习归档 · 建议结合原图对照核验`,
+                              },
+                            ],
+                            suggestedProblems: [],
+                            notice: `${dom.subject}专属学科自动判题引擎将于 v6 开放，当前已安全归档至本机资料库。`,
+                          })
+                          setSubjectSavedMsg(`已归档「${cleanTitle}」至学习资料！`)
+                        }}
+                        className="h-10 rounded-[10px] ui-btn-accent font-semibold text-xs cursor-pointer disabled:opacity-40"
+                      >
+                        归档至本机「学习资料」
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!privacyChecked}
+                        onClick={() => {
+                          const dom = getDomainById(selectedWorldId)
+                          const cleanTitle =
+                            subjectTitleDraft.trim() || `[${dom.subject}] 我的笔记与避坑记录`
+                          const summary =
+                            subjectNoteDraft.trim() ||
+                            `来自「${dom.subject} · ${dom.name}」的实拍手写笔记，欢迎各位棋友一起交流妙招！`
+                          let thumbUrl: string | undefined
+                          if (canvasRef.current) {
+                            try {
+                              thumbUrl = canvasRef.current.toDataURL('image/jpeg', 0.68)
+                            } catch {
+                              thumbUrl = undefined
+                            }
+                          }
+                          const existing = loadTeaHousePosts()
+                          const now = new Date()
+                          const hh = String(now.getHours()).padStart(2, '0')
+                          const mm = String(now.getMinutes()).padStart(2, '0')
+                          saveTeaHousePosts([
+                            {
+                              id: `photo-${Date.now()}`,
+                              author: loadTeaHouseNickname() || '阿克西姆棋手',
+                              topic: 'general',
+                              title: cleanTitle,
+                              content: summary,
+                              imageDataUrl: thumbUrl,
+                              likes: 1,
+                              likedByMe: true,
+                              createdAt: `今天 ${hh}:${mm}`,
+                              isMine: true,
+                            },
+                            ...existing,
+                          ])
+                          setSubjectSavedMsg('已带图投递到「弈理茶馆」！')
+                        }}
+                        className="h-10 rounded-[10px] ui-surface-interactive font-semibold text-xs ui-text-primary flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+                      >
+                        <Coffee className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                        <span>带图投递至「弈理茶馆」</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={extracting || !privacyChecked || (uploadKind === 'notes' && !copyrightChecked)}
+                      onClick={handleExtract}
+                      className="flex-1 h-10 rounded-[10px] ui-btn-accent font-semibold text-xs cursor-pointer disabled:opacity-40"
+                    >
+                      {extracting
+                        ? uploadKind === 'notes'
+                          ? '正在提炼板书知识点...'
+                          : '多模态识图拆题中...'
+                        : uploadKind === 'notes'
+                          ? '提炼微教材要点与练习题'
+                          : cropRect
+                            ? '识别框选的多道题目'
+                            : '识别并拆分作业题目'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (uploadKind === 'notes' ? void loadDemoNotesSheet() : loadDemoHomeworkSheet())}
+                      className="h-10 px-3.5 rounded-[10px] ui-surface-interactive text-xs ui-text-secondary hover:ui-text-primary cursor-pointer"
+                    >
+                      跳过并用示例
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

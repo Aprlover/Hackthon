@@ -2,10 +2,18 @@ import { useEffect, useRef, useState } from 'react'
 import type { SpeedMode } from '../types'
 import { soundEngine } from '../utils/soundEngine'
 
+export interface FinisherProblemSummary {
+  index: number
+  topicLabel: string
+  pieceName?: string
+}
+
 interface Props {
   totalSolved: number
+  totalProblems: number
   maxCombo: number
   episodeTitle: string
+  problemSummaries?: FinisherProblemSummary[]
   speedMode: SpeedMode
   onDone: () => void
 }
@@ -306,13 +314,299 @@ function createFeathers(w: number, h: number): Feather[] {
   return out
 }
 
+const VIDEO_CG_SRC = '/assets/finisher_execution_720p.mp4'
+const VIDEO_HUD_TRIGGER_SEC = 9.05
+
 /**
- * 8-Beat Cinema-Grade Anime Sakuga Execution Finisher: 「公理天罚 · CHECKMATE+」
- * Built on the 12 Principles of Animation (Anticipation, Squash & Stretch, Arcs, Follow-Through,
- * Hitstop Vacuum, RGB Chromatic Impact Frames, Pop-Art Halftone Climax & Over-the-Shoulder Finale).
- * 60fps HTML5 Canvas VFX + 4 cohesive 2D cel-shaded illustrations of our silver-cyan girl protagonist.
+ * Primary Cinema CG Video Execution Finisher: 「公理天罚 · CHECKMATE+」
+ * Plays the custom 9:16 2D lineless anime duel CG (with 90ms B&W hitstop, RGB impact frames,
+ * vermilion pop-art 4-panel explosion & hair-wipe lookback) and overlays live dynamic stats
+ * cleanly during the final lookback hold. Falls back automatically to CanvasFallbackFinisher
+ * if a device cannot decode MP4.
  */
-export function ExecutionFinisher({ totalSolved, maxCombo, episodeTitle, speedMode, onDone }: Props) {
+function CinemaVideoFinisher({
+  totalSolved,
+  totalProblems,
+  maxCombo,
+  episodeTitle,
+  problemSummaries,
+  speedMode,
+  onDone,
+  onFallback,
+}: Props & { onFallback: () => void }) {
+  const safeTotal = Math.max(1, totalProblems || totalSolved || 1)
+  const safeSolved = Math.max(0, Math.min(safeTotal, totalSolved || safeTotal))
+  const isAllClear = safeSolved >= safeTotal
+  const visibleBadges = (problemSummaries || []).slice(0, 5)
+  const extraBadgeCount = Math.max(0, (problemSummaries?.length || 0) - visibleBadges.length)
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const [showHud, setShowHud] = useState(false)
+  const [showStats, setShowStats] = useState(false)
+  const [ended, setEnded] = useState(false)
+  const [isMutedFallback, setIsMutedFallback] = useState(false)
+  const hudTimerRef = useRef<number | null>(null)
+
+  const onFallbackRef = useRef(onFallback)
+  onFallbackRef.current = onFallback
+  const initSpeedRef = useRef(speedMode)
+
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    v.playbackRate = speedMode === '2x' ? 1.5 : 1.0
+  }, [speedMode])
+
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    v.playbackRate = initSpeedRef.current === '2x' ? 1.5 : 1.0
+    v.muted = false
+    const playPromise = v.play()
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        // Browser autoplay policy blocked unmuted audio -> seamlessly retry muted with unmute pill
+        v.muted = true
+        setIsMutedFallback(true)
+        v.play().catch(() => {
+          onFallbackRef.current()
+        })
+      })
+    }
+    return () => {
+      if (hudTimerRef.current !== null) window.clearTimeout(hudTimerRef.current)
+    }
+  }, [])
+
+  const revealHud = () => {
+    if (!showHud) {
+      setShowHud(true)
+      hudTimerRef.current = window.setTimeout(() => setShowStats(true), 220)
+    }
+  }
+
+  return (
+    <div
+      onClick={() => {
+        if (showStats || ended) onDone()
+      }}
+      className="fixed inset-0 z-50 bg-[#03050c] flex items-center justify-center overflow-hidden select-none"
+    >
+      {/* Top-left subtle Unmute pill (only shown if browser forced muted autoplay) */}
+      {isMutedFallback && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            const v = videoRef.current
+            if (v) {
+              v.muted = false
+              v.volume = 1
+            }
+            setIsMutedFallback(false)
+          }}
+          className="absolute top-3.5 left-3.5 sm:top-4 sm:left-4 z-50 px-3 py-1.5 rounded-full bg-black/75 hover:bg-black/95 border border-cyan-300/45 text-[11px] sm:text-xs font-semibold text-cyan-200 hover:text-white backdrop-blur-md cursor-pointer transition"
+        >
+          🔇 开启处决音效
+        </button>
+      )}
+
+      {/* Top-right subtle Skip button */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          onDone()
+        }}
+        className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-50 px-3 py-1.5 rounded-full bg-black/70 hover:bg-black/90 border border-white/25 text-[11px] sm:text-xs text-slate-200 hover:text-white backdrop-blur-md cursor-pointer transition"
+      >
+        跳过处决 ⏭
+      </button>
+
+      {/* Atmospheric ambient glow flanking 9:16 cinema column on wide desktop screens */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none hidden sm:block absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(34,211,238,0.16)_0%,rgba(6,11,24,0.92)_58%,#03050c_100%)]"
+      />
+
+      {/* Responsive 9:16 full-bleed mobile / centered cinema theater column on desktop */}
+      <div className="relative w-full h-full sm:w-auto sm:h-full sm:aspect-[9/16] max-w-full overflow-hidden bg-black sm:shadow-[0_0_80px_rgba(34,211,238,0.22)]">
+        <video
+          ref={videoRef}
+          src={VIDEO_CG_SRC}
+          playsInline
+          preload="auto"
+          onTimeUpdate={(e) => {
+            if (e.currentTarget.currentTime >= VIDEO_HUD_TRIGGER_SEC) {
+              revealHud()
+            }
+          }}
+          onEnded={() => {
+            setEnded(true)
+            revealHud()
+          }}
+          onError={() => onFallback()}
+          className="w-full h-full object-cover"
+        />
+
+        {/* Live Dynamic Slanted RPG Finisher HUD (appears cleanly at 9.05s lookback smile) */}
+        {showHud && (
+          <div className="absolute inset-0 z-30 flex flex-col justify-between pointer-events-none safe-top safe-bottom">
+            {/* Subtle readability bottom vignette */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-black/92 via-black/40 to-transparent" />
+
+            {/* Top Subtle Closing Quote */}
+            <div className="relative pt-12 sm:pt-7 px-3.5 flex justify-center">
+              <div className="w-full max-w-md rounded-xl bg-black/68 border border-cyan-300/35 px-3.5 py-2 backdrop-blur-md text-center animate-dialogue-rise">
+                <div className="text-[10px] tracking-[0.26em] text-amber-300 font-bold uppercase truncate">
+                  AXIOM RESTORED · {episodeTitle}
+                </div>
+                <div className="text-xs sm:text-sm text-cyan-50 font-semibold mt-0.5">
+                  「公理归位，黑王谬误已彻底清算。」
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Slanted Finisher Plate + Live Dynamic Stats + Continue */}
+            <div className="relative px-3.5 sm:px-5 pb-6 sm:pb-7 flex flex-col gap-2.5">
+              {/* Solved Question Pills synced to actual battle problems */}
+              {visibleBadges.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 animate-dialogue-rise">
+                  {visibleBadges.map((b) => (
+                    <span
+                      key={b.index}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-black/78 border border-cyan-300/40 text-[10px] font-bold text-cyan-100 backdrop-blur-sm"
+                    >
+                      <span className="text-emerald-400">✓</span>
+                      <span>
+                        第{b.index}题·{b.topicLabel}
+                      </span>
+                    </span>
+                  ))}
+                  {extraBadgeCount > 0 && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded bg-black/78 border border-amber-300/45 text-[10px] font-bold text-amber-200 backdrop-blur-sm">
+                      +{extraBadgeCount}题全破
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Row 1: Slanted [斩杀] 4-Point Star Plate */}
+              <div className="animate-finisher-plate-slam">
+                <div className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-gradient-to-r from-[#ff5a1f] to-[#f59e0b] text-white text-[11px] font-black tracking-widest shadow-[3px_3px_0_#000000] ml-3 mb-1">
+                  <span>斩杀</span>
+                  <span className="opacity-90">
+                    · {isAllClear ? `${safeTotal}题全对` : `${safeSolved}/${safeTotal}题`}
+                  </span>
+                </div>
+
+                <div className="relative flex items-center gap-2.5 bg-black/92 border-y-2 border-l-4 border-[#ff6b2b] pl-3 pr-5 py-2.5 shadow-[6px_6px_0_rgba(34,211,238,0.45)]">
+                  <svg
+                    viewBox="0 0 64 64"
+                    className="w-8 h-8 shrink-0 drop-shadow-[0_0_12px_rgba(255,107,43,0.9)]"
+                  >
+                    <path
+                      d="M32 2 L38 26 L62 32 L38 38 L32 62 L26 38 L2 32 L26 26 Z"
+                      fill="#ff6b2b"
+                    />
+                    <path
+                      d="M32 10 L35.5 28.5 L54 32 L35.5 35.5 L32 54 L28.5 35.5 L10 32 L28.5 28.5 Z"
+                      fill="#fef08a"
+                    />
+                  </svg>
+
+                  <div className="min-w-0">
+                    <div className="text-lg sm:text-2xl font-black italic tracking-wider text-white leading-none drop-shadow-[0_2px_10px_rgba(34,211,238,0.45)]">
+                      公理天罚 · CHECKMATE+
+                    </div>
+                    <div className="text-[9px] sm:text-[10px] font-bold tracking-[0.22em] text-slate-300/90 mt-1 uppercase">
+                      {safeSolved}/{safeTotal} QUESTIONS CLEARED · SYMPY VERIFIED
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Row 2: Live Dynamic Stat Bars + Click to Continue */}
+              {showStats && (
+                <div className="flex flex-col gap-2.5">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div
+                      className="bg-black/88 border-b-[3px] border-[#ff6b2b] px-2 py-2 flex items-baseline justify-between gap-1 animate-finisher-stat-pop"
+                      style={{ animationDelay: '0ms' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-slate-300 leading-tight whitespace-nowrap">
+                          {isAllClear ? '全对题数' : '答对题数'}
+                        </div>
+                        <div className="text-[8px] tracking-widest text-slate-500 uppercase">SOLVED</div>
+                      </div>
+                      <div className="text-base sm:text-xl font-black font-mono text-amber-300 tabular-nums whitespace-nowrap">
+                        {safeSolved}/{safeTotal}题
+                      </div>
+                    </div>
+
+                    <div
+                      className="bg-black/88 border-b-[3px] border-cyan-400 px-2 py-2 flex items-baseline justify-between gap-1 animate-finisher-stat-pop"
+                      style={{ animationDelay: '90ms' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-slate-300 leading-tight whitespace-nowrap">最高连击</div>
+                        <div className="text-[8px] tracking-widest text-slate-500 uppercase">COMBO</div>
+                      </div>
+                      <div className="text-base sm:text-xl font-black font-mono text-cyan-300 tabular-nums whitespace-nowrap">
+                        x{maxCombo}
+                      </div>
+                    </div>
+
+                    <div
+                      className="bg-black/88 border-b-[3px] border-emerald-400 px-2 py-2 flex items-baseline justify-between gap-1 animate-finisher-stat-pop"
+                      style={{ animationDelay: '180ms' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold text-slate-300 leading-tight whitespace-nowrap">验算精度</div>
+                        <div className="text-[8px] tracking-widest text-slate-500 uppercase">SYMPY</div>
+                      </div>
+                      <div className="text-base sm:text-xl font-black font-mono text-emerald-300 tabular-nums whitespace-nowrap">
+                        100%
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onDone}
+                    className="pointer-events-auto self-end px-3 py-1 text-right cursor-pointer group"
+                  >
+                    <div className="text-xs sm:text-sm font-black tracking-widest text-white group-hover:text-amber-300 transition animate-pulse">
+                      点击继续 &gt;&gt;
+                    </div>
+                    <div className="text-[9px] tracking-[0.26em] text-slate-400 uppercase">
+                      CLICK TO CONTINUE
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function ExecutionFinisher(props: Props) {
+  const [useCanvasFallback, setUseCanvasFallback] = useState(false)
+  if (!useCanvasFallback) {
+    return <CinemaVideoFinisher {...props} onFallback={() => setUseCanvasFallback(true)} />
+  }
+  return <CanvasFallbackFinisher {...props} />
+}
+
+/**
+ * Fallback 8-Beat HTML5 Canvas Execution Finisher (preserved for devices without MP4 decode)
+ */
+function CanvasFallbackFinisher({ totalSolved, totalProblems, maxCombo, episodeTitle, speedMode, onDone }: Props) {
+  const safeTotal = Math.max(1, totalProblems || totalSolved || 1)
+  const safeSolved = Math.max(0, Math.min(safeTotal, totalSolved || safeTotal))
   const [beat, setBeat] = useState<BeatId>(0)
   const [showStats, setShowStats] = useState(false)
   const [popPanelCount, setPopPanelCount] = useState(0)
@@ -1402,7 +1696,7 @@ export function ExecutionFinisher({ totalSolved, maxCombo, episodeTitle, speedMo
                   {/* Top orange-gold parallelogram tag */}
                   <div className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-gradient-to-r from-[#ff5a1f] to-[#f59e0b] text-white text-[11px] sm:text-xs font-black tracking-widest shadow-[3px_3px_0_#000000] ml-4 mb-1">
                     <span>斩杀</span>
-                    <span className="opacity-85">· 满分无伤</span>
+                    <span className="opacity-90">· {safeSolved >= safeTotal ? `${safeTotal}题全对` : `${safeSolved}/${safeTotal}题`}</span>
                   </div>
 
                   {/* Main skewed jet-black finisher ribbon with 4-point star emblem */}
@@ -1443,11 +1737,11 @@ export function ExecutionFinisher({ totalSolved, maxCombo, episodeTitle, speedMo
                       style={{ animationDelay: '0ms' }}
                     >
                       <div>
-                        <div className="text-[10px] sm:text-xs font-bold text-slate-300 leading-tight">满分解题</div>
+                        <div className="text-[10px] sm:text-xs font-bold text-slate-300 leading-tight">全对题数</div>
                         <div className="text-[8px] sm:text-[9px] tracking-widest text-slate-500 uppercase">SOLVED</div>
                       </div>
                       <div className="text-xl sm:text-3xl font-black font-mono text-amber-300 tabular-nums">
-                        {totalSolved}
+                        {safeSolved}/{safeTotal}题
                       </div>
                     </div>
 

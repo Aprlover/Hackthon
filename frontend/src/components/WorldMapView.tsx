@@ -1,19 +1,21 @@
 import {
   Activity,
+  ArrowLeft,
   ArrowUpRight,
   BookMarked,
   BookOpen,
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  Coffee,
   Compass,
   Download,
+  Globe2,
   GraduationCap,
   History,
   KeyRound,
-  Layers,
-  Lock,
   MessageSquarePlus,
   Moon,
   Play,
@@ -26,9 +28,12 @@ import {
   Sun,
   Swords,
   User,
+  Wrench,
+  X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, getApiBaseUrl } from '../api'
+import { getDomainById, type DomainMapNode } from '../data/axiomverseDomains'
 import { AXIOM_CAMPAIGN_ACTS } from '../data/storyScripts'
 import type {
   BattleMode,
@@ -53,14 +58,19 @@ import {
   loadStoryProgress,
 } from '../utils/v5LearningStore'
 import { ComplianceAboutModal } from './ComplianceAboutModal'
+import { DomainMapCanvas } from './DomainMapCanvas'
+import { DomainNodeDetailModal, WorldSwitcherModal } from './DomainModals'
 import { EbbinghausCurveCard } from './EbbinghausCurveCard'
 import { HomeworkUploadModal } from './HomeworkUploadModal'
 import { MathLatex } from './MathLatex'
 import { MicroTextbookContent } from './MicroTextbookContent'
 import { MotionCalculusLabModal } from './MotionCalculusLabModal'
 import { RubberBandViewport } from './RubberBandViewport'
+import { StarAtlas3D } from './StarAtlas3D'
 import { StudyPlanView } from './StudyPlanView'
+import { TeaHouseView } from './TeaHouseView'
 import { TeacherDashboardModal } from './TeacherDashboardModal'
+import { WorkshopPreviewModal } from './WorkshopPreviewModal'
 
 interface Props {
   worlds: WorldInfo[]
@@ -77,8 +87,8 @@ interface Props {
   onRefreshData: () => void
 }
 
-type MainTab = 'study' | 'explore' | 'library' | 'profile'
-type ExploreSubTab = 'arena' | 'worlds'
+type MainTab = 'map' | 'teahouse' | 'library' | 'profile'
+type MapViewLevel = 'atlas' | 'domain'
 type LibrarySubTab = 'mistakes' | 'textbook' | 'plan'
 
 const GOAL_TYPES: { id: ProblemType; label: string; shortLabel: string }[] = [
@@ -92,14 +102,14 @@ const GOAL_TYPES: { id: ProblemType; label: string; shortLabel: string }[] = [
 ]
 
 const TAB_META: { id: MainTab; label: string; headerTitle: string; icon: typeof Compass }[] = [
-  { id: 'study', label: '学习', headerTitle: '数理棋局', icon: Compass },
-  { id: 'explore', label: '探索', headerTitle: '探索与实验', icon: Layers },
+  { id: 'map', label: '星图', headerTitle: '真理之穹 · 星图', icon: Compass },
+  { id: 'teahouse', label: '茶馆', headerTitle: '弈理茶馆', icon: Coffee },
   { id: 'library', label: '资料', headerTitle: '学习资料', icon: BookMarked },
   { id: 'profile', label: '我的', headerTitle: '个人中心', icon: User },
 ]
 
 export function WorldMapView({
-  worlds,
+  worlds: _worlds,
   presets,
   profile,
   wrongNotebook,
@@ -107,12 +117,21 @@ export function WorldMapView({
   onStartBattle,
   onRefreshData,
 }: Props) {
+  void _worlds
   const { theme, toggleTheme } = useAppTheme()
-  const [activeTab, setActiveTab] = useState<MainTab>('study')
-  const [exploreSub, setExploreSub] = useState<ExploreSubTab>('arena')
+  const isDark = theme === 'dark'
+  const [activeTab, setActiveTab] = useState<MainTab>('map')
+  const [mapViewLevel, setMapViewLevel] = useState<MapViewLevel>('atlas')
+  const [activeWorldId, setActiveWorldId] = useState<string>('axiom')
   const [librarySub, setLibrarySub] = useState<LibrarySubTab>('mistakes')
   const [mistakeFilter, setMistakeFilter] = useState<'active' | 'cleared'>('active')
   const [textbookTopic, setTextbookTopic] = useState<ProblemType>('derivative')
+
+  const [showWorldSwitcher, setShowWorldSwitcher] = useState(false)
+  const [showWorkshop, setShowWorkshop] = useState(false)
+  const [selectedMapNode, setSelectedMapNode] = useState<DomainMapNode | null>(null)
+  const [showQuickPractice, setShowQuickPractice] = useState(false)
+  const [showRaidModal, setShowRaidModal] = useState(false)
 
   const [showUpload, setShowUpload] = useState(false)
   const [showMotionLab, setShowMotionLab] = useState(false)
@@ -151,7 +170,8 @@ export function WorldMapView({
     if (join.length === 6) {
       setTaskCodeInput(join)
       setPendingQrJoinCode(join)
-      setActiveTab('study')
+      setActiveTab('map')
+      setActiveWorldId('axiom')
       // Clean URL without losing app state
       try {
         const cleanUrl = `${window.location.pathname}${window.location.hash}`
@@ -286,22 +306,91 @@ export function WorldMapView({
     (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
   ).length
   const cityRepairPct = Math.round((repairedActsCount / AXIOM_CAMPAIGN_ACTS.length) * 100)
+  void cityRepairPct
+
+  const activeDomain = getDomainById(activeWorldId)
+  const clearedNodeIds = AXIOM_CAMPAIGN_ACTS.filter(
+    (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
+  ).map((act) => `axiom-${act.topic}`)
+  const recommendedNodeId =
+    activeDomain.worldId === 'axiom'
+      ? activeDomain.nodes.find((n) => !clearedNodeIds.includes(n.id))?.id || activeDomain.nodes[0]?.id
+      : activeDomain.worldId === 'entropy'
+        ? activeDomain.nodes[0]?.id
+        : undefined
 
   return (
     <RubberBandViewport>
-      <div className="h-full md:h-auto max-w-[960px] w-full mx-auto px-3.5 md:px-6 pt-2 md:py-5 flex flex-col justify-between md:min-h-screen safe-top">
-        {/* Ultra-Clean Top App Header (Title + Desktop 4-Tab Nav + Quick Teacher & Theme Icons ONLY) */}
-        <header className="shrink-0 flex items-center justify-between gap-2 pb-2.5 md:pb-3.5 border-b border-[var(--border-subtle)]">
-          <div className="flex items-center gap-2 min-w-0">
-            <div
-              className="w-7 h-7 md:w-8 md:h-8 rounded-[9px] flex items-center justify-center shrink-0"
-              style={{ background: 'var(--accent)', color: '#ffffff' }}
+      <div
+        className="h-full md:h-auto max-w-[960px] w-full mx-auto px-3.5 md:px-6 pt-2 md:py-5 flex flex-col justify-between md:min-h-screen safe-top"
+        style={
+          {
+            '--accent': activeDomain.accent,
+            '--accent-soft': isDark ? activeDomain.accentSoftDark : activeDomain.accentSoftLight,
+          } as React.CSSProperties
+        }
+      >
+        {/* Ultra-Clean Top App Header (Star Atlas / Back + Right-Side Creative Workshop Pill + Desktop 4-Tab Nav + Teacher & Theme) */}
+        <header className="shrink-0 flex items-center justify-between gap-1.5 pb-2.5 md:pb-3.5 border-b border-[var(--border-subtle)]">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {activeTab === 'map' && mapViewLevel === 'domain' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setMapViewLevel('atlas')}
+                  className="h-8 px-2.5 rounded-[10px] ui-surface-interactive flex items-center gap-1 text-xs font-bold ui-text-primary cursor-pointer shrink-0 whitespace-nowrap"
+                  title="返回 3D 九界总星图"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>星图</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowWorldSwitcher(true)}
+                  className="h-8 px-2 rounded-[10px] hover:bg-[var(--bg-elevated)] flex items-center gap-1 min-w-0 cursor-pointer transition"
+                  title="切换九大万象领域"
+                >
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ background: activeDomain.accent }}
+                  />
+                  <span className="text-[13px] font-bold ui-text-primary truncate max-w-[104px] sm:max-w-[160px]">
+                    {activeDomain.subject}·{activeDomain.name}
+                  </span>
+                  <ChevronDown className="w-3 h-3 ui-text-muted shrink-0" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowWorldSwitcher(true)}
+                className="flex items-center gap-1.5 min-w-0 px-1.5 py-1 -ml-1 rounded-[10px] hover:bg-[var(--bg-elevated)] transition cursor-pointer group"
+                title="点击快速切换九大领域"
+              >
+                <div
+                  className="w-7 h-7 rounded-[9px] flex items-center justify-center shrink-0 text-white shadow-xs"
+                  style={{ background: activeDomain.accent }}
+                >
+                  <Globe2 className="w-3.5 h-3.5" strokeWidth={2.1} />
+                </div>
+                <span className="text-[14px] md:text-[15px] font-bold tracking-tight ui-text-primary whitespace-nowrap">
+                  {activeTab === 'map' ? '九界星图' : currentTabMeta.headerTitle}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 ui-text-muted group-hover:ui-text-primary shrink-0" />
+              </button>
+            )}
+
+            {/* Creative Workshop Entry positioned cleanly to the RIGHT of the Top Star-Map Title */}
+            <button
+              type="button"
+              onClick={() => setShowWorkshop(true)}
+              className="h-8 px-2.5 rounded-[10px] border border-[var(--border-subtle)] flex items-center gap-1 text-[11px] font-semibold ui-text-primary hover:border-[var(--accent)] cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95"
+              style={{ background: 'var(--bg-elevated)' }}
+              title="棋谱创意工坊（未来版本预留）"
             >
-              <Compass className="w-3.5 h-3.5 md:w-4 md:h-4" strokeWidth={2} />
-            </div>
-            <h1 className="text-[15px] md:text-lg font-bold tracking-tight ui-text-primary whitespace-nowrap">
-              {currentTabMeta.headerTitle}
-            </h1>
+              <Wrench className="w-3.5 h-3.5 shrink-0" style={{ color: activeDomain.accent }} />
+              <span>{activeTab === 'map' && mapViewLevel === 'domain' ? '工坊' : '创意工坊'}</span>
+            </button>
           </div>
 
           {/* Desktop 4-Tab Segmented Navigation (Mirrors Mobile Bottom Bar 1:1) */}
@@ -382,73 +471,35 @@ export function WorldMapView({
 
         {/* MAIN VIEWPORT: Strictly 1 Focused Primary Page per Tab */}
         <main className="flex-1 min-h-0 py-2.5 md:py-5 flex flex-col overflow-hidden md:overflow-visible">
-          {/* ================= TAB 1: 学习 (Focused Study Home) ================= */}
-          {activeTab === 'study' && (
-            <section className="flex-1 min-h-0 flex flex-col justify-start pt-1 gap-3 md:gap-4">
-              {/* Compact Mode Switcher Row */}
-              <div className="shrink-0 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs md:text-sm font-semibold ui-text-primary">今日学习</div>
-                  <div className="text-[11px] ui-text-muted truncate tabular-nums">
-                    {mode === 'challenge' ? '挑战模式 · 5 血无伤解锁处决' : '练习模式 · 超时不扣血'}
-                  </div>
-                </div>
-                <div
-                  className="p-0.5 rounded-[10px] flex items-center shrink-0 border border-[var(--border-subtle)]"
-                  style={{ background: 'var(--bg-elevated)' }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setMode('practice')}
-                    className={`px-3 py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer whitespace-nowrap ${
-                      mode === 'practice' ? 'ui-pill-active shadow-xs' : 'ui-text-secondary hover:ui-text-primary'
-                    }`}
-                  >
-                    练习
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMode('challenge')}
-                    className={`px-3 py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer whitespace-nowrap ${
-                      mode === 'challenge' ? 'ui-pill-active shadow-xs' : 'ui-text-secondary hover:ui-text-primary'
-                    }`}
-                  >
-                    挑战 · 5血
-                  </button>
-                </div>
-              </div>
-
+          {/* ================= TAB 1: 星图 (Gamified Multi-Domain Interactive World Map Home!) ================= */}
+          {activeTab === 'map' && (
+            <section className="flex-1 min-h-0 flex flex-col gap-2.5">
               {/* Scanned QR World Boss Join Banner (?join=XXXXXX) */}
               {pendingQrJoinCode && (
                 <div
-                  className="shrink-0 rounded-[14px] p-3 flex items-center justify-between gap-2.5 border"
-                  style={{
-                    background: 'var(--accent-soft)',
-                    borderColor: 'var(--accent)',
-                  }}
+                  className="shrink-0 rounded-[13px] p-2.5 flex items-center justify-between gap-2.5 border"
+                  style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent)' }}
                 >
                   <div className="min-w-0">
                     <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
                       <Swords className="w-3.5 h-3.5 shrink-0" />
-                      世界 Boss 联合作战令已识别 · {pendingQrJoinCode}
+                      世界 Boss 联合作战令 · {pendingQrJoinCode}
                     </div>
-                    <div className="text-[11px] ui-text-secondary truncate mt-0.5">
-                      点击立即进入全班同套题世界 Boss 攻坚战
-                    </div>
+                    <div className="text-[10px] ui-text-secondary truncate">点击立即进入全班同套题世界 Boss 攻坚战</div>
                   </div>
                   <button
                     type="button"
                     disabled={joiningTask}
                     onClick={() => void handleJoinTaskCode(pendingQrJoinCode)}
-                    className="h-8 px-3.5 rounded-[8px] ui-btn-accent text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-45"
+                    className="h-8 px-3 rounded-[8px] ui-btn-accent text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-45"
                   >
                     {joiningTask ? '入局中...' : '立即讨伐'}
                   </button>
                 </div>
               )}
 
-              {/* Conditional Low-Noise Ebbinghaus Review Nudge (Only appears when retention < 60%) */}
-              {urgentRedMarks.length > 0 && (
+              {/* Compact Low-Noise Ebbinghaus Review Nudge (Only when retention < 60% in Math) */}
+              {activeDomain.worldId === 'axiom' && urgentRedMarks.length > 0 && (
                 <button
                   type="button"
                   disabled={loading}
@@ -470,15 +521,15 @@ export function WorldMapView({
                       setLoading(false)
                     }
                   }}
-                  className="shrink-0 w-full px-3.5 py-2 rounded-[11px] flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.99] transition border"
+                  className="shrink-0 w-full px-3 py-1.5 rounded-[10px] flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.99] transition border"
                   style={{
                     background: 'var(--semantic-warn-soft)',
                     borderColor: 'color-mix(in srgb, var(--semantic-warn) 28%, transparent)',
                   }}
                 >
-                  <span className="text-[11px] md:text-xs font-medium ui-text-primary truncate">
-                    <strong style={{ color: 'var(--semantic-warn)' }}>艾宾浩斯提醒：</strong>
-                    {urgentRedMarks.length} 道错题记忆度已低于 60%，趁遗忘前 3 分钟巩固
+                  <span className="text-[11px] font-medium ui-text-primary truncate">
+                    <strong style={{ color: 'var(--semantic-warn)' }}>记忆临界提醒：</strong>
+                    {urgentRedMarks.length} 道错题记忆度低于 60%，趁遗忘前 3 分钟巩固
                   </span>
                   <span className="text-[11px] font-semibold shrink-0 flex items-center gap-0.5" style={{ color: 'var(--semantic-warn)' }}>
                     去巩固 <ChevronRight className="w-3.5 h-3.5" />
@@ -486,372 +537,183 @@ export function WorldMapView({
                 </button>
               )}
 
-              {/* Dual Primary Study Actions (Distinct Hero vs Secondary Elevation) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
-                {/* Primary Hero Card: Photo Homework & Notes */}
-                <div className="ui-hero-surface rounded-[18px] p-4 md:p-5 flex flex-col justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
-                        <Camera className="w-3.5 h-3.5" strokeWidth={2} />
-                        拍照作业 / 板书
-                      </span>
+              {mapViewLevel === 'atlas' ? (
+                <>
+                  {/* LEVEL 1: 3D Nine-Domain Staggered Floating Diorama Star Atlas */}
+                  <StarAtlas3D
+                    focusedWorldId={activeWorldId}
+                    onFocusWorld={(wid) => setActiveWorldId(wid)}
+                  />
+
+                  {/* Two-Stage Domain Focus Card + 1-Tap Multi-Subject Photo Button */}
+                  <div className="shrink-0 ui-surface rounded-[16px] p-3 space-y-2.5 shadow-sm">
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {activeDomain.heroAvatarUrl ? (
+                          <img
+                            src={activeDomain.heroAvatarUrl}
+                            alt={activeDomain.heroName}
+                            className="w-10 h-10 rounded-[11px] object-cover object-top shrink-0 border-2"
+                            style={{ borderColor: activeDomain.accent }}
+                          />
+                        ) : (
+                          <div
+                            className="w-10 h-10 rounded-[11px] shrink-0 flex items-center justify-center text-xs font-black text-white"
+                            style={{ background: activeDomain.accent }}
+                          >
+                            {activeDomain.heroMonogram}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-bold ui-text-primary truncate">
+                              {activeDomain.subject} · {activeDomain.name}
+                            </span>
+                            <span
+                              className="px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0"
+                              style={{
+                                background: isDark ? activeDomain.accentSoftDark : activeDomain.accentSoftLight,
+                                color: activeDomain.accent,
+                              }}
+                            >
+                              主角：{activeDomain.heroName} · {activeDomain.heroRole}
+                            </span>
+                          </div>
+                          <p className="text-[11px] ui-text-muted truncate mt-0.5">{activeDomain.tagline}</p>
+                        </div>
+                      </div>
                       <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
-                        style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                        style={{
+                          background: isDark ? activeDomain.accentSoftDark : activeDomain.accentSoftLight,
+                          color: activeDomain.accent,
+                        }}
                       >
-                        <Check className="w-3 h-3" strokeWidth={2.4} />
-                        符号引擎验算
+                        {activeDomain.statusLabel}
                       </span>
                     </div>
-                    <h2 className="text-[17px] md:text-lg font-bold tracking-tight ui-text-primary">
-                      拍下作业或笔记，直接开局
-                    </h2>
-                    <p className="text-xs ui-text-secondary leading-relaxed">
-                      涂黑遮挡姓名后自动拆题，纸上正常写作业，写完一道核验一道，不用写两份。
-                    </p>
-                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowUpload(true)}
-                    className="w-full h-11 rounded-[11px] ui-btn-accent font-semibold text-xs md:text-sm flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
-                  >
-                    <Camera className="w-4 h-4" strokeWidth={2} />
-                    上传作业照片 / 拍课堂板书
-                  </button>
-                </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setMapViewLevel('domain')}
+                        className="flex-1 h-10 px-3 rounded-[11px] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition shadow-xs whitespace-nowrap"
+                        style={{ background: activeDomain.accent }}
+                      >
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        <span>进入「{activeDomain.name}」地图 →</span>
+                      </button>
 
-                {/* Secondary Card: Targeted Practice (Clean secondary hierarchy, single accent system) */}
-                <div className="ui-surface rounded-[18px] p-4 md:p-5 flex flex-col justify-between gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold ui-text-secondary flex items-center gap-1.5">
-                      <SlidersHorizontal className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} strokeWidth={1.9} />
-                      目标专项训练
-                    </span>
-                    <span className="text-[11px] ui-text-muted tabular-nums">3–5 题精选</span>
-                  </div>
-
-                  <input
-                    type="text"
-                    value={goalText}
-                    onChange={(e) => setGoalText(e.target.value)}
-                    placeholder="输入学习目标，如：链式法则与极值判断"
-                    className="w-full px-3 py-2 rounded-[10px] ui-input text-[16px] md:text-xs"
-                  />
-
-                  <div className="flex flex-wrap gap-1.5">
-                    {GOAL_TYPES.map((gt) => {
-                      const active = selectedTypes.includes(gt.id)
-                      return (
-                        <button
-                          key={gt.id}
-                          type="button"
-                          onClick={() => toggleType(gt.id)}
-                          className="px-2.5 py-1.5 rounded-[8px] text-[11px] md:text-xs font-medium cursor-pointer transition text-center whitespace-nowrap border"
-                          style={
-                            active
-                              ? {
-                                  background: 'var(--accent-soft)',
-                                  borderColor: 'var(--accent)',
-                                  color: 'var(--accent)',
-                                }
-                              : {
-                                  background: 'var(--bg-elevated)',
-                                  borderColor: 'transparent',
-                                  color: 'var(--text-secondary)',
-                                }
-                          }
-                        >
-                          <span className="md:hidden">{gt.shortLabel}</span>
-                          <span className="hidden md:inline">{gt.label}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <div
-                      className="p-0.5 rounded-[9px] flex items-center gap-0.5 border border-[var(--border-subtle)]"
-                      style={{ background: 'var(--bg-elevated)' }}
-                    >
-                      {[15, 25, 40].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => setMinutes(m)}
-                          className={`px-2.5 py-1 rounded-[7px] text-[11px] font-medium tabular-nums cursor-pointer transition whitespace-nowrap ${
-                            minutes === m ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
-                          }`}
-                        >
-                          {m}分
-                        </button>
-                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setShowUpload(true)}
+                        className="h-10 px-3 rounded-[11px] text-xs font-semibold ui-text-primary border border-[var(--border-subtle)] flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition whitespace-nowrap"
+                        style={{ background: 'var(--bg-elevated)' }}
+                        title="支持全9学科拍照识题与笔记归档"
+                      >
+                        <Camera className="w-3.5 h-3.5 shrink-0" style={{ color: activeDomain.accent }} />
+                        <span>全科拍照</span>
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      disabled={loading}
-                      onClick={handleGoalStart}
-                      className="h-9 px-4 rounded-[10px] font-semibold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap active:scale-[0.98] border transition"
-                      style={{
-                        background: 'var(--accent-soft)',
-                        borderColor: 'var(--accent)',
-                        color: 'var(--accent)',
-                      }}
-                    >
-                      <Play className="w-3.5 h-3.5" strokeWidth={2.2} />
-                      {loading ? '生成中' : '开始练习'}
-                    </button>
                   </div>
-                </div>
-              </div>
-
-              {/* Lightweight Tertiary Strip: 6-Digit Classroom World Boss Raid Code */}
-              <div className="ui-elevated rounded-[14px] px-3.5 py-2.5 md:px-4 md:py-3 flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2 min-w-0">
-                  <KeyRound className="w-4 h-4 shrink-0 ui-text-secondary" strokeWidth={1.9} />
-                  <span className="text-xs font-medium ui-text-secondary whitespace-nowrap">世界 Boss 口令</span>
-                </div>
-                <div className="flex items-center gap-1.5 flex-1 max-w-[260px] justify-end">
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    value={taskCodeInput}
-                    onChange={(e) => setTaskCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="6 位数字口令"
-                    className="w-full px-2.5 py-1.5 rounded-[8px] ui-input font-mono text-[16px] md:text-xs tracking-wider"
+                </>
+              ) : (
+                <>
+                  {/* LEVEL 2: Entered Domain-Specific Interactive Map Canvas */}
+                  <DomainMapCanvas
+                    domain={activeDomain}
+                    isDark={isDark}
+                    clearedNodeIds={clearedNodeIds}
+                    recommendedNodeId={recommendedNodeId}
+                    onSelectNode={(node) => setSelectedMapNode(node)}
                   />
-                  <button
-                    type="button"
-                    disabled={joiningTask}
-                    onClick={() => void handleJoinTaskCode()}
-                    className="h-8 px-3 rounded-[8px] ui-surface-interactive text-xs font-semibold ui-text-primary whitespace-nowrap cursor-pointer disabled:opacity-45"
-                  >
-                    {joiningTask ? '加入' : '进入'}
-                  </button>
-                </div>
-              </div>
+
+                  {/* Floating Map Action Dock (Adapts to Active Domain!) */}
+                  <div className="shrink-0 ui-surface rounded-[16px] p-2.5 flex items-center gap-2 shadow-sm">
+                    {activeDomain.worldId === 'axiom' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setShowUpload(true)}
+                          className="flex-1 h-10 px-3 rounded-[11px] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition shadow-xs whitespace-nowrap"
+                          style={{ background: activeDomain.accent }}
+                        >
+                          <Camera className="w-4 h-4 shrink-0" strokeWidth={2.1} />
+                          <span>全科拍照拆题</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowQuickPractice(true)}
+                          className="h-10 px-3 rounded-[11px] text-xs font-semibold ui-text-primary border border-[var(--border-subtle)] flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition whitespace-nowrap"
+                          style={{ background: 'var(--bg-elevated)' }}
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" style={{ color: activeDomain.accent }} />
+                          <span>速刷/示范</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowRaidModal(true)}
+                          className="h-10 px-2.5 rounded-[11px] text-xs font-semibold ui-text-secondary border border-[var(--border-subtle)] flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] transition whitespace-nowrap"
+                          style={{ background: 'var(--bg-elevated)' }}
+                          title="输入6位班级世界Boss口令"
+                        >
+                          <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                          <span className="hidden sm:inline">课堂码</span>
+                        </button>
+                      </>
+                    ) : activeDomain.worldId === 'entropy' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setShowMotionLab(true)}
+                          className="flex-1 h-10 px-3 rounded-[11px] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition shadow-xs whitespace-nowrap"
+                          style={{ background: activeDomain.accent }}
+                        >
+                          <Activity className="w-4 h-4 shrink-0" strokeWidth={2.1} />
+                          <span>开启 3 秒加速度实感实验室</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowUpload(true)}
+                          className="h-10 px-3 rounded-[11px] text-xs font-semibold ui-text-primary border border-[var(--border-subtle)] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                          style={{ background: 'var(--bg-elevated)' }}
+                        >
+                          <Camera className="w-3.5 h-3.5" style={{ color: activeDomain.accent }} />
+                          <span>拍笔记</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setShowUpload(true)}
+                          className="flex-1 h-10 px-3 rounded-[11px] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition shadow-xs whitespace-nowrap"
+                          style={{ background: activeDomain.accent }}
+                        >
+                          <Camera className="w-4 h-4 shrink-0" />
+                          <span>拍{activeDomain.subject}作业/笔记归档</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMapViewLevel('atlas')}
+                          className="h-10 px-3 rounded-[11px] text-xs font-semibold ui-text-primary border border-[var(--border-subtle)] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                          style={{ background: 'var(--bg-elevated)' }}
+                        >
+                          <Globe2 className="w-3.5 h-3.5" style={{ color: activeDomain.accent }} />
+                          <span>回 3D 星图</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
             </section>
           )}
 
-          {/* ================= TAB 2: 探索 (Presets + Sensor Lab + 9 Worlds) ================= */}
-          {activeTab === 'explore' && (
+          {/* ================= TAB 2: 茶馆 (纯粹清爽的弈理茶馆·妙手心得) ================= */}
+          {activeTab === 'teahouse' && (
             <section className="flex-1 min-h-0 flex flex-col gap-3">
-              {/* Sub-tab Segmented Switch */}
-              <div
-                className="shrink-0 p-0.5 rounded-[10px] grid grid-cols-2 border border-[var(--border-subtle)] max-w-xs"
-                style={{ background: 'var(--bg-elevated)' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setExploreSub('arena')}
-                  className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer ${
-                    exploreSub === 'arena' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
-                  }`}
-                >
-                  示范局与实感实验
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setExploreSub('worlds')}
-                  className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer ${
-                    exploreSub === 'worlds' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
-                  }`}
-                >
-                  学科世界蓝图
-                </button>
-              </div>
-
-              {exploreSub === 'arena' ? (
-                <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3.5">
-                  {/* Flagship Gradient Hero Banner: Real-World Physics Sensor Lab */}
-                  <button
-                    type="button"
-                    onClick={() => setShowMotionLab(true)}
-                    className="w-full text-left rounded-[18px] p-4 md:p-5 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition shadow-md text-white relative overflow-hidden"
-                    style={{
-                      background: 'linear-gradient(135deg, #4338ca 0%, #5b46f5 55%, #7c5cff 100%)',
-                    }}
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0 relative z-10">
-                      <div className="w-11 h-11 rounded-[12px] bg-white/15 backdrop-blur-xs flex items-center justify-center shrink-0 border border-white/20">
-                        <Activity className="w-5 h-5 text-white" strokeWidth={2} />
-                      </div>
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-sm font-bold text-white">物理 · 熵之星域实感实验室</span>
-                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-white/20 text-white shrink-0">
-                            3步实验 + 记录单
-                          </span>
-                        </div>
-                        <p className="text-xs text-white/85 leading-snug">
-                          3 秒加速度实时积分成速度与位移曲线，支持导出实验记录单或直接开局
-                        </p>
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-white/80 shrink-0 relative z-10" />
-                  </button>
-
-                  {/* 7-Act Axiom Main Story Campaign (Homework + Main Campaign Unified!) */}
-                  <div className="ui-surface rounded-[16px] p-3.5 md:p-4 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold ui-text-primary flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                          阿克西姆文明修复录 · 7 幕主线
-                        </div>
-                        <div className="text-[11px] ui-text-muted mt-0.5">
-                          日常拍照作业与主线关卡共同推进城市修复度（含可跳过剧情演出）
-                        </div>
-                      </div>
-                      <span
-                        className="px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums shrink-0"
-                        style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-                      >
-                        修复 {cityRepairPct}%
-                      </span>
-                    </div>
-                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-elevated)' }}>
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{ width: `${Math.max(8, cityRepairPct)}%`, background: 'var(--accent)' }}
-                      />
-                    </div>
-                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-                      {AXIOM_CAMPAIGN_ACTS.map((act) => {
-                        const solvedInAct =
-                          (profile?.specimenCabinet?.[act.topic] || 0) + (storyProgress.homeworkActBonus[act.topic] || 0)
-                        const repaired = solvedInAct > 0
-                        return (
-                          <button
-                            key={act.topic}
-                            type="button"
-                            disabled={loading}
-                            onClick={() => void handleStartCampaignAct(act.topic, `${act.actNo} · ${act.title}`)}
-                            className="shrink-0 w-[148px] text-left p-2.5 rounded-[12px] ui-elevated hover:border-[var(--accent)] border border-transparent transition cursor-pointer space-y-1 active:scale-[0.98]"
-                          >
-                            <div className="flex items-center justify-between gap-1 text-[10px]">
-                              <span className="font-bold" style={{ color: 'var(--accent)' }}>
-                                {act.actNo}
-                              </span>
-                              <span
-                                className="font-semibold"
-                                style={{ color: repaired ? 'var(--semantic-ok)' : 'var(--text-muted)' }}
-                              >
-                                {repaired ? `已修复(${solvedInAct})` : '待修复'}
-                              </span>
-                            </div>
-                            <div className="text-xs font-bold ui-text-primary truncate">{act.facilityName}</div>
-                            <div className="text-[10px] ui-text-muted truncate">{act.bossName}</div>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-
-                  {/* 4 Built-in Offline Preset Battles */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between px-0.5">
-                      <span className="text-xs font-semibold ui-text-secondary">内置离线示范局</span>
-                      <span className="text-[11px] ui-text-muted">精选高数陷阱 · 免联网可玩</span>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                      {presets.map((p, idx) => (
-                        <button
-                          key={p.presetId}
-                          type="button"
-                          disabled={loading}
-                          onClick={() => handlePresetStart(p.presetId)}
-                          className="text-left ui-surface-interactive rounded-[15px] p-3.5 flex items-center justify-between gap-3 cursor-pointer group active:scale-[0.99]"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div
-                              className="w-9 h-9 rounded-[10px] flex items-center justify-center text-xs font-bold tabular-nums shrink-0"
-                              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-                            >
-                              0{idx + 1}
-                            </div>
-                            <div className="space-y-0.5 min-w-0">
-                              <div className="text-[13px] md:text-sm font-semibold ui-text-primary truncate">{p.title}</div>
-                              <div className="text-[11px] ui-text-muted line-clamp-1">{p.subtitle}</div>
-                            </div>
-                          </div>
-                          <ArrowUpRight className="w-4 h-4 ui-text-muted group-hover:ui-text-primary shrink-0 transition" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3">
-                  {/* Active Playable Worlds (2-Column Spacious Cards) */}
-                  <div className="space-y-2">
-                    <div className="text-xs font-semibold ui-text-secondary px-0.5">已开放学科世界</div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {worlds
-                        .filter((w) => w.playable || w.worldId === 'entropy' || w.subject === '物理')
-                        .map((w) => {
-                          const isPhysicsLab = w.worldId === 'entropy' || w.subject === '物理'
-                          return (
-                            <button
-                              key={w.worldId}
-                              type="button"
-                              onClick={() => (w.playable ? setActiveTab('study') : setShowMotionLab(true))}
-                              className="text-left ui-hero-surface rounded-[16px] p-3.5 space-y-2 cursor-pointer active:scale-[0.99] transition"
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <span
-                                  className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
-                                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-                                >
-                                  {w.subject}
-                                </span>
-                                <span
-                                  className="text-[10px] font-semibold"
-                                  style={{ color: w.playable ? 'var(--semantic-ok)' : 'var(--accent)' }}
-                                >
-                                  {w.playable ? '已实装' : '实感实验'}
-                                </span>
-                              </div>
-                              <div>
-                                <div className="text-sm font-bold ui-text-primary">{w.name}</div>
-                                <div className="text-[11px] ui-text-secondary mt-0.5 leading-snug line-clamp-2">
-                                  {isPhysicsLab ? '3 秒加速度传感微积分实验' : w.subtitle}
-                                </div>
-                              </div>
-                            </button>
-                          )
-                        })}
-                    </div>
-                  </div>
-
-                  {/* Upcoming Roadmap Worlds (Clean 2-Column Mobile Grid, Zero Cramped 3-Line Wrapping!) */}
-                  <div className="space-y-2 pb-1">
-                    <div className="text-xs font-semibold ui-text-muted px-0.5">多学科拓展路线图</div>
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                      {worlds
-                        .filter((w) => !w.playable && w.worldId !== 'entropy' && w.subject !== '物理')
-                        .map((w) => (
-                          <div
-                            key={w.worldId}
-                            className="rounded-[13px] ui-elevated p-3 space-y-1 opacity-75"
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-[11px] font-semibold ui-text-secondary">{w.subject}</span>
-                              <Lock className="w-3 h-3 ui-text-muted shrink-0" strokeWidth={1.7} />
-                            </div>
-                            <div className="text-xs font-bold ui-text-primary truncate">{w.name}</div>
-                            <div className="text-[11px] ui-text-muted line-clamp-1">{w.subtitle}</div>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-                </div>
-              )}
+              <TeaHouseView onJumpToWorkshopSlot={() => setShowWorkshop(true)} />
             </section>
           )}
 
@@ -1595,9 +1457,254 @@ export function WorldMapView({
         </nav>
       </div>
 
+      {showWorldSwitcher && (
+        <WorldSwitcherModal
+          activeWorldId={activeWorldId}
+          isDark={isDark}
+          onSelectWorld={(wid) => {
+            setActiveWorldId(wid)
+            setActiveTab('map')
+            setMapViewLevel('domain')
+          }}
+          onClose={() => setShowWorldSwitcher(false)}
+        />
+      )}
+
+      {showWorkshop && (
+        <WorkshopPreviewModal
+          onGoTeaHouse={() => setActiveTab('teahouse')}
+          onClose={() => setShowWorkshop(false)}
+        />
+      )}
+
+      {selectedMapNode && (
+        <DomainNodeDetailModal
+          domain={activeDomain}
+          node={selectedMapNode}
+          isDark={isDark}
+          mode={mode}
+          loading={loading}
+          isCleared={clearedNodeIds.includes(selectedMapNode.id)}
+          onModeChange={setMode}
+          onStartMathAct={(node) => {
+            if (!node.mathTopic) return
+            setSelectedMapNode(null)
+            void handleStartCampaignAct(node.mathTopic, `${node.subtitle} · ${node.name}`)
+          }}
+          onOpenMotionLab={() => setShowMotionLab(true)}
+          onReturnToAxiom={() => setActiveWorldId('axiom')}
+          onClose={() => setSelectedMapNode(null)}
+        />
+      )}
+
+      {/* Floating Quick Practice & Presets Drawer */}
+      {showQuickPractice && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setShowQuickPractice(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-lg rounded-t-[22px] sm:rounded-[22px] ui-surface p-4 md:p-5 max-h-[86vh] overflow-y-auto no-scrollbar space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <h3 className="text-sm font-bold ui-text-primary">专项速刷与示范局</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQuickPractice(false)}
+                className="p-1.5 rounded-full ui-text-muted hover:ui-text-primary cursor-pointer"
+                aria-label="关闭速刷抽屉"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold ui-text-secondary">对局模式</span>
+              <div
+                className="p-0.5 rounded-[9px] flex items-center border border-[var(--border-subtle)]"
+                style={{ background: 'var(--bg-elevated)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setMode('practice')}
+                  className={`px-3 py-1 rounded-[7px] text-xs font-medium cursor-pointer transition ${
+                    mode === 'practice' ? 'ui-pill-active' : 'ui-text-secondary'
+                  }`}
+                >
+                  练习
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMode('challenge')}
+                  className={`px-3 py-1 rounded-[7px] text-xs font-medium cursor-pointer transition ${
+                    mode === 'challenge' ? 'ui-pill-active' : 'ui-text-secondary'
+                  }`}
+                >
+                  挑战 · 5血
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <input
+                type="text"
+                value={goalText}
+                onChange={(e) => setGoalText(e.target.value)}
+                placeholder="输入学习目标，如：链式法则与极值判断"
+                className="w-full px-3 py-2 rounded-[10px] ui-input text-[16px] md:text-xs"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {GOAL_TYPES.map((gt) => {
+                  const active = selectedTypes.includes(gt.id)
+                  return (
+                    <button
+                      key={gt.id}
+                      type="button"
+                      onClick={() => toggleType(gt.id)}
+                      className="px-2.5 py-1.5 rounded-[8px] text-xs font-medium cursor-pointer transition border"
+                      style={
+                        active
+                          ? { background: 'var(--accent-soft)', borderColor: 'var(--accent)', color: 'var(--accent)' }
+                          : { background: 'var(--bg-elevated)', borderColor: 'transparent', color: 'var(--text-secondary)' }
+                      }
+                    >
+                      {gt.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <div
+                  className="p-0.5 rounded-[9px] flex items-center gap-0.5 border border-[var(--border-subtle)]"
+                  style={{ background: 'var(--bg-elevated)' }}
+                >
+                  {[15, 25, 40].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMinutes(m)}
+                      className={`px-2.5 py-1 rounded-[7px] text-xs font-medium tabular-nums cursor-pointer ${
+                        minutes === m ? 'ui-pill-active' : 'ui-text-secondary'
+                      }`}
+                    >
+                      {m}分
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={async () => {
+                    setShowQuickPractice(false)
+                    await handleGoalStart()
+                  }}
+                  className="h-9 px-4 rounded-[10px] text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                  style={{ background: 'var(--accent)' }}
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>{loading ? '生成中' : '开始专项开局'}</span>
+                </button>
+              </div>
+            </div>
+
+            {presets.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+                <div className="text-xs font-semibold ui-text-secondary">示范局精选（免联网可玩）</div>
+                <div className="space-y-2">
+                  {presets.map((pr, idx) => (
+                    <button
+                      key={pr.presetId}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => {
+                        setShowQuickPractice(false)
+                        void handlePresetStart(pr.presetId)
+                      }}
+                      className="w-full text-left ui-elevated rounded-[12px] p-3 flex items-center justify-between gap-2.5 cursor-pointer hover:border-[var(--accent)] border border-transparent transition"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="w-7 h-7 rounded-[8px] flex items-center justify-center text-[11px] font-bold shrink-0"
+                          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          0{idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold ui-text-primary truncate">{pr.title}</div>
+                          <div className="text-[10px] ui-text-muted truncate">{pr.subtitle}</div>
+                        </div>
+                      </div>
+                      <ArrowUpRight className="w-4 h-4 ui-text-muted shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Classroom 6-Digit World Boss Raid Code Modal */}
+      {showRaidModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setShowRaidModal(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-sm rounded-t-[20px] sm:rounded-[20px] ui-surface p-4 md:p-5 space-y-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <h3 className="text-sm font-bold ui-text-primary">班级世界 Boss 突袭口令</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRaidModal(false)}
+                className="p-1.5 rounded-full ui-text-muted hover:ui-text-primary cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[11px] ui-text-muted">输入老师在黑板或大屏投影的 6 位数字口令，全班同步讨伐同一套微积分世界 Boss。</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={taskCodeInput}
+                onChange={(e) => setTaskCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="输入 6 位数字口令"
+                className="flex-1 px-3 py-2 rounded-[10px] ui-input font-mono text-[16px] tracking-widest"
+              />
+              <button
+                type="button"
+                disabled={joiningTask}
+                onClick={async () => {
+                  setShowRaidModal(false)
+                  await handleJoinTaskCode()
+                }}
+                className="h-10 px-4 rounded-[10px] text-xs font-bold text-white cursor-pointer disabled:opacity-45"
+                style={{ background: 'var(--accent)' }}
+              >
+                {joiningTask ? '入局' : '立即进入'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showUpload && (
         <HomeworkUploadModal
           initialMode={mode}
+          initialWorldId={activeDomain.worldId}
+          onOpenMotionLab={() => setShowMotionLab(true)}
+          onJumpTeaHouse={() => setActiveTab('teahouse')}
           onClose={() => setShowUpload(false)}
           onBattleCreated={(b) => {
             setShowUpload(false)
