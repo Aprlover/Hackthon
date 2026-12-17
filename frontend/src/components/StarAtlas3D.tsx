@@ -1,6 +1,6 @@
-import { Component, Suspense, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { Component, Suspense, type MutableRefObject, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Html, OrbitControls, useTexture } from '@react-three/drei'
+import { OrbitControls, useTexture } from '@react-three/drei'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import * as THREE from 'three'
 import { RotateCcw } from 'lucide-react'
@@ -703,23 +703,26 @@ function FocusedOrbitalAnchor({
   )
 }
 
-/** Single 2.5D Transparent Concept-Art Floating Island + Focused 3D Orbital Anchor + Minimalist Beacon */
+/** Single 2.5D Transparent Concept-Art Floating Island + Focused 3D Orbital Anchor (zero Drei Html portals!) */
 function ParallaxIslandNode({
   domain,
   slot,
   tex,
   isFocused,
+  beaconElMap,
   onSelect,
 }: {
   domain: AxiomverseDomain
   slot: IslandSlot
   tex: THREE.Texture
   isFocused: boolean
+  beaconElMap: MutableRefObject<Record<string, HTMLButtonElement | null>>
   onSelect: () => void
 }) {
   const groupRef = useRef<THREE.Group>(null)
   const billboardRef = useRef<THREE.Group>(null)
   const downPos = useRef<{ x: number; y: number } | null>(null)
+  const projVec = useMemo(() => new THREE.Vector3(), [])
 
   useMemo(() => {
     tex.colorSpace = THREE.SRGBColorSpace
@@ -728,18 +731,30 @@ function ParallaxIslandNode({
 
   // Strict back-to-front renderOrder based on Z depth so Unmult glows blend over stars cleanly
   const islandOrder = 10 + Math.round((slot.pos[2] + 3.0) * 8)
+  const drawScale = isFocused ? slot.size * 1.12 : slot.size
 
   useFrame((state) => {
     const t = state.clock.elapsedTime
+    const bobY = slot.pos[1] + Math.sin(t * 1.1 + slot.phase) * 0.1
     if (groupRef.current) {
-      groupRef.current.position.y = slot.pos[1] + Math.sin(t * 1.1 + slot.phase) * 0.1
+      groupRef.current.position.y = bobY
     }
     if (billboardRef.current) {
       billboardRef.current.quaternion.copy(state.camera.quaternion)
     }
+    // Project 3D beacon anchor directly to 2D canvas pixels -> 0 React portals, 0 removeChild errors, 9/9 guaranteed!
+    const btn = beaconElMap.current[domain.worldId]
+    if (btn) {
+      projVec.set(slot.pos[0], bobY - drawScale * 0.47, slot.pos[2] + 0.12)
+      projVec.project(state.camera)
+      const inView = projVec.z >= -1 && projVec.z <= 1
+      const x = (projVec.x * 0.5 + 0.5) * state.size.width
+      const y = (-projVec.y * 0.5 + 0.5) * state.size.height
+      btn.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`
+      btn.style.opacity = inView ? '1' : '0'
+      btn.style.pointerEvents = inView ? 'auto' : 'none'
+    }
   })
-
-  const drawScale = isFocused ? slot.size * 1.12 : slot.size
 
   return (
     <group ref={groupRef} position={slot.pos}>
@@ -772,46 +787,6 @@ function ParallaxIslandNode({
             toneMapped={false}
           />
         </mesh>
-
-        {/* Minimalist Star Beacon (single stable Html portal -> zero removeChild error!) */}
-        <Html
-          position={[0, -drawScale * 0.47, 0.12]}
-          center
-          zIndexRange={[10, 0]}
-          style={{ pointerEvents: 'auto' }}
-        >
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              onSelect()
-            }}
-            title={`${domain.subject} · ${domain.name}`}
-            className={
-              isFocused
-                ? 'cursor-pointer select-none whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white flex items-center gap-1 shadow-[0_0_18px_rgba(0,0,0,0.85)] border'
-                : 'cursor-pointer select-none w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white border transition-transform hover:scale-125 active:scale-95 shadow-md'
-            }
-            style={
-              isFocused
-                ? { background: domain.accent, borderColor: 'rgba(255,255,255,0.85)' }
-                : {
-                    background: 'rgba(5, 9, 22, 0.84)',
-                    borderColor: domain.accent,
-                    boxShadow: `0 0 10px ${domain.accent}80`,
-                  }
-            }
-          >
-            {isFocused ? (
-              <>
-                <span>{domain.subject}</span>
-                <span className="opacity-90 text-[10px]">· {domain.name}</span>
-              </>
-            ) : (
-              slot.shortGlyph
-            )}
-          </button>
-        </Html>
       </group>
     </group>
   )
@@ -947,14 +922,16 @@ function AtlasScene({
   focusedWorldId,
   activeCameraKey,
   resetNonce,
+  beaconElMap,
   onSelectIsland,
 }: {
   focusedWorldId: string
   activeCameraKey: string
   resetNonce: number
+  beaconElMap: MutableRefObject<Record<string, HTMLButtonElement | null>>
   onSelectIsland: (wid: string) => void
 }) {
-  // Single atomic batch texture load prevents per-child Suspense rollback of Drei <Html> portals on remount!
+  // Single atomic batch texture load
   const islandTextures = useTexture(ISLAND_TEXTURE_URLS) as THREE.Texture[]
 
   return (
@@ -976,6 +953,7 @@ function AtlasScene({
           slot={ISLAND_SLOTS[domain.worldId] || ISLAND_SLOTS.axiom}
           tex={islandTextures[idx]}
           isFocused={focusedWorldId === domain.worldId}
+          beaconElMap={beaconElMap}
           onSelect={() => onSelectIsland(domain.worldId)}
         />
       ))}
@@ -989,6 +967,7 @@ function AtlasScene({
 export function StarAtlas3D({ focusedWorldId, onFocusWorld }: Props) {
   const [resetNonce, setResetNonce] = useState(0)
   const [cameraModeWorld, setCameraModeWorld] = useState<string>(focusedWorldId)
+  const beaconElMap = useRef<Record<string, HTMLButtonElement | null>>({})
 
   const activeCameraKey = cameraModeWorld === '__overview__' ? '__overview__' : focusedWorldId
 
@@ -1022,6 +1001,55 @@ export function StarAtlas3D({ focusedWorldId, onFocusWorld }: Props) {
         <span>全景</span>
       </button>
 
+      {/* Native React 2D-Projected Star Beacons Overlay (Zero Drei Html Portals -> 0 removeChild errors, 9/9 guaranteed!) */}
+      <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+        {AXIOMVERSE_DOMAINS.map((domain) => {
+          const slot = ISLAND_SLOTS[domain.worldId] || ISLAND_SLOTS.axiom
+          const isFocused = focusedWorldId === domain.worldId
+          return (
+            <button
+              key={domain.worldId}
+              ref={(el) => {
+                beaconElMap.current[domain.worldId] = el
+              }}
+              type="button"
+              onClick={() => handleSelectIsland(domain.worldId)}
+              title={`${domain.subject} · ${domain.name}`}
+              className={
+                isFocused
+                  ? 'absolute top-0 left-0 cursor-pointer select-none whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white flex items-center gap-1 shadow-[0_0_18px_rgba(0,0,0,0.85)] border will-change-transform'
+                  : 'absolute top-0 left-0 cursor-pointer select-none w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white border shadow-md will-change-transform'
+              }
+              style={
+                isFocused
+                  ? {
+                      opacity: 0,
+                      zIndex: 15,
+                      background: domain.accent,
+                      borderColor: 'rgba(255,255,255,0.85)',
+                    }
+                  : {
+                      opacity: 0,
+                      zIndex: 10,
+                      background: 'rgba(5, 9, 22, 0.84)',
+                      borderColor: domain.accent,
+                      boxShadow: `0 0 10px ${domain.accent}80`,
+                    }
+              }
+            >
+              {isFocused ? (
+                <>
+                  <span>{domain.subject}</span>
+                  <span className="opacity-90 text-[10px]">· {domain.name}</span>
+                </>
+              ) : (
+                slot.shortGlyph
+              )}
+            </button>
+          )
+        })}
+      </div>
+
       <CanvasErrorBoundary
         fallback={
           <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-slate-300 space-y-2">
@@ -1046,6 +1074,7 @@ export function StarAtlas3D({ focusedWorldId, onFocusWorld }: Props) {
               focusedWorldId={focusedWorldId}
               activeCameraKey={activeCameraKey}
               resetNonce={resetNonce}
+              beaconElMap={beaconElMap}
               onSelectIsland={handleSelectIsland}
             />
           </Suspense>
