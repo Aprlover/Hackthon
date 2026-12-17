@@ -77,6 +77,7 @@ export function resolveApiUrl(url: string): string {
 
 async function parseErrorDetail(res: Response): Promise<string> {
   const statusFallback: Record<number, string> = {
+    401: '该试玩入口开启了访问验证，请用浏览器输入试玩账号登录，或联系后端确认公网入口权限。',
     403: '无教师权限，请检查教师访问密钥。',
     404: '请求的资源或课堂口令不存在。',
     409: '该请求已处理，请刷新查看最新状态。',
