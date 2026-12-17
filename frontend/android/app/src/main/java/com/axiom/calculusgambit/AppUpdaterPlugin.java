@@ -209,7 +209,7 @@ public class AppUpdaterPlugin extends Plugin {
             throw new Exception("无法建立下载连接");
         }
 
-        long totalBytes = conn.getContentLengthLong();
+        long totalBytes = parseContentLength(conn);
         try (InputStream in = new BufferedInputStream(conn.getInputStream());
              FileOutputStream fos = new FileOutputStream(outFile)) {
             byte[] buf = new byte[16384];
@@ -231,6 +231,17 @@ public class AppUpdaterPlugin extends Plugin {
         } finally {
             conn.disconnect();
         }
+    }
+
+    private long parseContentLength(HttpURLConnection conn) {
+        String header = conn.getHeaderField("Content-Length");
+        if (header != null && !header.trim().isEmpty()) {
+            try {
+                return Long.parseLong(header.trim());
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return conn.getContentLength();
     }
 
     private void emitProgress(long downloaded, long total) {

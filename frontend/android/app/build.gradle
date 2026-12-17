@@ -1,14 +1,17 @@
 apply plugin: 'com.android.application'
 
 android {
+    def appVersionCode = (System.getenv("APP_VERSION_CODE") ?: "100").toInteger()
+    def appVersionName = System.getenv("APP_VERSION_NAME") ?: "5.2.0"
+
     namespace "com.axiom.calculusgambit"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.axiom.calculusgambit"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (System.getenv("APP_VERSION_CODE") ?: "100").toInteger()
-        versionName (System.getenv("APP_VERSION_NAME") ?: "5.2.0")
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

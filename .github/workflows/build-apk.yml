@@ -86,8 +86,9 @@ jobs:
           APP_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
           APP_VERSION_NAME: ${{ env.APP_VERSION_NAME }}
         run: |
+          keytool -list -keystore app/hackathon-debug.p12 -storepass android -storetype PKCS12 >/dev/null
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Prepare APK and version.json manifest
         run: |
