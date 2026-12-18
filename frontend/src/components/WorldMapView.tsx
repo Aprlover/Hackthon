@@ -36,7 +36,7 @@ import { useEffect, useState } from 'react'
 import { api, getApiBaseUrl } from '../api'
 import { getInstalledAppVersion, triggerManualUpdateCheck } from '../utils/appUpdater'
 import { AXIOMVERSE_DOMAINS, getDomainById, type DomainMapNode } from '../data/axiomverseDomains'
-import { AXIOM_CAMPAIGN_ACTS } from '../data/storyScripts'
+import { AXIOM_CAMPAIGN_ACTS, type UnchartedFrontierSpot } from '../data/storyScripts'
 import type {
   BattleMode,
   BattleState,
@@ -58,8 +58,11 @@ import {
   loadBattleHistory,
   loadLabRecords,
   loadStoryProgress,
+  recordContinentUnified,
+  saveFrontierDraft,
 } from '../utils/v5LearningStore'
 import { ComplianceAboutModal } from './ComplianceAboutModal'
+import { ContinentReunionModal } from './ContinentReunionModal'
 import { DomainMapCanvas } from './DomainMapCanvas'
 import { DomainNodeDetailModal, WorldSwitcherModal } from './DomainModals'
 import { EbbinghausCurveCard } from './EbbinghausCurveCard'
@@ -68,7 +71,7 @@ import { MathLatex } from './MathLatex'
 import { MicroTextbookContent } from './MicroTextbookContent'
 import { MotionCalculusLabModal } from './MotionCalculusLabModal'
 import { RubberBandViewport } from './RubberBandViewport'
-import { StarAtlas3D } from './StarAtlas3D'
+import { ShatteredContinentMap } from './ShatteredContinentMap'
 import { StudyPlanView } from './StudyPlanView'
 import { TeaHouseView } from './TeaHouseView'
 import { TeacherDashboardModal } from './TeacherDashboardModal'
@@ -104,7 +107,7 @@ const GOAL_TYPES: { id: ProblemType; label: string; shortLabel: string }[] = [
 ]
 
 const TAB_META: { id: MainTab; label: string; headerTitle: string; icon: typeof Compass }[] = [
-  { id: 'map', label: '星穹', headerTitle: '九界星穹', icon: Compass },
+  { id: 'map', label: '裂陆', headerTitle: '万象裂陆', icon: Compass },
   { id: 'library', label: '典籍', headerTitle: '公理典籍', icon: BookMarked },
   { id: 'teahouse', label: '茶馆', headerTitle: '弈理茶馆', icon: Coffee },
   { id: 'profile', label: '档案', headerTitle: '校准师档案', icon: User },
@@ -131,6 +134,8 @@ export function WorldMapView({
 
   const [showWorldSwitcher, setShowWorldSwitcher] = useState(false)
   const [showWorkshop, setShowWorkshop] = useState(false)
+  const [activeFrontierSpot, setActiveFrontierSpot] = useState<UnchartedFrontierSpot | null>(null)
+  const [showReunionModal, setShowReunionModal] = useState(false)
   const [selectedMapNode, setSelectedMapNode] = useState<DomainMapNode | null>(null)
   const [showQuickPractice, setShowQuickPractice] = useState(false)
   const [showRaidModal, setShowRaidModal] = useState(false)
@@ -326,6 +331,11 @@ export function WorldMapView({
     entropy: labRecords.length > 0 ? Math.min(100, 35 + labRecords.length * 25) : 15,
   }
   const activeWorldPct = restorationByWorld[activeDomain.worldId] ?? 0
+  const continentUnified = Boolean(storyProgress.continentUnified)
+  const tenthLetterCount = Math.min(
+    10,
+    repairedActsCount + (labRecords.length > 0 ? 1 : 0) + Math.min(2, storyProgress.completedWorldBosses.length),
+  )
   const isMapImmersive = activeTab === 'map'
   const isAtlasFullBleed = activeTab === 'map' && mapViewLevel === 'atlas'
   const clearedNodeIds = AXIOM_CAMPAIGN_ACTS.filter(
@@ -364,10 +374,10 @@ export function WorldMapView({
                   type="button"
                   onClick={() => setMapViewLevel('atlas')}
                   className="h-8 px-2.5 rounded-[10px] ui-surface-interactive flex items-center gap-1 text-xs font-bold ui-text-primary cursor-pointer shrink-0 whitespace-nowrap"
-                  title="返回 3D 九界星穹"
+                  title="返回万象裂陆全屏地图"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>星穹</span>
+                  <span>裂陆</span>
                 </button>
                 <button
                   type="button"
@@ -403,7 +413,7 @@ export function WorldMapView({
                   <Globe2 className="w-3.5 h-3.5" strokeWidth={2.1} />
                 </div>
                 <span className="text-[16px] md:text-[17px] font-bold font-display ui-text-primary whitespace-nowrap">
-                  {currentTabMeta.headerTitle}
+                  {activeTab === 'map' && continentUnified ? '万象大陆' : currentTabMeta.headerTitle}
                 </span>
                 {activeTab === 'map' && <ChevronDown className="w-3.5 h-3.5 ui-text-muted group-hover:ui-text-primary shrink-0" />}
               </button>
@@ -450,16 +460,19 @@ export function WorldMapView({
             {activeTab === 'map' && (
               <button
                 type="button"
-                onClick={() => setShowWorkshop(true)}
+                onClick={() => {
+                  setActiveFrontierSpot(null)
+                  setShowWorkshop(true)
+                }}
                 className={`h-8 px-2.5 rounded-[10px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
                   isAtlasFullBleed
                     ? 'bg-[#050918]/72 border-cyan-300/25 text-slate-100 backdrop-blur-md hover:border-cyan-300/60'
                     : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--accent)]'
                 }`}
-                title="棋谱创意工坊"
+                title="未知远境 · 上传其他学科地图扩张版图"
               >
                 <Wrench className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--order)' }} />
-                <span>{mapViewLevel === 'domain' ? '工坊' : '创意工坊'}</span>
+                <span>{mapViewLevel === 'domain' ? '拓荒' : '远境拓荒'}</span>
               </button>
             )}
             <button
@@ -563,15 +576,22 @@ export function WorldMapView({
 
               {mapViewLevel === 'atlas' ? (
                 <>
-                  {/* LEVEL 1: Full-Bleed 3D Nine-Domain Deep-Space Star Atlas */}
-                  <StarAtlas3D
+                  {/* LEVEL 1: Full-Screen Pan & Pinch-Zoom Shattered Continent Map (+ 《公理典籍》Book-Flip Intro) */}
+                  <ShatteredContinentMap
                     focusedWorldId={activeWorldId}
                     onFocusWorld={(wid) => setActiveWorldId(wid)}
                     restorationByWorld={restorationByWorld}
+                    continentUnified={continentUnified}
+                    frontierDrafts={storyProgress.frontierDrafts || []}
+                    onOpenReunionFinale={() => setShowReunionModal(true)}
+                    onOpenFrontierSpot={(spot) => {
+                      setActiveFrontierSpot(spot)
+                      setShowWorkshop(true)
+                    }}
                     fullBleed
                   />
 
-                  {/* Floating Obsidian Codex Chapter Drawer over lower cosmos */}
+                  {/* Floating Obsidian Codex Chapter Drawer over lower continent coastline */}
                   <div className="shrink-0 absolute md:static bottom-4 inset-x-3 z-20 obsidian-glass rounded-[16px] p-2.5 space-y-2 shadow-2xl">
                     <div className="flex items-start gap-2.5">
                       {activeDomain.heroAvatarUrl ? (
@@ -579,14 +599,19 @@ export function WorldMapView({
                           src={activeDomain.heroAvatarUrl}
                           alt={activeDomain.heroName}
                           className="w-12 h-12 rounded-[12px] object-cover object-top shrink-0"
-                          style={{ border: '1.5px solid #3fe0ee', boxShadow: '0 0 12px rgba(63,224,238,0.35)' }}
+                          style={{
+                            border: `1.5px solid ${continentUnified ? '#e6c36a' : '#3fe0ee'}`,
+                            boxShadow: continentUnified
+                              ? '0 0 12px rgba(230,195,106,0.45)'
+                              : '0 0 12px rgba(63,224,238,0.35)',
+                          }}
                         />
                       ) : (
                         <div
                           className="w-12 h-12 rounded-[12px] shrink-0 overflow-hidden flex items-center justify-center"
                           style={{
                             background: 'radial-gradient(circle at 50% 40%, #12223a 0%, #05080f 75%)',
-                            border: `1.5px solid ${activeDomain.status === 'upcoming' ? '#ff5a4e' : activeDomain.accent}`,
+                            border: `1.5px solid ${continentUnified ? '#e6c36a' : activeDomain.status === 'upcoming' ? '#ff5a4e' : activeDomain.accent}`,
                           }}
                         >
                           <img
@@ -603,11 +628,21 @@ export function WorldMapView({
                             <span
                               className="px-1.5 py-0.5 rounded text-[9.5px] font-bold font-display shrink-0"
                               style={{
-                                background: activeWorldPct > 0 ? 'rgba(63,224,238,0.14)' : 'rgba(255,90,78,0.15)',
-                                color: activeWorldPct >= 100 ? '#e6c36a' : activeWorldPct > 0 ? '#3fe0ee' : '#ff7b72',
+                                background:
+                                  continentUnified || activeWorldPct >= 100
+                                    ? 'rgba(230,195,106,0.18)'
+                                    : activeWorldPct > 0
+                                      ? 'rgba(63,224,238,0.14)'
+                                      : 'rgba(255,90,78,0.15)',
+                                color:
+                                  continentUnified || activeWorldPct >= 100
+                                    ? '#e6c36a'
+                                    : activeWorldPct > 0
+                                      ? '#3fe0ee'
+                                      : '#ff7b72',
                               }}
                             >
-                              第{activeChapterCn}章 · {activeDomain.subject}
+                              第{activeChapterCn}邦 · {activeDomain.subject}
                             </span>
                             <span className="text-[13.5px] font-bold font-display text-white truncate">
                               {activeDomain.name}
@@ -617,24 +652,26 @@ export function WorldMapView({
                             className="text-[10px] font-bold shrink-0 tabular-nums"
                             style={{
                               color:
-                                activeWorldPct >= 100
+                                continentUnified || activeWorldPct >= 100
                                   ? '#e6c36a'
                                   : activeWorldPct > 0
                                     ? '#3fe0ee'
                                     : '#ff7b72',
                             }}
                           >
-                            {activeWorldPct >= 100
-                              ? '★ 已净化'
-                              : activeWorldPct > 0
-                                ? `修复 ${activeWorldPct}%`
-                                : '黑曜侵蚀'}
+                            {continentUnified
+                              ? '★ 群汐合陆'
+                              : activeWorldPct >= 100
+                                ? '★ 本邦已复'
+                                : activeWorldPct > 0
+                                  ? `实证 ${activeWorldPct}%`
+                                  : '裂隙阻隔'}
                           </span>
                         </div>
 
                         <p className="text-[11px] text-[#b8c4d6] truncate">
-                          <span className="text-white/90 font-semibold">{activeDomain.heroName}：</span>
-                          {activeDomain.heroQuote}
+                          <span className="text-[#e6c36a] font-semibold">{activeDomain.testimonyTitle}</span>
+                          <span> · {activeDomain.heroQuote}</span>
                         </p>
 
                         {/* Restoration Progress Bar */}
@@ -642,9 +679,9 @@ export function WorldMapView({
                           <div
                             className="h-full rounded-full transition-all duration-500"
                             style={{
-                              width: `${activeWorldPct > 0 ? Math.max(8, activeWorldPct) : 6}%`,
+                              width: `${continentUnified ? 100 : activeWorldPct > 0 ? Math.max(8, activeWorldPct) : 6}%`,
                               background:
-                                activeWorldPct >= 100
+                                continentUnified || activeWorldPct >= 100
                                   ? 'linear-gradient(90deg, #e6c36a, #fde68a)'
                                   : activeWorldPct > 0
                                     ? 'linear-gradient(90deg, #0fb5c8, #3fe0ee)'
@@ -661,7 +698,7 @@ export function WorldMapView({
                       className="w-full h-10 px-3 rounded-[11px] order-cta font-display text-[13px] font-bold tracking-wider flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <BookOpen className="w-4 h-4 shrink-0" />
-                      <span>翻开「{activeDomain.name}」此章 →</span>
+                      <span>踏入「{activeDomain.name}」· {activeDomain.testimonyTitle} →</span>
                     </button>
                   </div>
                 </>
@@ -1142,18 +1179,18 @@ export function WorldMapView({
                       </span>
                     </div>
                     <div className="text-xs ui-text-muted mt-0.5">
-                      《万象公理典》执卷人 · 阿克西姆秩序修复 {cityRepairPct}%
+                      《万象公理典》执卷人 · {continentUnified ? '九陆重聚 · 未知远境已显形' : `阿克西姆实证 ${cityRepairPct}%`}
                     </div>
                   </div>
-                  {/* 9-Segment Nine-Realm Restoration Ring */}
-                  <div className="shrink-0 relative w-12 h-12" title={`九界修复总览：阿克西姆 ${cityRepairPct}%`}>
+                  {/* 9-Segment Nine-Nation Restoration Ring */}
+                  <div className="shrink-0 relative w-12 h-12" title={`九邦修复总览：${continentUnified ? '九陆已重聚' : `阿克西姆 ${cityRepairPct}%`}`}>
                     <svg viewBox="0 0 44 44" className="w-full h-full -rotate-90">
                       {AXIOMVERSE_DOMAINS.map((d, idx) => {
                         const r = 18
                         const c = 2 * Math.PI * r
                         const segLen = c / 9 - 2.4
                         const offset = -(idx * (c / 9))
-                        const pct = restorationByWorld[d.worldId] ?? 0
+                        const pct = continentUnified ? 100 : restorationByWorld[d.worldId] ?? 0
                         const stroke =
                           pct >= 100
                             ? 'var(--relic)'
@@ -1178,12 +1215,37 @@ export function WorldMapView({
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
                       <span className="text-[11px] font-black tabular-nums ui-text-primary">
-                        {AXIOMVERSE_DOMAINS.filter((d) => (restorationByWorld[d.worldId] ?? 0) > 0).length}/9
+                        {continentUnified
+                          ? '9/9'
+                          : `${AXIOMVERSE_DOMAINS.filter((d) => (restorationByWorld[d.worldId] ?? 0) > 0).length}/9`}
                       </span>
-                      <span className="text-[7.5px] ui-text-muted mt-0.5">九界</span>
+                      <span className="text-[7.5px] ui-text-muted mt-0.5">九邦</span>
                     </div>
                   </div>
                 </div>
+
+                {/* Hidden Achievement: 《第十封回信》 10 Verified Goals Tracker (PDF Page 7) */}
+                <button
+                  type="button"
+                  onClick={() => setShowReunionModal(true)}
+                  className="w-full text-left rounded-[12px] px-3 py-2.5 border flex items-center justify-between gap-2 cursor-pointer transition hover:opacity-95"
+                  style={{
+                    background: 'var(--relic-soft)',
+                    borderColor: 'rgba(184, 144, 47, 0.35)',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold font-display" style={{ color: 'var(--relic)' }}>
+                      ✦ 《第十封回信》· 岑舟邮槽 ({tenthLetterCount}/10)
+                    </div>
+                    <div className="text-[10px] ui-text-secondary truncate mt-0.5">
+                      {continentUnified
+                        ? '九陆已重聚 · 点击随时重温「群汐共鸣」与岑舟回信'
+                        : '累计完成 10 个独立验证目标即可揭开岑舟专属回信与九陆终章'}
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--relic)' }} />
+                </button>
 
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="rounded-[12px] ui-elevated p-3 space-y-0.5">
@@ -1612,8 +1674,32 @@ export function WorldMapView({
 
       {showWorkshop && (
         <WorkshopPreviewModal
+          selectedSpot={activeFrontierSpot}
+          continentUnified={continentUnified}
+          onPinFrontierDraft={(spotId, subjectName, regionName) => {
+            saveFrontierDraft(spotId, subjectName, regionName)
+            setCacheVersion((v) => v + 1)
+          }}
           onGoTeaHouse={() => setActiveTab('teahouse')}
-          onClose={() => setShowWorkshop(false)}
+          onClose={() => {
+            setShowWorkshop(false)
+            setActiveFrontierSpot(null)
+          }}
+        />
+      )}
+
+      {showReunionModal && (
+        <ContinentReunionModal
+          alreadyUnified={continentUnified}
+          chosenEndingId={storyProgress.chosenEndingId}
+          onCompleteReunion={(endingId) => {
+            recordContinentUnified(endingId)
+            setCacheVersion((v) => v + 1)
+            setShowReunionModal(false)
+            setActiveTab('map')
+            setMapViewLevel('atlas')
+          }}
+          onClose={() => setShowReunionModal(false)}
         />
       )}
 

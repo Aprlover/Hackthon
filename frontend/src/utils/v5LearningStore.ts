@@ -57,11 +57,25 @@ export interface BattleHistoryRecord {
   createdAt: string
 }
 
+export interface CustomFrontierDraft {
+  id: string
+  spotId: string
+  subjectName: string
+  regionName: string
+  createdAt: string
+}
+
 export interface StoryProgressState {
   seenActs: ProblemType[]
   seenWorldBossIntro: boolean
   completedWorldBosses: string[]
   homeworkActBonus: Partial<Record<ProblemType, number>>
+  /** Whether the Shattered Continent reunion climax & Uncharted Frontier fog reveal has been unlocked */
+  continentUnified?: boolean
+  /** Chosen ending stance from the 4-branch collaboration pact */
+  chosenEndingId?: 'cooperate' | 'local_first' | 'two_logs' | 'own_dawn'
+  /** Local preview pins placed by the player in the Uncharted Frontier (UGC map expansion preview) */
+  frontierDrafts?: CustomFrontierDraft[]
 }
 
 function readJson<T>(storage: Storage | undefined, key: string, fallback: T): T {
@@ -220,6 +234,37 @@ export function recordWorldBossCleared(codeOrTitle: string): StoryProgressState 
     ...cur,
     seenWorldBossIntro: true,
     completedWorldBosses: [codeOrTitle, ...cur.completedWorldBosses.filter((x) => x !== codeOrTitle)].slice(0, 12),
+  }
+  writeJson(getLocal(), KEY_STORY_STATE, next)
+  return next
+}
+
+export function recordContinentUnified(
+  endingId?: 'cooperate' | 'local_first' | 'two_logs' | 'own_dawn',
+): StoryProgressState {
+  const cur = loadStoryProgress()
+  const next: StoryProgressState = {
+    ...cur,
+    continentUnified: true,
+    chosenEndingId: endingId || cur.chosenEndingId,
+  }
+  writeJson(getLocal(), KEY_STORY_STATE, next)
+  return next
+}
+
+export function saveFrontierDraft(spotId: string, subjectName: string, regionName: string): StoryProgressState {
+  const cur = loadStoryProgress()
+  const existing = (cur.frontierDrafts || []).filter((d) => d.spotId !== spotId)
+  const draft: CustomFrontierDraft = {
+    id: `fr-${Date.now().toString(36)}`,
+    spotId,
+    subjectName: subjectName.trim().slice(0, 12),
+    regionName: regionName.trim().slice(0, 16),
+    createdAt: new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+  }
+  const next: StoryProgressState = {
+    ...cur,
+    frontierDrafts: [draft, ...existing].slice(0, 6),
   }
   writeJson(getLocal(), KEY_STORY_STATE, next)
   return next

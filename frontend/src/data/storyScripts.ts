@@ -388,3 +388,190 @@ export function buildWorldBossCutscene(
     choice: act.choice,
   }
 }
+
+/**
+ * Shattered Continent Reunion Epilogue Data (《万象裂陆 · 群汐合陆》)
+ * Strictly preserves the 3 World Rules: only sourced records cross rifts,
+ * never people/supplies — one unified continent still has only ONE Xi.
+ */
+export interface ParallelXiDispatch {
+  code: string
+  worldId: string
+  subject: string
+  nationName: string
+  testimonyTitle: string
+  artifact: string
+  verifiedLine: string
+  signature: string
+}
+
+export const PARALLEL_XI_DISPATCHES: ParallelXiDispatch[] = [
+  {
+    code: 'AX-02',
+    worldId: 'entropy',
+    subject: '物理',
+    nationName: '熵火高地',
+    testimonyTitle: '《半盏灯》',
+    artifact: '实测功率计',
+    verifiedLine: '已核对本地电源容量，仅点亮经实测可维持的半盏应急坡道灯。',
+    signature: '汐',
+  },
+  {
+    code: 'AX-03',
+    worldId: 'cybermatrix',
+    subject: 'Python',
+    nationName: '矩阵特区',
+    testimonyTitle: '《没有响的那一声》',
+    artifact: '来源签名终端',
+    verifiedLine: '已区分“收到 0”与“未收到输入”，无来源回执全部拦截转待核实。',
+    signature: '汐',
+  },
+  {
+    code: 'AX-04',
+    worldId: 'elementia',
+    subject: '化学',
+    nationName: '元素公国',
+    testimonyTitle: '《两瓶同色的水》',
+    artifact: '批次滴定仪',
+    verifiedLine: '撤销跨界错配的储水放行单，仅发放本地批号与复检一致的净水。',
+    signature: '汐',
+  },
+  {
+    code: 'AX-05',
+    worldId: 'babel',
+    subject: '英语',
+    nationName: '巴别列岛',
+    testimonyTitle: '《等我说完》',
+    artifact: '双频海港手台',
+    verifiedLine: '停用录音自动代答，恢复各船队真人独立复诵位置与 Hold position。',
+    signature: '汐',
+  },
+  {
+    code: 'AX-06',
+    worldId: 'chronos',
+    subject: '历史',
+    nationName: '时序书院',
+    testimonyTitle: '《同一个签名》',
+    artifact: '双页检档灯',
+    verifiedLine: '两份分属不同支流的桥报原件均已并排锁存，禁止抹去矛盾篡改记录。',
+    signature: '汐',
+  },
+  {
+    code: 'AX-07',
+    worldId: 'eden',
+    subject: '生物',
+    nationName: '伊甸林地',
+    testimonyTitle: '《不该有的脚印》',
+    artifact: '样方实勘尺',
+    verifiedLine: '温室幼苗不代表整片湿地安全，已划出生态避让边界排除盲目穿行。',
+    signature: '汐',
+  },
+  {
+    code: 'AX-08',
+    worldId: 'terra',
+    subject: '地理',
+    nationName: '万象山脉',
+    testimonyTitle: '《最近的路》',
+    artifact: '高程水准仪',
+    verifiedLine: '已废止穿过积水旧河槽的“最短路径”，按等高线标定高地绕行路线。',
+    signature: '汐',
+  },
+  {
+    code: 'AX-09',
+    worldId: 'ark',
+    subject: '建筑学',
+    nationName: '方舟桥城',
+    testimonyTitle: '《桥没有忘记自己》',
+    artifact: '桥头隔离开关',
+    verifiedLine: '设计图纸不能证明断桥可靠，桥面继续封闭，替代通行与安置点已就绪。',
+    signature: '汐',
+  },
+]
+
+export interface ContinentEndingChoice {
+  id: 'cooperate' | 'local_first' | 'two_logs' | 'own_dawn'
+  code: string
+  title: string
+  subtitle: string
+  epilogueLine: string
+  tradeoff: string
+}
+
+export const CONTINENT_ENDING_CHOICES: ContinentEndingChoice[] = [
+  {
+    id: 'cooperate',
+    code: 'A',
+    title: '《各循其道》· 恢复九邦协作',
+    subtitle: '公开带出处的冲突记录，逐邦独立复诵授权后重建渡界台协定',
+    epilogueLine: '九邦重新共享信息、各自掌控本地设施。岑舟把第二只杯子递给终于归来的巡夜人，真实暖灯依次亮起。',
+    tradeoff: '代价：协作必须等待各邦逐一确认，绝不再由中枢一键代办。',
+  },
+  {
+    id: 'local_first',
+    code: 'B',
+    title: '《没有桥的一夜》· 先让当地人安全行动',
+    subtitle: '暂停中央远程调度，由各邦居民按已核准高地路线先行疏散',
+    epilogueLine: '岑舟问“等桥修好吗？”，汐答“孩子们先上坡，桥明天再看。”',
+    tradeoff: '代价：暂失跨邦实时联动，后续复联需要重新铺设信标。',
+  },
+  {
+    id: 'two_logs',
+    code: 'C',
+    title: '《两本航海志》· 留住双份真相',
+    subtitle: '隔离自动调度，开放只读档案库并排留存两页历史原件',
+    epilogueLine: '多年后，孩子们在同一抽屉看见两本航海志：一册写那天桥已通，另一册写这边后来改走新路。',
+    tradeoff: '代价：不再恢复跨邦自动控制，档案只供后人对照参考。',
+  },
+  {
+    id: 'own_dawn',
+    code: 'D',
+    title: '《各自天明》· 诚实留白的安全兜底',
+    subtitle: '逐一隔离未核实远程链路，未确认者保持“待核实”而不粉饰',
+    epilogueLine: '黑王说“报告还不完整。”汐合上典籍平静落笔：“把这句也写上。”',
+    tradeoff: '代价：跨邦协作暂缓，但没有任何人再为虚假绿灯踏上断桥。',
+  },
+]
+
+export interface UnchartedFrontierSpot {
+  id: string
+  name: string
+  direction: string
+  hint: string
+  x: number
+  y: number
+}
+
+export const UNCHARTED_FRONTIER_SPOTS: UnchartedFrontierSpot[] = [
+  {
+    id: 'frontier-nw',
+    name: '西北迷雾远海',
+    direction: '未知域 · Ⅰ',
+    hint: '白雾深处隐约浮现古老商港轮廓，待后续玩家上传新学科地图拓荒',
+    x: 19,
+    y: 19,
+  },
+  {
+    id: 'frontier-ne',
+    name: '东北星罗外海',
+    direction: '未知域 · Ⅱ',
+    hint: '虚线海图指向未测绘的观星群岛，暂处于未知迷雾态',
+    x: 82,
+    y: 19,
+  },
+  {
+    id: 'frontier-sw',
+    name: '西南风帆遗岸',
+    direction: '未知域 · Ⅲ',
+    hint: '罗盘指针在此处轻颤，预留给师生共创上传扩展学科疆域',
+    x: 15,
+    y: 88,
+  },
+  {
+    id: 'frontier-se',
+    name: '东南断崖外境',
+    direction: '未知域 · Ⅳ',
+    hint: '方舟海湾之外的新大陆架，静待下一章未知剧情与自定义地图开启',
+    x: 84,
+    y: 89,
+  },
+]

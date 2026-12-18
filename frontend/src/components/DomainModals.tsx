@@ -26,10 +26,10 @@ export function WorldSwitcherModal({ activeWorldId, isDark, onSelectWorld, onClo
           <div>
             <div className="flex items-center gap-1.5">
               <Globe2 className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              <h3 className="text-sm font-bold ui-text-primary">真理之穹 · 九界万象星图</h3>
+              <h3 className="text-sm font-bold font-display ui-text-primary">万象裂陆 · 九大邦国速览</h3>
             </div>
             <p className="text-[11px] ui-text-muted mt-0.5 leading-snug">
-              黑曜谬误侵蚀九大学科法则棋界——每位主角镇守一座专属世界与地貌地图，点击一键跨界切换
+              黑曜裂谷撕裂古大陆九大邦国——选定单一邦国亲手实证修复，终章与平行世界的「汐」共同拼合大陆
             </p>
           </div>
           <button
@@ -107,7 +107,7 @@ export function WorldSwitcherModal({ activeWorldId, isDark, onSelectWorld, onClo
                     )}
                   </div>
                   <div className="text-[10px] font-medium ui-text-secondary truncate">
-                    {d.subject} · 主角：{d.heroName}（{d.heroRole}）
+                    {d.subject} · {d.testimonyTitle}
                   </div>
                   <div className="text-[10px] ui-text-muted line-clamp-1">{d.tagline}</div>
                 </div>
