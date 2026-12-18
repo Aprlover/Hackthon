@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clapperboard,
   Coffee,
   Compass,
   Download,
@@ -37,6 +38,16 @@ import { api, getApiBaseUrl } from '../api'
 import { getInstalledAppVersion, triggerManualUpdateCheck } from '../utils/appUpdater'
 import { AXIOMVERSE_DOMAINS, getDomainById, type DomainMapNode } from '../data/axiomverseDomains'
 import { AXIOM_CAMPAIGN_ACTS, type UnchartedFrontierSpot } from '../data/storyScripts'
+import {
+  FINALE_CINEMA_SCRIPT,
+  PROLOGUE_CINEMA_SCRIPT,
+  VN_FINALE_BOUNDARY_REUNION,
+  VN_MID_TOWER_CONFRONTATION,
+  VN_PROLOGUE_BRIDGE,
+  buildPostBattleRepairVNScene,
+  type TheaterEpisodeKind,
+  type VNSceneScript,
+} from '../data/visualNovelScripts'
 import type {
   BattleMode,
   BattleState,
@@ -58,20 +69,25 @@ import {
   loadBattleHistory,
   loadLabRecords,
   loadStoryProgress,
+  markBattleEpilogueSeen,
+  markPrologueSeen,
   recordContinentUnified,
   saveFrontierDraft,
 } from '../utils/v5LearningStore'
+import { CinemaAnimationOverlay } from './CinemaAnimationOverlay'
 import { ComplianceAboutModal } from './ComplianceAboutModal'
 import { ContinentReunionModal } from './ContinentReunionModal'
 import { DomainMapCanvas } from './DomainMapCanvas'
 import { DomainNodeDetailModal, WorldSwitcherModal } from './DomainModals'
 import { EbbinghausCurveCard } from './EbbinghausCurveCard'
+import { GalgameNovelOverlay } from './GalgameNovelOverlay'
 import { HomeworkUploadModal } from './HomeworkUploadModal'
 import { MathLatex } from './MathLatex'
 import { MicroTextbookContent } from './MicroTextbookContent'
 import { MotionCalculusLabModal } from './MotionCalculusLabModal'
 import { RubberBandViewport } from './RubberBandViewport'
 import { ShatteredContinentMap } from './ShatteredContinentMap'
+import { StoryTheaterModal } from './StoryTheaterModal'
 import { StudyPlanView } from './StudyPlanView'
 import { TeaHouseView } from './TeaHouseView'
 import { TeacherDashboardModal } from './TeacherDashboardModal'
@@ -88,6 +104,8 @@ interface Props {
     imageGenConfigured?: boolean
     imageModel?: string
   } | null
+  lastExitedBattleId?: string | null
+  onConsumedBattleEpilogue?: () => void
   onStartBattle: (battle: BattleState) => void
   onRefreshData: () => void
 }
@@ -119,6 +137,8 @@ export function WorldMapView({
   profile,
   wrongNotebook,
   apiHealth,
+  lastExitedBattleId,
+  onConsumedBattleEpilogue,
   onStartBattle,
   onRefreshData,
 }: Props) {
@@ -136,6 +156,15 @@ export function WorldMapView({
   const [showWorkshop, setShowWorkshop] = useState(false)
   const [activeFrontierSpot, setActiveFrontierSpot] = useState<UnchartedFrontierSpot | null>(null)
   const [showReunionModal, setShowReunionModal] = useState(false)
+  const [showTheaterModal, setShowTheaterModal] = useState(false)
+  const [activeCinema, setActiveCinema] = useState<'prologue' | 'finale' | null>(null)
+  const [activeVnId, setActiveVnId] = useState<'vn-prologue' | 'vn-mid' | 'vn-finale' | null>(null)
+  const [postBattleEpilogue, setPostBattleEpilogue] = useState<{
+    scene: VNSceneScript
+    triggersFinale: boolean
+  } | null>(null)
+  const [prologueRibbonDismissed, setPrologueRibbonDismissed] = useState(false)
+  const [theaterSequenceMode, setTheaterSequenceMode] = useState(false)
   const [selectedMapNode, setSelectedMapNode] = useState<DomainMapNode | null>(null)
   const [showQuickPractice, setShowQuickPractice] = useState(false)
   const [showRaidModal, setShowRaidModal] = useState(false)
@@ -195,6 +224,34 @@ export function WorldMapView({
       }
     }
   }, [])
+
+  // Trigger crisp 2-line post-battle Galgame repair epilogue immediately after winning a study battle!
+  useEffect(() => {
+    if (!lastExitedBattleId) return
+    const history = loadBattleHistory()
+    const rec = history.find((h) => h.battleId === lastExitedBattleId)
+    const st = loadStoryProgress()
+    if (rec && rec.stars >= 1 && !(st.seenEpilogueBattleIds || []).includes(rec.battleId)) {
+      markBattleEpilogueSeen(rec.battleId)
+      const clearedCount = Math.max(
+        1,
+        Math.min(
+          AXIOM_CAMPAIGN_ACTS.length,
+          AXIOM_CAMPAIGN_ACTS.filter(
+            (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (st.homeworkActBonus[act.topic] || 0) > 0,
+          ).length,
+        ),
+      )
+      const axiomPct = Math.min(100, Math.round((clearedCount / AXIOM_CAMPAIGN_ACTS.length) * 100))
+      const triggersFinale = axiomPct >= 100 && !st.continentUnified
+      setPostBattleEpilogue({
+        scene: buildPostBattleRepairVNScene(rec, axiomPct, clearedCount, triggersFinale),
+        triggersFinale,
+      })
+      setCacheVersion((v) => v + 1)
+    }
+    onConsumedBattleEpilogue?.()
+  }, [lastExitedBattleId, onConsumedBattleEpilogue, profile?.specimenCabinet])
 
   const toggleType = (id: ProblemType) => {
     setSelectedTypes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
@@ -455,25 +512,41 @@ export function WorldMapView({
             })}
           </nav>
 
-          {/* Right: Creative Workshop entry cleanly on top-right of Star Map (+ Desktop theme toggle) */}
+          {/* Right: Story Theater + Uncharted Frontier Workshop cleanly on top-right of Continent Map */}
           <div className="flex items-center gap-1.5 shrink-0">
             {activeTab === 'map' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveFrontierSpot(null)
-                  setShowWorkshop(true)
-                }}
-                className={`h-8 px-2.5 rounded-[10px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
-                  isAtlasFullBleed
-                    ? 'bg-[#050918]/72 border-cyan-300/25 text-slate-100 backdrop-blur-md hover:border-cyan-300/60'
-                    : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--accent)]'
-                }`}
-                title="未知远境 · 上传其他学科地图扩张版图"
-              >
-                <Wrench className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--order)' }} />
-                <span>{mapViewLevel === 'domain' ? '拓荒' : '远境拓荒'}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowTheaterModal(true)}
+                  className={`h-8 px-2.5 rounded-[10px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
+                    isAtlasFullBleed
+                      ? 'bg-[#19150b]/80 border-[#e6c36a]/40 text-[#fef3c7] backdrop-blur-md hover:border-[#e6c36a]'
+                      : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--relic)]'
+                  }`}
+                  title="万象剧情放映厅 · 序章动画 / Galgame 对话 / 结局动画"
+                >
+                  <Clapperboard className="w-3.5 h-3.5 shrink-0 text-[#e6c36a]" />
+                  <span>放映厅</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveFrontierSpot(null)
+                    setShowWorkshop(true)
+                  }}
+                  className={`h-8 px-2.5 rounded-[10px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
+                    isAtlasFullBleed
+                      ? 'bg-[#050918]/72 border-cyan-300/25 text-slate-100 backdrop-blur-md hover:border-cyan-300/60'
+                      : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--accent)]'
+                  }`}
+                  title="未知远境 · 上传其他学科地图扩张版图"
+                >
+                  <Wrench className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--order)' }} />
+                  <span className="sm:hidden">拓荒</span>
+                  <span className="hidden sm:inline">{mapViewLevel === 'domain' ? '拓荒' : '远境拓荒'}</span>
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -583,7 +656,10 @@ export function WorldMapView({
                     restorationByWorld={restorationByWorld}
                     continentUnified={continentUnified}
                     frontierDrafts={storyProgress.frontierDrafts || []}
-                    onOpenReunionFinale={() => setShowReunionModal(true)}
+                    onOpenReunionFinale={() => {
+                      setTheaterSequenceMode(false)
+                      setActiveCinema('finale')
+                    }}
                     onOpenFrontierSpot={(spot) => {
                       setActiveFrontierSpot(spot)
                       setShowWorkshop(true)
@@ -592,13 +668,47 @@ export function WorldMapView({
                   />
 
                   {/* Floating Obsidian Codex Chapter Drawer over lower continent coastline */}
-                  <div className="shrink-0 absolute md:static bottom-4 inset-x-3 z-20 obsidian-glass rounded-[16px] p-2.5 space-y-2 shadow-2xl">
+                  <div className="shrink-0 absolute md:static bottom-4 inset-x-3 z-20 space-y-2">
+                    {/* Lightweight First-Entry Prologue Nudge (Non-blocking, dismissible, directly links Story -> Learning) */}
+                    {!storyProgress.prologueSeen && !continentUnified && !prologueRibbonDismissed && (
+                      <div className="obsidian-glass rounded-[12px] px-3 py-2 border border-[#e6c36a]/45 flex items-center justify-between gap-2 shadow-xl">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            markPrologueSeen()
+                            setCacheVersion((v) => v + 1)
+                            setTheaterSequenceMode(false)
+                            setActiveCinema('prologue')
+                          }}
+                          className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
+                        >
+                          <Clapperboard className="w-3.5 h-3.5 text-[#e6c36a] shrink-0" />
+                          <span className="text-[11px] font-semibold text-[#fef3c7] truncate">
+                            序章未启封 · 观看《九盏不该亮起的灯》(25s)
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            markPrologueSeen()
+                            setPrologueRibbonDismissed(true)
+                            setCacheVersion((v) => v + 1)
+                          }}
+                          className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 cursor-pointer shrink-0"
+                          aria-label="关闭序章引导"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+
+                  <div className="obsidian-glass rounded-[16px] p-2.5 space-y-2 shadow-2xl">
                     <div className="flex items-start gap-2.5">
                       {activeDomain.heroAvatarUrl ? (
                         <img
                           src={activeDomain.heroAvatarUrl}
                           alt={activeDomain.heroName}
-                          className="w-12 h-12 rounded-[12px] object-cover object-top shrink-0"
+                          className="w-12 h-12 rounded-[12px] object-cover object-top bg-[#0b1324] shrink-0"
                           style={{
                             border: `1.5px solid ${continentUnified ? '#e6c36a' : '#3fe0ee'}`,
                             boxShadow: continentUnified
@@ -700,6 +810,7 @@ export function WorldMapView({
                       <BookOpen className="w-4 h-4 shrink-0" />
                       <span>踏入「{activeDomain.name}」· {activeDomain.testimonyTitle} →</span>
                     </button>
+                  </div>
                   </div>
                 </>
               ) : (
@@ -1161,9 +1272,9 @@ export function WorldMapView({
                     style={{ border: '1.5px solid var(--order)', boxShadow: '0 0 12px var(--order-glow)' }}
                   >
                     <img
-                      src="/assets/hero_calm.png"
+                      src="/assets/vn/xi_calm.png"
                       alt="汐 · 秩序校准师"
-                      className="w-full h-full object-cover object-top"
+                      className="w-full h-full object-cover object-top bg-[#0b1324]"
                     />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -1700,6 +1811,91 @@ export function WorldMapView({
             setMapViewLevel('atlas')
           }}
           onClose={() => setShowReunionModal(false)}
+        />
+      )}
+
+      {/* Story Theater Catalog Modal (One-Tap Full Showcase or Episode Picker) */}
+      <StoryTheaterModal
+        open={showTheaterModal}
+        onClose={() => setShowTheaterModal(false)}
+        onPlayFullSequence={() => {
+          setTheaterSequenceMode(true)
+          setActiveCinema('prologue')
+        }}
+        onSelectEpisode={(episode: TheaterEpisodeKind) => {
+          setTheaterSequenceMode(false)
+          if (episode === 'cinema-prologue') setActiveCinema('prologue')
+          else if (episode === 'cinema-finale') setActiveCinema('finale')
+          else if (episode === 'vn-prologue') setActiveVnId('vn-prologue')
+          else if (episode === 'vn-mid') setActiveVnId('vn-mid')
+          else if (episode === 'vn-finale') setActiveVnId('vn-finale')
+        }}
+      />
+
+      {/* 16:9 Cinema Animation Overlay (Prologue 6-Shot / Finale 6-Shot) */}
+      {activeCinema && (
+        <CinemaAnimationOverlay
+          film={activeCinema === 'prologue' ? PROLOGUE_CINEMA_SCRIPT : FINALE_CINEMA_SCRIPT}
+          onComplete={() => {
+            const finishedKind = activeCinema
+            setActiveCinema(null)
+            if (finishedKind === 'prologue') {
+              setActiveVnId('vn-prologue')
+            } else {
+              setActiveVnId('vn-finale')
+            }
+          }}
+          onSkip={() => {
+            const skippedKind = activeCinema
+            setActiveCinema(null)
+            if (skippedKind === 'finale') {
+              setShowReunionModal(true)
+            } else if (theaterSequenceMode) {
+              setActiveVnId('vn-prologue')
+            }
+          }}
+        />
+      )}
+
+      {/* Full-Screen Galgame Visual Novel Chapters */}
+      {activeVnId && (
+        <GalgameNovelOverlay
+          scene={
+            activeVnId === 'vn-prologue'
+              ? VN_PROLOGUE_BRIDGE
+              : activeVnId === 'vn-mid'
+                ? VN_MID_TOWER_CONFRONTATION
+                : VN_FINALE_BOUNDARY_REUNION
+          }
+          onComplete={() => {
+            const finishedVn = activeVnId
+            setActiveVnId(null)
+            if (finishedVn === 'vn-prologue') {
+              markPrologueSeen()
+              setCacheVersion((v) => v + 1)
+              if (theaterSequenceMode) setActiveVnId('vn-mid')
+            } else if (finishedVn === 'vn-mid' && theaterSequenceMode) {
+              setActiveCinema('finale')
+            } else if (finishedVn === 'vn-finale') {
+              setTheaterSequenceMode(false)
+              setShowReunionModal(true)
+            }
+          }}
+        />
+      )}
+
+      {/* Post-Battle 2-Line Galgame Facility Repair Feedback (Closes Study -> Story Progress Loop!) */}
+      {postBattleEpilogue && (
+        <GalgameNovelOverlay
+          scene={postBattleEpilogue.scene}
+          onComplete={() => {
+            const shouldTriggerFinale = postBattleEpilogue.triggersFinale
+            setPostBattleEpilogue(null)
+            if (shouldTriggerFinale) {
+              setTheaterSequenceMode(false)
+              setActiveCinema('finale')
+            }
+          }}
         />
       )}
 

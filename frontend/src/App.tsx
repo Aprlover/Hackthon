@@ -21,6 +21,7 @@ export default function App() {
     imageModel?: string
   } | null>(null)
   const [activeBattle, setActiveBattle] = useState<BattleState | null>(null)
+  const [lastExitedBattleId, setLastExitedBattleId] = useState<string | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
   const [apiBaseDraft, setApiBaseDraft] = useState(() => getApiBaseUrl())
 
@@ -135,6 +136,7 @@ export default function App() {
         <BattleArenaView
           initialBattle={activeBattle}
           onExit={() => {
+            setLastExitedBattleId(activeBattle.battleId)
             setActiveBattle(null)
             void refreshData()
           }}
@@ -152,6 +154,8 @@ export default function App() {
         profile={profile}
         wrongNotebook={wrongNotebook}
         apiHealth={apiHealth}
+        lastExitedBattleId={lastExitedBattleId}
+        onConsumedBattleEpilogue={() => setLastExitedBattleId(null)}
         onStartBattle={(b) => setActiveBattle(b)}
         onRefreshData={() => void refreshData()}
       />

@@ -76,6 +76,10 @@ export interface StoryProgressState {
   chosenEndingId?: 'cooperate' | 'local_first' | 'two_logs' | 'own_dawn'
   /** Local preview pins placed by the player in the Uncharted Frontier (UGC map expansion preview) */
   frontierDrafts?: CustomFrontierDraft[]
+  /** Whether the user has watched or dismissed the opening Prologue Cinema */
+  prologueSeen?: boolean
+  /** Battle IDs whose post-victory Galgame repair epilogue has already played */
+  seenEpilogueBattleIds?: string[]
 }
 
 function readJson<T>(storage: Storage | undefined, key: string, fallback: T): T {
@@ -265,6 +269,24 @@ export function saveFrontierDraft(spotId: string, subjectName: string, regionNam
   const next: StoryProgressState = {
     ...cur,
     frontierDrafts: [draft, ...existing].slice(0, 6),
+  }
+  writeJson(getLocal(), KEY_STORY_STATE, next)
+  return next
+}
+
+export function markPrologueSeen(): StoryProgressState {
+  const cur = loadStoryProgress()
+  const next: StoryProgressState = { ...cur, prologueSeen: true }
+  writeJson(getLocal(), KEY_STORY_STATE, next)
+  return next
+}
+
+export function markBattleEpilogueSeen(battleId: string): StoryProgressState {
+  const cur = loadStoryProgress()
+  const existing = cur.seenEpilogueBattleIds || []
+  const next: StoryProgressState = {
+    ...cur,
+    seenEpilogueBattleIds: [battleId, ...existing.filter((id) => id !== battleId)].slice(0, 30),
   }
   writeJson(getLocal(), KEY_STORY_STATE, next)
   return next

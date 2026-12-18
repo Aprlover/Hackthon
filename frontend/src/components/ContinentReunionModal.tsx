@@ -180,9 +180,9 @@ export function ContinentReunionModal({
 
                 <div className="relative z-10 flex items-center justify-center gap-3">
                   <img
-                    src="/assets/hero_calm.png"
+                    src="/assets/vn/xi_warm.png"
                     alt="本大陆唯一的汐"
-                    className="w-16 h-16 rounded-2xl object-cover object-top border-2 border-[#3fe0ee] shadow-[0_0_18px_rgba(63,224,238,0.55)]"
+                    className="w-16 h-16 rounded-2xl object-cover object-top bg-[#0c1424] border-2 border-[#3fe0ee] shadow-[0_0_18px_rgba(63,224,238,0.55)]"
                   />
                   <div className="text-left max-w-[230px]">
                     <div className="text-[10px] font-mono text-[#e6c36a]">RULE II · 一陆一汐 · 信息跨界不传人</div>
