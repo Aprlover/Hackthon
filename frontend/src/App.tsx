@@ -3,6 +3,7 @@ import { api, getApiBaseUrl } from './api'
 import { AppUpdateBanner } from './components/AppUpdateBanner'
 import { WorldMapView } from './components/WorldMapView'
 import type { BattleState, PresetSummary, ProfileSummary, WorldInfo, WrongNotebookItem } from './types'
+import { triggerManualUpdateCheck } from './utils/appUpdater'
 
 const BattleArenaView = lazy(() =>
   import('./components/BattleArenaView').then((m) => ({ default: m.BattleArenaView })),
@@ -39,10 +40,9 @@ export default function App() {
       setWrongNotebook(wn)
       setBootError(null)
     } catch (e) {
+      const msg = e instanceof Error ? e.message : '网络不可达'
       setBootError(
-        e instanceof Error
-          ? `无法连接后端服务（${e.message}）。请先运行 E:\\hackmaster\\run_backend.ps1 启动 FastAPI。`
-          : '无法连接后端服务',
+        `无法连接公理服务（${msg}）。请检查手机网络或确认下方服务地址正确。`,
       )
     }
   }, [])
@@ -56,42 +56,68 @@ export default function App() {
       <>
         <AppUpdateBanner />
         <div className="min-h-screen flex items-center justify-center p-6 ui-canvas">
-        <div className="max-w-md w-full ui-surface rounded-2xl p-6 text-center space-y-3.5">
-          <div className="text-base font-bold ui-text-primary">后端服务未连接</div>
-          <p className="text-xs ui-text-secondary leading-relaxed">{bootError}</p>
-          <div className="text-left space-y-1.5 pt-1">
-            <label className="block text-[11px] ui-text-muted">
-              服务器地址（留空默认同源；手机 APK 可填公网或局域网地址）
-            </label>
-            <input
-              type="url"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              value={apiBaseDraft}
-              onChange={(e) => setApiBaseDraft(e.target.value)}
-              placeholder="例如 http://10.106.14.88:8000"
-              className="w-full px-3 py-2 rounded-[10px] ui-input text-[16px] md:text-xs font-mono"
-            />
+          <div className="max-w-md w-full codex-page p-6 text-center space-y-3.5">
+            <div className="text-base font-bold font-display ui-text-primary">星穹服务暂未连通</div>
+            <p className="text-xs ui-text-secondary leading-relaxed">{bootError}</p>
+            <div className="text-left space-y-1.5 pt-1">
+              <label className="block text-[11px] ui-text-muted">
+                公网或局域网服务地址（网页版留空即可自动同源连接）
+              </label>
+              <input
+                type="url"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                value={apiBaseDraft}
+                onChange={(e) => setApiBaseDraft(e.target.value)}
+                placeholder="例如 https://公网服务地址"
+                className="w-full px-3 py-2 rounded-[10px] ui-input text-[16px] md:text-xs font-mono"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  const clean = apiBaseDraft.trim().replace(/\/+$/, '')
+                  if (clean) window.localStorage.setItem('axiom_api_base', clean)
+                  else window.localStorage.removeItem('axiom_api_base')
+                } catch {
+                  // ignore storage failure
+                }
+                void refreshData()
+              }}
+              className="w-full h-10 rounded-[10px] order-cta font-display font-bold text-xs cursor-pointer"
+            >
+              保存地址并重新连接
+            </button>
+            <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    window.localStorage.removeItem('axiom_api_base')
+                  } catch {
+                    // ignore
+                  }
+                  const def = getApiBaseUrl()
+                  setApiBaseDraft(def)
+                  void refreshData()
+                }}
+                className="ui-text-secondary hover:ui-text-primary underline cursor-pointer"
+              >
+                恢复内置默认地址
+              </button>
+              <button
+                type="button"
+                onClick={() => triggerManualUpdateCheck()}
+                className="underline cursor-pointer"
+                style={{ color: 'var(--accent)' }}
+              >
+                检查 APK 新版本
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                const clean = apiBaseDraft.trim().replace(/\/+$/, '')
-                if (clean) window.localStorage.setItem('axiom_api_base', clean)
-                else window.localStorage.removeItem('axiom_api_base')
-              } catch {
-                // ignore storage failure
-              }
-              void refreshData()
-            }}
-            className="w-full h-10 rounded-[10px] ui-btn-accent font-semibold text-xs cursor-pointer"
-          >
-            保存地址并重新连接
-          </button>
         </div>
-      </div>
       </>
     )
   }
@@ -100,9 +126,9 @@ export default function App() {
     return (
       <Suspense
         fallback={
-          <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-6 bg-[#070b18] text-slate-200">
-            <div className="w-9 h-9 rounded-full border-2 border-indigo-400 border-t-transparent animate-spin" />
-            <div className="text-xs font-medium tracking-wide text-slate-300">正在载入阿克西姆 3D 秩序棋盘...</div>
+          <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-6 bg-[#05080f] text-slate-200">
+            <div className="w-9 h-9 rounded-full border-2 border-[#3fe0ee] border-t-transparent animate-spin" />
+            <div className="text-xs font-medium font-display tracking-wide text-slate-300">正在载入阿克西姆 3D 秩序棋盘...</div>
           </div>
         }
       >

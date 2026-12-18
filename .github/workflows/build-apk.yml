@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: '后端 API 地址（校园网联调如 http://10.106.14.88:8000，正式发布填队友 B 的 https://... 公网地址）'
+        description: '覆盖后端 API 地址（留空则自动读取仓库变量 AXIOM_API_BASE_URL）'
         required: false
-        default: 'http://10.106.14.88:8000'
+        default: ''
         type: string
   push:
     branches:
@@ -68,12 +68,15 @@ jobs:
       - name: Build web assets for APK
         working-directory: frontend
         env:
-          VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.AXIOM_API_BASE_URL || 'http://10.106.14.88:8000' }}
+          VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.AXIOM_API_BASE_URL || '' }}
           VITE_APP_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
           VITE_APP_VERSION_NAME: ${{ env.APP_VERSION_NAME }}
           VITE_APP_BUILD_COMMIT: ${{ env.APP_BUILD_COMMIT }}
         run: |
-          echo "Building APK with VITE_API_BASE_URL=$VITE_API_BASE_URL, v$VITE_APP_VERSION_NAME (#$VITE_APP_VERSION_CODE)"
+          if [ -z "$VITE_API_BASE_URL" ]; then
+            echo "::warning::AXIOM_API_BASE_URL is not set; APK will prompt user to enter server address on first boot."
+          fi
+          echo "Building APK with VITE_API_BASE_URL=${VITE_API_BASE_URL:-<empty>}, v$VITE_APP_VERSION_NAME (#$VITE_APP_VERSION_CODE)"
           npm run build
 
       - name: Sync Capacitor Android project

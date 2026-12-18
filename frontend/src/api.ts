@@ -98,14 +98,44 @@ async function parseErrorDetail(res: Response): Promise<string> {
   return statusFallback[res.status] || `请求失败 (${res.status})`
 }
 
+const _omitCredsOrigins = new Set<string>()
+
+function getCrossOriginHttpsOrigin(fullUrl: string): string | null {
+  if (!fullUrl.startsWith('https://') || typeof window === 'undefined') return null
+  try {
+    const parsed = new URL(fullUrl)
+    return parsed.origin !== window.location.origin ? parsed.origin : null
+  } catch {
+    return null
+  }
+}
+
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const fullUrl = resolveApiUrl(url)
   const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData
   const baseHeaders: Record<string, string> = isFormData ? {} : { 'Content-Type': 'application/json' }
-  const res = await fetch(fullUrl, {
-    ...init,
-    headers: { ...baseHeaders, ...(init?.headers as Record<string, string> | undefined) },
-  })
+  const headers = { ...baseHeaders, ...(init?.headers as Record<string, string> | undefined) }
+  const crossOrigin = getCrossOriginHttpsOrigin(fullUrl)
+  const method = (init?.method || 'GET').toUpperCase()
+
+  // For cross-origin HTTPS (Android APK -> public cloud server), send credentials='include'
+  // so guest progress/wrong-notebook Cookies persist when server enables explicit-origin CORS.
+  // If a GET request hits wildcard CORS (* without credentials), gracefully fall back to 'omit'.
+  const credentials: RequestCredentials =
+    init?.credentials ??
+    (crossOrigin ? (_omitCredsOrigins.has(crossOrigin) ? 'omit' : 'include') : 'same-origin')
+
+  let res: Response
+  try {
+    res = await fetch(fullUrl, { ...init, headers, credentials })
+  } catch (err) {
+    if (crossOrigin && credentials === 'include' && (method === 'GET' || method === 'HEAD')) {
+      res = await fetch(fullUrl, { ...init, headers, credentials: 'omit' })
+      _omitCredsOrigins.add(crossOrigin)
+    } else {
+      throw err
+    }
+  }
   if (!res.ok) {
     const detail = await parseErrorDetail(res)
     throw new ApiError(res.status, detail)
