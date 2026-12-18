@@ -8,21 +8,18 @@ import {
   Eye,
   EyeOff,
   Flame,
-  Heart,
   HelpCircle,
-  Moon,
   Pause,
   Play,
   ShieldAlert,
   Sparkles,
-  Sun,
   Swords,
   Trophy,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
-import { buildActCutscene, buildWorldBossCutscene, type CutsceneScript } from '../data/storyScripts'
+import { AXIOM_CAMPAIGN_ACTS, buildActCutscene, buildWorldBossCutscene, type CutsceneScript } from '../data/storyScripts'
 import type {
   AnimationEvent,
   BattleState,
@@ -33,7 +30,6 @@ import type {
   TangentPreview,
 } from '../types'
 import { formatHumanMathText, normalizeHumanInputToSympy, sympyToHumanLatex } from '../utils/mathFormat'
-import { useAppTheme } from '../utils/theme'
 import {
   markActSeen,
   recordHomeworkStoryContribution,
@@ -56,8 +52,14 @@ interface Props {
   onExit: () => void
 }
 
+/** 战斗气泡只播角色台词：按题型匹配七幕剧本的汐开场白 */
+function campaignHeroLine(topic: string, index: number): string | null {
+  const act = AXIOM_CAMPAIGN_ACTS.find((a) => a.topic === topic)
+  if (!act || act.heroOpenings.length === 0) return null
+  return act.heroOpenings[index % act.heroOpenings.length]
+}
+
 export function BattleArenaView({ initialBattle, onExit }: Props) {
-  const { theme, toggleTheme } = useAppTheme()
   const [battle, setBattle] = useState<BattleState>(initialBattle)
   const [story, setStory] = useState<StoryPack | null>(initialBattle.storyPack || null)
   const [comicPack, setComicPack] = useState<FailureComicPack | null>(null)
@@ -457,7 +459,6 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
       ? 1 - timeLeft / (currentProb.timeLimitSec * 0.2)
       : 0
 
-  const activeMission = story?.missions.find((m) => m.problemId === currentProb?.problemId)
   const problemRoles = battle.problems.map((p) => p.pieceRole)
 
   const inGameDialogue: InGameDialogueData | null =
@@ -470,7 +471,8 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             dialogueState?.heroLine ||
             (battle.currentIndex === battle.totalProblems - 1
               ? '最后一枚铁笼黑王就在眼前——稳住思路，这一步彻底收官！'
-              : activeMission?.brief || `第 ${battle.currentIndex + 1} 关……让我看看这题藏了什么规律。`),
+              : campaignHeroLine(currentProb.problemType, battle.currentIndex) ||
+                `第 ${battle.currentIndex + 1} 关……让我看看这题藏了什么规律。`),
           heroUrgent: dialogueState?.heroUrgent ?? (urgencyRatio > 0.45 && !focusMode),
           rivalMood: dialogueState?.rivalMood || 'smug',
           rivalLine: dialogueState?.rivalLine || `「${currentProb.openingTaunt}」`,
@@ -508,7 +510,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
   return (
     <RubberBandViewport>
       <div
-        className={`h-full md:h-auto w-full max-w-full min-w-0 overflow-x-hidden ${
+        className={`force-dark h-full md:h-auto w-full max-w-full min-w-0 overflow-x-hidden ${
           theaterMode ? 'md:max-w-7xl' : 'md:max-w-5xl'
         } mx-auto px-2.5 md:px-5 pt-1.5 pb-1 md:py-4 flex flex-col md:block gap-2 md:space-y-3.5 transition-all duration-300 safe-top safe-bottom`}
       >
@@ -556,11 +558,28 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
           <div className="flex items-center gap-1.5 md:gap-2 shrink-0 tabular-nums">
             {battle.mode === 'challenge' && (
               <div
-                className="flex items-center gap-1 px-2 py-1 md:px-2.5 rounded-[8px] font-semibold text-[11px] md:text-xs"
-                style={{ background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }}
+                className="flex items-center gap-[3px] px-1.5 py-1 rounded-[8px]"
+                title={`秩序水晶 ${battle.hp}/${battle.maxHp}`}
+                aria-label={`秩序水晶 ${battle.hp}/${battle.maxHp}`}
+                style={{ background: 'rgba(63,224,238,0.07)', border: '1px solid rgba(63,224,238,0.18)' }}
               >
-                <Heart className="w-3 h-3 md:w-3.5 md:h-3.5 fill-current" />
-                {battle.hp}/{battle.maxHp}
+                {Array.from({ length: battle.maxHp }).map((_, i) => {
+                  const alive = i < battle.hp
+                  return (
+                    <span
+                      key={i}
+                      className="block w-[7px] h-[11px] transition-all duration-300"
+                      style={{
+                        clipPath: 'polygon(50% 0, 100% 40%, 50% 100%, 0 40%)',
+                        background: alive
+                          ? 'linear-gradient(180deg, #b8fbff 0%, #22c7d9 55%, #0a7f90 100%)'
+                          : 'rgba(255,90,78,0.28)',
+                        filter: alive ? 'drop-shadow(0 0 3px rgba(63,224,238,0.8))' : 'none',
+                        transform: alive ? 'scale(1)' : 'scale(0.82)',
+                      }}
+                    />
+                  )
+                })}
               </div>
             )}
 
@@ -633,17 +652,6 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                 </button>
               ))}
             </div>
-
-            {/* Dark / Light Switch */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
-              title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
-              className="w-7 h-7 md:w-8 md:h-8 rounded-[8px] ui-elevated ui-text-secondary hover:ui-text-primary flex items-center justify-center cursor-pointer shrink-0 transition"
-            >
-              {theme === 'dark' ? <Sun className="w-3.5 h-3.5" strokeWidth={1.8} /> : <Moon className="w-3.5 h-3.5" strokeWidth={1.8} />}
-            </button>
           </div>
         </div>
 
@@ -694,72 +702,100 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
           />
         </div>
 
-        {/* Active Problem Card OR Streamlined Settlement Screen */}
+        {/* Active Problem Incantation Deck OR Streamlined Settlement Screen */}
         {!settlement && currentProb ? (
-          <div className="shrink-0 ui-surface rounded-[16px] p-3 md:p-5 space-y-2 md:space-y-3.5">
-            <div className="flex items-center justify-between gap-1.5 text-xs">
+          <div className="shrink-0 obsidian-glass rounded-[16px] p-3 md:p-4 space-y-2 md:space-y-3">
+            {/* Boss Nameplate + Remaining Segment HP Strip + Codex Bookmark Helpers */}
+            <div className="flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5 min-w-0 tabular-nums">
                 <span
-                  className="px-2 py-0.5 rounded-[6px] font-semibold text-[11px] md:text-xs truncate"
-                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] font-bold font-display text-[11px] md:text-xs truncate"
+                  style={{
+                    background: 'rgba(255,90,78,0.14)',
+                    color: '#ffd1cc',
+                    border: '1px solid rgba(255,90,78,0.34)',
+                  }}
                 >
-                  #{currentProb.originalNumber} · {currentProb.pieceName}
+                  <span className="text-[#ff5a4e]">♚</span>
+                  <span className="truncate">{currentProb.pieceName}</span>
                 </span>
-                <span
-                  className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[11px] font-medium whitespace-nowrap"
-                  style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                {/* Segmented Enemy HP Bar */}
+                <div
+                  className="flex items-center gap-[3px] shrink-0"
+                  title={`剩余敌棋 ${Math.max(1, battle.totalProblems - battle.currentIndex)}/${battle.totalProblems}`}
                 >
-                  <Check className="w-3 h-3" strokeWidth={2.2} />
-                  SymPy 已验算
-                </span>
+                  {Array.from({ length: Math.min(8, battle.totalProblems) }).map((_, i) => {
+                    const remaining = battle.totalProblems - battle.currentIndex
+                    const alive = i < remaining
+                    return (
+                      <span
+                        key={i}
+                        className="block h-[5px] rounded-full transition-all duration-300"
+                        style={{
+                          width: battle.totalProblems > 5 ? '9px' : '13px',
+                          background: alive
+                            ? 'linear-gradient(90deg, #ff5a4e, #ff857a)'
+                            : 'rgba(63,224,238,0.3)',
+                          boxShadow: alive ? '0 0 6px rgba(255,90,78,0.55)' : 'none',
+                        }}
+                      />
+                    )
+                  })}
+                  <span className="text-[10px] font-mono text-slate-400 ml-0.5">
+                    {Math.max(1, battle.totalProblems - battle.currentIndex)}/{battle.totalProblems}
+                  </span>
+                </div>
                 {animatingAdvance && (
                   <span
-                    className="px-2 py-0.5 rounded-[6px] text-[11px] font-medium animate-pulse whitespace-nowrap"
-                    style={{ background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }}
+                    className="px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold animate-pulse whitespace-nowrap"
+                    style={{ background: 'rgba(230,195,106,0.16)', color: '#e6c36a' }}
                   >
                     推进中
                   </span>
                 )}
               </div>
 
-              {/* Mobile Quick Overlay Badges (Clean Monochrome Icons, 0 Emoji) */}
+              {/* Mobile Codex Bookmark Helpers (Subtle hairline tags — keeps focus on CTA!) */}
               <div className="flex md:hidden items-center gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowScaffold((v) => !v)}
-                  className={`px-2 py-1 rounded-[8px] text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-                    showScaffold ? 'ui-pill-active' : 'ui-elevated ui-text-primary'
-                  }`}
+                  className="px-2 py-0.5 rounded-[6px] text-[10.5px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap border transition"
+                  style={
+                    showScaffold
+                      ? { background: 'rgba(63,224,238,0.18)', borderColor: '#3fe0ee', color: '#e8fbfd' }
+                      : { background: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.12)', color: '#b3bccb' }
+                  }
                   title="零扣血第一步思路"
                 >
-                  <Compass className="w-3 h-3" style={showScaffold ? undefined : { color: 'var(--semantic-ok)' }} />
+                  <Compass className="w-3 h-3 text-[#3fe0ee]" />
                   思路
                 </button>
                 {currentProb.mechanicId === 'tangent_calibration' && currentProb.tangentData && (
                   <button
                     type="button"
                     onClick={() => setMobileSheet('tangent')}
-                    className="px-2 py-1 rounded-[8px] ui-elevated text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ui-text-primary"
+                    className="px-2 py-0.5 rounded-[6px] text-[10.5px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap border transition"
                     style={
                       tangentPreview?.aligned
-                        ? { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
+                        ? { background: 'rgba(63,224,238,0.18)', borderColor: '#3fe0ee', color: '#e8fbfd' }
                         : tangentPreview
-                          ? { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
-                          : undefined
+                          ? { background: 'rgba(255,90,78,0.18)', borderColor: '#ff5a4e', color: '#ffd1cc' }
+                          : { background: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.12)', color: '#b3bccb' }
                     }
                   >
-                    <Activity className="w-3 h-3" style={!tangentPreview ? { color: 'var(--accent)' } : undefined} />
-                    切线图
+                    <Activity className="w-3 h-3 text-[#3fe0ee]" />
+                    切线
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setMobileSheet('intel')}
-                  className="px-2 py-1 rounded-[8px] ui-elevated text-[11px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap ui-text-secondary"
+                  className="px-2 py-0.5 rounded-[6px] text-[10.5px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap border transition"
                   style={
                     currentProb.hintsUnlocked > 0 || revealedInfo || feedbackBanner?.kind === 'err'
-                      ? { background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }
-                      : undefined
+                      ? { background: 'rgba(230,195,106,0.18)', borderColor: '#e6c36a', color: '#f3e2b0' }
+                      : { background: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.12)', color: '#b3bccb' }
                   }
                 >
                   <HelpCircle className="w-3 h-3" />
@@ -887,14 +923,14 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               compactMobile
               placeholder={
                 currentProb.problemType === 'derivative' || currentProb.problemType === 'higher_derivative'
-                  ? '直接输入导函数，如 2xcos(x^2) 或 2x+2'
+                  ? '输入导函数，如 2xcos(x^2)'
                   : currentProb.problemType === 'indefinite_integral'
-                    ? '输入原函数（+C 可省略），如 sin(x^2)'
+                    ? '输入原函数（+C可省），如 sin(x^2)'
                     : currentProb.problemType === 'limit'
-                      ? '输入极限值，如 -1/6、3 或 oo'
+                      ? '输入极限值，如 -1/6 或 oo'
                       : currentProb.problemType === 'definite_integral'
                         ? '输入积分值，如 pi 或 16/3'
-                        : '输入 x 值，逗号隔开（无填 none）'
+                        : '输入 x 值，例 0, 2（无填 none）'
               }
             />
 
@@ -1077,7 +1113,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-h-[80dvh] ui-surface rounded-t-2xl p-4 flex flex-col gap-3 safe-bottom overflow-y-auto shadow-2xl"
+              className="force-dark obsidian-glass w-full max-h-[80dvh] rounded-t-2xl p-4 flex flex-col gap-3 safe-bottom overflow-y-auto shadow-2xl"
             >
               <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
                 <span className="text-xs font-semibold ui-text-primary flex items-center gap-1.5">

@@ -98,19 +98,19 @@ export function StoryCutsceneOverlay({ script, onComplete }: Props) {
       <div className="w-full max-w-2xl rounded-[22px] overflow-hidden border border-white/15 bg-[#0d1224] text-slate-100 shadow-2xl flex flex-col max-h-[90dvh]">
         {/* Atmospheric Banner Header */}
         <div
-          className="relative px-4 py-3.5 md:px-5 border-b border-white/10 flex items-start justify-between gap-3"
+          className="relative px-4 py-3.5 md:px-5 border-b border-cyan-300/20 flex items-start justify-between gap-3"
           style={{
             background: script.isWorldBoss
-              ? 'linear-gradient(135deg, rgba(190,24,93,0.38) 0%, rgba(91,70,245,0.34) 100%)'
-              : 'linear-gradient(135deg, rgba(67,56,202,0.42) 0%, rgba(15,23,42,0.85) 100%)',
+              ? 'linear-gradient(135deg, rgba(217,68,58,0.34) 0%, rgba(15,181,200,0.22) 100%)'
+              : 'linear-gradient(135deg, rgba(15,181,200,0.28) 0%, rgba(7,12,24,0.92) 60%, rgba(217,68,58,0.22) 100%)',
           }}
         >
           <div className="min-w-0 space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/12 text-amber-200 border border-white/15">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-black/40 text-[#e6c36a] border border-[#e6c36a]/40">
               {script.isWorldBoss ? <Swords className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
               {script.badge}
             </div>
-            <h2 className="text-base md:text-lg font-extrabold tracking-tight text-white truncate">
+            <h2 className="text-base md:text-lg font-extrabold font-display tracking-tight text-white truncate">
               {script.title}
             </h2>
             <p className="text-[11px] text-slate-300 leading-snug line-clamp-2">{script.subtitle}</p>
@@ -136,69 +136,70 @@ export function StoryCutsceneOverlay({ script, onComplete }: Props) {
           </div>
         )}
 
-        {/* Dual-Portrait Stage */}
+        {/* Dual-Portrait Same-Horizon VS Stage (Order Cyan Left vs Molten Crimson Right) */}
         <div
-          className="relative px-4 pt-5 pb-3 flex items-end justify-between gap-4 overflow-hidden"
+          className="relative px-4 pt-5 pb-3.5 flex items-end justify-between gap-3 overflow-hidden"
           style={{
-            backgroundImage: 'linear-gradient(to bottom, rgba(13,18,36,0.45), rgba(13,18,36,0.95)), url(/assets/bg_axiom_city.jpg)',
+            backgroundImage:
+              'linear-gradient(90deg, rgba(15,181,200,0.22) 0%, rgba(6,10,18,0.68) 48%, rgba(217,68,58,0.24) 100%), linear-gradient(to bottom, rgba(7,11,22,0.45), rgba(7,11,22,0.96)), url(/assets/bg_axiom_city.jpg)',
             backgroundSize: 'cover',
             backgroundPosition: 'center',
           }}
         >
-          {/* Left: Protagonist */}
+          {/* Diagonal Order vs Corruption Clash Line */}
           <div
-            className={`flex flex-col items-center gap-1.5 transition-all duration-300 ${
-              heroSpeaking ? 'scale-105 opacity-100' : 'scale-95 opacity-55'
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 rotate-[12deg] bg-gradient-to-b from-[#3fe0ee] via-white to-[#ff5a4e] opacity-60 shadow-[0_0_16px_rgba(63,224,238,0.8)]"
+          />
+
+          {/* Left: Protagonist 汐 */}
+          <div
+            className={`relative z-10 flex flex-col items-center gap-1.5 transition-all duration-300 ${
+              heroSpeaking ? 'scale-105 opacity-100' : 'scale-95 opacity-60'
             }`}
           >
-            <div className="w-24 h-24 md:w-28 md:h-28 rounded-2xl overflow-hidden border-2 border-indigo-400/80 shadow-lg bg-slate-900/70">
-              <img src={HERO_IMG[heroMood]} alt="零音" className="w-full h-full object-cover object-top" />
+            <div className="w-24 h-24 md:w-28 md:h-28 rounded-2xl overflow-hidden border-2 border-[#3fe0ee] shadow-[0_0_22px_rgba(63,224,238,0.45)] bg-slate-900/70">
+              <img src={HERO_IMG[heroMood]} alt="汐 · 秩序校准师" className="w-full h-full object-cover object-top" />
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-indigo-500/80 text-[10px] font-bold text-white">
-              零音 · 秩序修复者
+            <span className="px-2.5 py-0.5 rounded-full bg-[#0a8a9c]/90 border border-[#3fe0ee]/50 text-[10px] font-bold font-display text-white">
+              汐 · 秩序校准师
             </span>
           </div>
 
-          {/* Center VS Emblem */}
-          <div className="pb-10 text-center">
-            <div className="text-[10px] uppercase tracking-[0.25em] text-amber-300/80 font-bold">AXIOM</div>
-            <div className="text-lg font-black italic text-white/90">VS</div>
+          {/* Center VS Clash Emblem */}
+          <div className="relative z-10 pb-9 text-center">
+            <div className="text-[9px] uppercase tracking-[0.26em] text-[#e6c36a] font-bold">AXIOM DUEL</div>
+            <div className="text-2xl font-black italic font-display text-white drop-shadow-[0_0_12px_rgba(63,224,238,0.75)]">
+              VS
+            </div>
           </div>
 
           {/* Right: Boss / Rival */}
           <div
-            className={`flex flex-col items-center gap-1.5 transition-all duration-300 ${
-              rivalSpeaking ? 'scale-105 opacity-100' : 'scale-95 opacity-55'
+            className={`relative z-10 flex flex-col items-center gap-1.5 transition-all duration-300 ${
+              rivalSpeaking ? 'scale-105 opacity-100' : 'scale-95 opacity-60'
             }`}
           >
-            <div
-              className={`w-24 h-24 md:w-28 md:h-28 rounded-2xl overflow-hidden border-2 shadow-lg bg-slate-900/70 ${
-                script.isWorldBoss ? 'border-rose-400/90' : 'border-amber-400/80'
-              }`}
-            >
+            <div className="w-24 h-24 md:w-28 md:h-28 rounded-2xl overflow-hidden border-2 border-[#ff5a4e] shadow-[0_0_22px_rgba(255,90,78,0.45)] bg-slate-900/70">
               <img src={RIVAL_IMG[rivalMood]} alt="黑棋首领" className="w-full h-full object-cover object-top" />
             </div>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold text-white max-w-[130px] truncate ${
-                script.isWorldBoss ? 'bg-rose-600/90' : 'bg-slate-800/90 border border-amber-400/40'
-              }`}
-            >
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold font-display text-white max-w-[130px] truncate bg-[#7f1d1d]/90 border border-[#ff5a4e]/60">
               {script.isWorldBoss ? '世界 Boss' : script.lines[0]?.speakerName || '黑棋守护者'}
             </span>
           </div>
         </div>
 
         {/* Visual Novel Dialogue Box & Optional 2-Choice Intuition Branch */}
-        <div className="p-4 md:p-5 bg-[#0b1020] border-t border-white/10 space-y-3 overflow-y-auto">
+        <div className="p-4 md:p-5 bg-[#060a14] border-t border-cyan-300/15 space-y-3 overflow-y-auto">
           <div
             onClick={inChoicePhase && !chosenOption ? undefined : handleAdvance}
-            className={`rounded-[14px] bg-white/6 border border-white/12 p-3.5 space-y-1.5 ${
+            className={`rounded-[14px] bg-white/6 border border-cyan-300/20 p-3.5 space-y-1.5 ${
               inChoicePhase && !chosenOption ? '' : 'cursor-pointer hover:bg-white/10 transition'
             }`}
           >
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-bold text-indigo-300">
-                {inChoicePhase ? '零音 · 战前直觉抉择' : currentLine?.speakerName}
+              <span className="font-bold font-display text-[#3fe0ee]">
+                {inChoicePhase ? '汐 · 战前直觉抉择' : currentLine?.speakerName}
               </span>
               {!inChoicePhase && (
                 <span className="text-slate-400 tabular-nums">
@@ -208,12 +209,14 @@ export function StoryCutsceneOverlay({ script, onComplete }: Props) {
             </div>
             <p className="text-xs md:text-sm text-slate-100 leading-relaxed min-h-[42px]">
               {activeText.slice(0, typedLen)}
-              {typedLen < activeText.length && <span className="inline-block w-1.5 h-3.5 bg-indigo-400 ml-0.5 animate-pulse" />}
+              {typedLen < activeText.length && <span className="inline-block w-1.5 h-3.5 bg-[#3fe0ee] ml-0.5 animate-pulse" />}
             </p>
             {chosenOption && (
               <div
                 className={`mt-2 px-2.5 py-1 rounded-[7px] text-[11px] font-semibold inline-flex items-center gap-1.5 ${
-                  chosenOption.isInsight ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-200'
+                  chosenOption.isInsight
+                    ? 'bg-[#0fb5c8]/20 text-[#3fe0ee] border border-[#3fe0ee]/30'
+                    : 'bg-[#e6c36a]/20 text-[#f3e2b0] border border-[#e6c36a]/30'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
@@ -222,7 +225,7 @@ export function StoryCutsceneOverlay({ script, onComplete }: Props) {
             )}
           </div>
 
-          {/* 2-Choice Mathematical Intuition Branch */}
+          {/* 2-Choice Mathematical Intuition Codex Cards */}
           {inChoicePhase && script.choice && !chosenOption ? (
             <div className="grid grid-cols-1 gap-2">
               {script.choice.options.map((opt, idx) => (
@@ -230,10 +233,10 @@ export function StoryCutsceneOverlay({ script, onComplete }: Props) {
                   key={idx}
                   type="button"
                   onClick={() => setChosenIdx(idx)}
-                  className="w-full text-left px-3.5 py-2.5 rounded-[11px] bg-white/8 hover:bg-indigo-500/25 border border-white/15 hover:border-indigo-400/70 text-xs font-medium text-slate-100 transition cursor-pointer flex items-center justify-between gap-2"
+                  className="w-full text-left px-3.5 py-2.5 rounded-[11px] bg-white/6 hover:bg-[#0fb5c8]/20 border border-cyan-300/20 hover:border-[#3fe0ee] text-xs font-medium text-slate-100 transition cursor-pointer flex items-center justify-between gap-2"
                 >
                   <span>
-                    <strong className="text-indigo-300 mr-1.5">{idx === 0 ? 'A.' : 'B.'}</strong>
+                    <strong className="text-[#3fe0ee] font-display mr-1.5">{idx === 0 ? 'Ⅰ.' : 'Ⅱ.'}</strong>
                     {opt.label}
                   </span>
                   <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
@@ -243,17 +246,17 @@ export function StoryCutsceneOverlay({ script, onComplete }: Props) {
           ) : (
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] text-slate-400">
-                {chosenOption ? '准备进入 3D 阿克西姆棋盘决战' : '点击对话框或右侧按钮继续'}
+                {chosenOption ? '秩序法阵就绪，点击展开 3D 棋盘' : '点击对话框或右侧按钮继续'}
               </span>
               <button
                 type="button"
                 onClick={handleAdvance}
-                className="h-9 px-4 rounded-[10px] bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-bold flex items-center gap-1 cursor-pointer transition"
+                className="h-9 px-4 rounded-[10px] order-cta font-display text-xs font-bold flex items-center gap-1 cursor-pointer"
               >
                 {chosenOption ? (
                   <>
                     <Swords className="w-3.5 h-3.5" />
-                    立即出战
+                    迎战 · 展开棋盘
                   </>
                 ) : (
                   <>

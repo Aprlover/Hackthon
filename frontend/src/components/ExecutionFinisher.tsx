@@ -451,136 +451,144 @@ function CinemaVideoFinisher({
         {/* Live Dynamic Slanted RPG Finisher HUD (appears cleanly at 9.05s lookback smile) */}
         {showHud && (
           <div className="absolute inset-0 z-30 flex flex-col justify-between pointer-events-none safe-top safe-bottom">
-            {/* Subtle readability bottom vignette */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[44%] bg-gradient-to-t from-black/92 via-black/40 to-transparent" />
+            {/* Subtle readability bottom vignette concentrated in lower third so character CG stays unobstructed */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[36%] bg-gradient-to-t from-black/95 via-black/62 to-transparent" />
 
-            {/* Top Subtle Closing Quote */}
-            <div className="relative pt-12 sm:pt-7 px-3.5 flex justify-center">
-              <div className="w-full max-w-md rounded-xl bg-black/68 border border-cyan-300/35 px-3.5 py-2 backdrop-blur-md text-center animate-dialogue-rise">
-                <div className="text-[10px] tracking-[0.26em] text-amber-300 font-bold uppercase truncate">
-                  AXIOM RESTORED · {episodeTitle}
+            {/* Top Clean Closing Quote (Never crowds into ugly ellipsis) */}
+            <div className="relative pt-12 sm:pt-7 px-4 flex justify-center">
+              <div className="max-w-sm rounded-xl bg-black/58 border border-[#3fe0ee]/30 px-3.5 py-1.5 backdrop-blur-md text-center animate-dialogue-rise">
+                <div className="text-[9.5px] tracking-[0.26em] text-[#e6c36a] font-bold uppercase">
+                  AXIOM RESTORED
                 </div>
-                <div className="text-xs sm:text-sm text-cyan-50 font-semibold mt-0.5">
+                <div className="text-xs sm:text-sm font-display text-cyan-50 font-bold mt-0.5 truncate">
                   「公理归位，黑王谬误已彻底清算。」
                 </div>
               </div>
             </div>
 
-            {/* Bottom Slanted Finisher Plate + Live Dynamic Stats + Continue */}
-            <div className="relative px-3.5 sm:px-5 pb-6 sm:pb-7 flex flex-col gap-2.5">
-              {/* Solved Question Pills synced to actual battle problems */}
-              {visibleBadges.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 animate-dialogue-rise">
-                  {visibleBadges.map((b) => (
+            {/* Bottom Compact Codex Settlement Dock (anchored in lower third — zero overlap over waist/book!) */}
+            <div className="relative px-3.5 sm:px-5 pb-3.5 sm:pb-6 flex flex-col gap-2">
+              {/* Row 1: Compact Order-Cyan / Relic-Gold Slanted Finisher Ribbon + Codex Fragment Reward */}
+              <div className="flex items-end justify-between gap-2 animate-finisher-plate-slam">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 ml-2 mb-1">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-gradient-to-r from-[#0fb5c8] to-[#0a8a9c] text-white text-[10px] font-black tracking-widest shadow-[2px_2px_0_#000000]">
+                      斩杀 · {isAllClear ? `${safeTotal}题全破` : `${safeSolved}/${safeTotal}题`}
+                    </span>
                     <span
-                      key={b.index}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-black/78 border border-cyan-300/40 text-[10px] font-bold text-cyan-100 backdrop-blur-sm"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold border animate-dialogue-rise"
+                      style={{
+                        background: 'rgba(230,195,106,0.16)',
+                        borderColor: 'rgba(230,195,106,0.55)',
+                        color: '#f3e2b0',
+                      }}
                     >
-                      <span className="text-emerald-400">✓</span>
-                      <span>
-                        第{b.index}题·{b.topicLabel}
-                      </span>
+                      ✦ 公理残页 +1
                     </span>
-                  ))}
-                  {extraBadgeCount > 0 && (
-                    <span className="inline-flex items-center px-2 py-0.5 rounded bg-black/78 border border-amber-300/45 text-[10px] font-bold text-amber-200 backdrop-blur-sm">
-                      +{extraBadgeCount}题全破
-                    </span>
-                  )}
-                </div>
-              )}
+                  </div>
 
-              {/* Row 1: Slanted [斩杀] 4-Point Star Plate */}
-              <div className="animate-finisher-plate-slam">
-                <div className="inline-flex items-center gap-1.5 px-3 py-0.5 bg-gradient-to-r from-[#ff5a1f] to-[#f59e0b] text-white text-[11px] font-black tracking-widest shadow-[3px_3px_0_#000000] ml-3 mb-1">
-                  <span>斩杀</span>
-                  <span className="opacity-90">
-                    · {isAllClear ? `${safeTotal}题全对` : `${safeSolved}/${safeTotal}题`}
-                  </span>
-                </div>
-
-                <div className="relative flex items-center gap-2.5 bg-black/92 border-y-2 border-l-4 border-[#ff6b2b] pl-3 pr-5 py-2.5 shadow-[6px_6px_0_rgba(34,211,238,0.45)]">
-                  <svg
-                    viewBox="0 0 64 64"
-                    className="w-8 h-8 shrink-0 drop-shadow-[0_0_12px_rgba(255,107,43,0.9)]"
-                  >
-                    <path
-                      d="M32 2 L38 26 L62 32 L38 38 L32 62 L26 38 L2 32 L26 26 Z"
-                      fill="#ff6b2b"
-                    />
-                    <path
-                      d="M32 10 L35.5 28.5 L54 32 L35.5 35.5 L32 54 L28.5 35.5 L10 32 L28.5 28.5 Z"
-                      fill="#fef08a"
-                    />
-                  </svg>
-
-                  <div className="min-w-0">
-                    <div className="text-lg sm:text-2xl font-black italic tracking-wider text-white leading-none drop-shadow-[0_2px_10px_rgba(34,211,238,0.45)]">
-                      公理天罚 · CHECKMATE+
-                    </div>
-                    <div className="text-[9px] sm:text-[10px] font-bold tracking-[0.22em] text-slate-300/90 mt-1 uppercase">
-                      {safeSolved}/{safeTotal} QUESTIONS CLEARED · SYMPY VERIFIED
+                  <div className="relative flex items-center gap-2 bg-black/90 border-y border-l-4 border-[#3fe0ee] pl-2.5 pr-4 py-2 shadow-[5px_5px_0_rgba(230,195,106,0.45)]">
+                    <svg
+                      viewBox="0 0 64 64"
+                      className="w-7 h-7 shrink-0 drop-shadow-[0_0_10px_rgba(63,224,238,0.85)]"
+                    >
+                      <path
+                        d="M32 2 L38 26 L62 32 L38 38 L32 62 L26 38 L2 32 L26 26 Z"
+                        fill="#3fe0ee"
+                      />
+                      <path
+                        d="M32 10 L35.5 28.5 L54 32 L35.5 35.5 L32 54 L28.5 35.5 L10 32 L28.5 28.5 Z"
+                        fill="#fef08a"
+                      />
+                    </svg>
+                    <div className="min-w-0">
+                      <div className="text-base sm:text-xl font-black italic font-display tracking-wider text-white leading-none">
+                        公理天罚 · CHECKMATE+
+                      </div>
+                      <div className="text-[9px] font-semibold tracking-[0.18em] text-slate-300/85 mt-0.5 truncate">
+                        {episodeTitle} · SYMPY VERIFIED
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Row 2: Live Dynamic Stat Bars + Click to Continue */}
-              {showStats && (
-                <div className="flex flex-col gap-2.5">
-                  <div className="grid grid-cols-3 gap-2">
+              {/* Row 2: Adaptive N-Cell Problem Grid (5 questions -> 5 cells, 3 questions -> 3 cells) */}
+              {visibleBadges.length > 0 && (
+                <div
+                  className="grid gap-1 animate-dialogue-rise"
+                  style={{
+                    gridTemplateColumns: `repeat(${Math.min(5, visibleBadges.length + (extraBadgeCount > 0 ? 1 : 0))}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {visibleBadges.map((b) => (
                     <div
-                      className="bg-black/88 border-b-[3px] border-[#ff6b2b] px-2 py-2 flex items-baseline justify-between gap-1 animate-finisher-stat-pop"
+                      key={b.index}
+                      className="px-1.5 py-1 rounded bg-black/82 border border-[#3fe0ee]/35 text-center backdrop-blur-sm"
+                    >
+                      <div className="text-[9px] font-mono font-bold text-[#3fe0ee] leading-none">
+                        #{b.index} ✓
+                      </div>
+                      <div className="text-[9.5px] font-semibold text-slate-100 truncate mt-0.5 leading-tight">
+                        {b.topicLabel}
+                      </div>
+                    </div>
+                  ))}
+                  {extraBadgeCount > 0 && (
+                    <div className="px-1.5 py-1 rounded bg-black/82 border border-[#e6c36a]/45 text-center backdrop-blur-sm flex flex-col justify-center">
+                      <div className="text-[9px] font-mono font-bold text-[#e6c36a] leading-none">
+                        +{extraBadgeCount}
+                      </div>
+                      <div className="text-[9px] text-amber-100 leading-tight mt-0.5">全破</div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Row 3: Compact Dynamic Stat Strip + Continue CTA */}
+              {showStats && (
+                <div className="flex flex-col gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div
+                      className="bg-black/85 border-b-2 border-[#e6c36a] px-2 py-1.5 flex items-baseline justify-between gap-1 animate-finisher-stat-pop"
                       style={{ animationDelay: '0ms' }}
                     >
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-300 leading-tight whitespace-nowrap">
-                          {isAllClear ? '全对题数' : '答对题数'}
-                        </div>
-                        <div className="text-[8px] tracking-widest text-slate-500 uppercase">SOLVED</div>
-                      </div>
-                      <div className="text-base sm:text-xl font-black font-mono text-amber-300 tabular-nums whitespace-nowrap">
+                      <span className="text-[9.5px] font-bold text-slate-300 whitespace-nowrap">
+                        {isAllClear ? '全破' : '答对'}
+                      </span>
+                      <span className="text-sm sm:text-lg font-black font-mono text-[#e6c36a] tabular-nums whitespace-nowrap">
                         {safeSolved}/{safeTotal}题
-                      </div>
+                      </span>
                     </div>
 
                     <div
-                      className="bg-black/88 border-b-[3px] border-cyan-400 px-2 py-2 flex items-baseline justify-between gap-1 animate-finisher-stat-pop"
+                      className="bg-black/85 border-b-2 border-[#3fe0ee] px-2 py-1.5 flex items-baseline justify-between gap-1 animate-finisher-stat-pop"
                       style={{ animationDelay: '90ms' }}
                     >
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-300 leading-tight whitespace-nowrap">最高连击</div>
-                        <div className="text-[8px] tracking-widest text-slate-500 uppercase">COMBO</div>
-                      </div>
-                      <div className="text-base sm:text-xl font-black font-mono text-cyan-300 tabular-nums whitespace-nowrap">
+                      <span className="text-[9.5px] font-bold text-slate-300 whitespace-nowrap">连击</span>
+                      <span className="text-sm sm:text-lg font-black font-mono text-[#3fe0ee] tabular-nums whitespace-nowrap">
                         x{maxCombo}
-                      </div>
+                      </span>
                     </div>
 
                     <div
-                      className="bg-black/88 border-b-[3px] border-emerald-400 px-2 py-2 flex items-baseline justify-between gap-1 animate-finisher-stat-pop"
+                      className="bg-black/85 border-b-2 border-emerald-400 px-2 py-1.5 flex items-baseline justify-between gap-1 animate-finisher-stat-pop"
                       style={{ animationDelay: '180ms' }}
                     >
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-bold text-slate-300 leading-tight whitespace-nowrap">验算精度</div>
-                        <div className="text-[8px] tracking-widest text-slate-500 uppercase">SYMPY</div>
-                      </div>
-                      <div className="text-base sm:text-xl font-black font-mono text-emerald-300 tabular-nums whitespace-nowrap">
+                      <span className="text-[9.5px] font-bold text-slate-300 whitespace-nowrap">验算</span>
+                      <span className="text-sm sm:text-lg font-black font-mono text-emerald-300 tabular-nums whitespace-nowrap">
                         100%
-                      </div>
+                      </span>
                     </div>
                   </div>
 
                   <button
                     type="button"
                     onClick={onDone}
-                    className="pointer-events-auto self-end px-3 py-1 text-right cursor-pointer group"
+                    className="pointer-events-auto self-end px-2 py-0.5 text-right cursor-pointer group"
                   >
-                    <div className="text-xs sm:text-sm font-black tracking-widest text-white group-hover:text-amber-300 transition animate-pulse">
-                      点击继续 &gt;&gt;
-                    </div>
-                    <div className="text-[9px] tracking-[0.26em] text-slate-400 uppercase">
-                      CLICK TO CONTINUE
+                    <div className="text-xs font-black font-display tracking-widest text-white group-hover:text-[#3fe0ee] transition animate-pulse">
+                      收卷继续 &gt;&gt;
                     </div>
                   </button>
                 </div>

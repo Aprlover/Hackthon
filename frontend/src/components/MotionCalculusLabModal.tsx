@@ -543,7 +543,7 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
             <MiniCurveSVG
               samples={samples}
               accessor={(p) => p.v}
-              color="#7c5cff"
+              color="#0fb5c8"
               label="速度 v(t) = ∫a(t)dt（黄点为极值）"
               unit="m/s"
               highlightIdx={stats.maxVIdx}

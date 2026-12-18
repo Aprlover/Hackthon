@@ -332,7 +332,7 @@ export function buildActCutscene(topic: ProblemType): CutsceneScript {
       },
       {
         speaker: 'hero',
-        speakerName: '零音 · 秩序修复者',
+        speakerName: '汐 · 秩序校准师',
         mood: 'calm',
         text: pickVariant(act.heroOpenings),
       },
@@ -380,7 +380,7 @@ export function buildWorldBossCutscene(
       },
       {
         speaker: 'hero',
-        speakerName: '零音 · 秩序修复者',
+        speakerName: '汐 · 秩序校准师',
         mood: 'smug',
         text: pickVariant(heroReplies),
       },

@@ -81,20 +81,20 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
   const thresholdY = yForPct(60)
 
   return (
-    <div className="shrink-0 ui-surface rounded-[14px] p-3.5 space-y-2.5">
+    <div className="shrink-0 codex-page p-3.5 space-y-2.5">
       {/* Top Intuitive Summary */}
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-0.5 min-w-0">
           <div className="flex items-center gap-1.5">
             <Brain className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-            <span className="text-xs font-bold ui-text-primary">你的艾宾浩斯记忆曲线</span>
+            <span className="text-xs font-bold font-display ui-text-primary">记忆星轨 · 艾宾浩斯留存</span>
           </div>
           <p className="text-[11px] ui-text-muted">
             {plotted.length === 0
-              ? '当前无待复盘错题，记忆状态良好'
+              ? '当前无待重燃的公理残页，星轨明亮稳定'
               : urgentCount > 0
-                ? `${urgentCount} 道红印题已接近或跌破 60% 遗忘警戒线，建议今天就重做`
-                : '当前错题记忆保持稳定，点击曲线圆点可定位具体题目'}
+                ? `${urgentCount} 张公理残页星光黯淡（低于 60%），今日重做即可重燃`
+                : '公理残页星轨稳定，点击星点可定位具体题目'}
           </p>
         </div>
 
@@ -121,8 +121,8 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
         <svg viewBox="0 0 376 138" className="w-full h-auto block" role="img" aria-label="艾宾浩斯遗忘曲线与错题分布图">
           <defs>
             <linearGradient id="ebFade" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#6346f5" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#6346f5" stopOpacity="0.01" />
+              <stop offset="0%" stopColor="#0fb5c8" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#0fb5c8" stopOpacity="0.01" />
             </linearGradient>
           </defs>
 
@@ -187,13 +187,13 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
           <path
             d={reinforcedPath}
             fill="none"
-            stroke="#16a34a"
+            stroke="#c9a24a"
             strokeWidth="1.8"
             strokeDasharray="4 3"
             strokeLinecap="round"
           />
-          <text x="354" y={yForPct(92)} textAnchor="end" fill="#16a34a" fontSize="9.5" fontWeight="700">
-            复盘1次可拉升至 80%+
+          <text x="354" y={yForPct(92)} textAnchor="end" fill="#b8902f" fontSize="9.5" fontWeight="700">
+            重燃 1 次可拉升至 80%+
           </text>
 
           {/* Natural Forgetting Curve */}
@@ -211,12 +211,12 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
             const cy = yForPct(visualPct)
             const isSelected = selectedEntryId === item.entryId
             const fill = !item.redMark
-              ? '#16a34a'
+              ? '#c9a24a'
               : mem.retentionPct < 60
-                ? '#e11d48'
+                ? '#d9443a'
                 : mem.retentionPct < 78
                   ? '#d97706'
-                  : '#6346f5'
+                  : '#0fb5c8'
             return (
               <g
                 key={item.entryId}
@@ -241,13 +241,13 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1 text-[10px] ui-text-muted">
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-[#e11d48]" /> 濒临遗忘 (&lt;60%)
+              <span className="w-2 h-2 rounded-full bg-[#d9443a]" /> 星光黯淡 (&lt;60%)
             </span>
             <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-[#d97706]" /> 建议复盘
+              <span className="w-2 h-2 rounded-full bg-[#d97706]" /> 待重燃
             </span>
             <span className="flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-[#16a34a]" /> 已巩固
+              <span className="w-2 h-2 rounded-full bg-[#c9a24a]" /> 已点亮
             </span>
           </div>
           {selectedPoint && (

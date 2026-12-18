@@ -22,10 +22,18 @@ html.theme-light {
   --text-secondary: #525866;
   --text-muted: #868c98;
 
-  --accent: #5b46f5;
-  --accent-hover: #4b36e4;
-  --accent-soft: rgba(91, 70, 245, 0.09);
+  /* 「公理典籍」双极色：秩序青（正确/修复）· 熔岩红（侵蚀/错误）· 典金（荣誉） */
+  --accent: #0a8a9c;
+  --accent-hover: #087787;
+  --accent-soft: rgba(10, 138, 156, 0.09);
   --accent-fg: #ffffff;
+  --order: #0fb5c8;
+  --order-glow: rgba(15, 181, 200, 0.35);
+  --corrupt: #d9443a;
+  --corrupt-soft: rgba(217, 68, 58, 0.1);
+  --relic: #b8902f;
+  --relic-soft: rgba(201, 162, 74, 0.14);
+  --codex-line: rgba(20, 22, 28, 0.1);
 
   /* Apple / Linear Elevated Segmented Pill (Crisp white floating card on soft tray, zero harsh black blocks!) */
   --pill-active-bg: #ffffff;
@@ -40,7 +48,7 @@ html.theme-light {
   --semantic-err-soft: rgba(225, 29, 72, 0.1);
 
   --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.035);
-  --hero-gradient: linear-gradient(180deg, #faf9ff 0%, #ffffff 55%);
+  --hero-gradient: #ffffff;
 }
 
 :root[data-theme="dark"],
@@ -65,10 +73,17 @@ html.theme-dark {
   --text-muted: #82828e;
 
   /* Single disciplined Electric Indigo Accent + Tinted Dark Elevated Pill (zero blinding white blocks!) */
-  --accent: #7c5cff;
-  --accent-hover: #8e73ff;
-  --accent-soft: rgba(124, 92, 255, 0.16);
-  --accent-fg: #ffffff;
+  --accent: #22c7d9;
+  --accent-hover: #4fdbe9;
+  --accent-soft: rgba(34, 199, 217, 0.15);
+  --accent-fg: #04161a;
+  --order: #3fe0ee;
+  --order-glow: rgba(63, 224, 238, 0.4);
+  --corrupt: #ff5a4e;
+  --corrupt-soft: rgba(255, 90, 78, 0.15);
+  --relic: #e6c36a;
+  --relic-soft: rgba(230, 195, 106, 0.15);
+  --codex-line: rgba(255, 255, 255, 0.1);
 
   --pill-active-bg: #272732;
   --pill-active-fg: #ffffff;
@@ -82,7 +97,7 @@ html.theme-dark {
   --semantic-err-soft: rgba(244, 63, 94, 0.14);
 
   --card-shadow: none;
-  --hero-gradient: linear-gradient(180deg, rgba(124, 92, 255, 0.09) 0%, #131317 65%);
+  --hero-gradient: linear-gradient(180deg, rgba(34, 199, 217, 0.07) 0%, #131317 65%);
 }
 
 html,
@@ -214,7 +229,7 @@ body,
 
 .ui-hero-surface {
   background: var(--hero-gradient);
-  border: 1px solid rgba(91, 70, 245, 0.2);
+  border: 1px solid var(--codex-line);
   box-shadow: var(--card-shadow);
 }
 
@@ -233,7 +248,7 @@ body,
 .ui-btn-accent {
   background: var(--accent);
   color: var(--accent-fg);
-  box-shadow: 0 4px 14px rgba(91, 70, 245, 0.22);
+  box-shadow: 0 4px 16px var(--order-glow);
   transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
 }
 
@@ -242,11 +257,160 @@ body,
 }
 
 .ui-btn-accent:disabled {
-  background: var(--bg-elevated);
-  color: var(--text-muted);
+  background: transparent;
+  color: var(--accent);
   box-shadow: none;
-  border: 1px solid var(--border-subtle);
-  opacity: 1;
+  border: 1px dashed var(--accent);
+  opacity: 0.62;
+}
+
+/* ===== 「公理典籍 Codex」排版工具 ===== */
+.font-display {
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, 'SimSun', serif;
+  letter-spacing: 0.02em;
+}
+
+/* 纯白书页：细墨线描边 + 四角角饰，取代白卡片阴影 */
+.codex-page {
+  position: relative;
+  background: var(--bg-surface);
+  border: 1px solid var(--codex-line);
+  border-radius: 14px;
+}
+.codex-page::before,
+.codex-page::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  border-color: var(--order);
+  border-style: solid;
+  opacity: 0.75;
+}
+.codex-page::before {
+  top: 5px;
+  left: 5px;
+  border-width: 1.5px 0 0 1.5px;
+  border-top-left-radius: 4px;
+}
+.codex-page::after {
+  bottom: 5px;
+  right: 5px;
+  border-width: 0 1.5px 1.5px 0;
+  border-bottom-right-radius: 4px;
+}
+
+/* 沉浸场景（棋盘/对峙/处决）强制暗色作用域：不跟随浅色模式 */
+.force-dark {
+  color-scheme: dark;
+  --bg-canvas: #05080f;
+  --bg-surface: rgba(10, 16, 26, 0.88);
+  --bg-surface-hover: rgba(18, 26, 40, 0.92);
+  --bg-elevated: rgba(255, 255, 255, 0.06);
+  --bg-input: rgba(4, 8, 14, 0.85);
+  --border-subtle: rgba(63, 224, 238, 0.14);
+  --border-strong: rgba(63, 224, 238, 0.3);
+  --text-primary: #eef2f8;
+  --text-secondary: #b3bccb;
+  --text-muted: #7d8899;
+  --accent: #22c7d9;
+  --accent-hover: #4fdbe9;
+  --accent-soft: rgba(34, 199, 217, 0.15);
+  --accent-fg: #04161a;
+  --pill-active-bg: rgba(34, 199, 217, 0.18);
+  --pill-active-fg: #e8fbfd;
+  --pill-active-shadow: 0 0 0 1px rgba(63, 224, 238, 0.35);
+  --semantic-ok: #3fe0ee;
+  --semantic-ok-soft: rgba(63, 224, 238, 0.13);
+  --semantic-warn: #e6c36a;
+  --semantic-warn-soft: rgba(230, 195, 106, 0.14);
+  --semantic-err: #ff5a4e;
+  --semantic-err-soft: rgba(255, 90, 78, 0.15);
+  --card-shadow: none;
+  --codex-line: rgba(63, 224, 238, 0.14);
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgba(34, 199, 217, 0.1) 0%, transparent 60%),
+    linear-gradient(180deg, #070b14 0%, #04060c 100%);
+  color: var(--text-primary);
+}
+.force-dark .ui-surface {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.force-dark .ui-input:focus {
+  border-color: var(--order);
+  box-shadow: 0 0 0 3px rgba(63, 224, 238, 0.14), 0 0 18px rgba(63, 224, 238, 0.18);
+}
+
+/* 沉浸场景永远暗色的黑曜玻璃面板 */
+.obsidian-glass {
+  background: linear-gradient(180deg, rgba(10, 16, 26, 0.86) 0%, rgba(6, 10, 18, 0.94) 100%);
+  border: 1px solid rgba(63, 224, 238, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #e8ecf4;
+}
+
+/* 「落子 · 校准」主 CTA：秩序青 + 光扫 */
+@keyframes orderSheen {
+  0% { transform: translateX(-120%) skewX(-20deg); }
+  60%, 100% { transform: translateX(260%) skewX(-20deg); }
+}
+.order-cta {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #12c4d6 0%, #0a8a9c 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 22px rgba(15, 181, 200, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  transition: transform 120ms ease, opacity 150ms ease;
+}
+.order-cta::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: orderSheen 2.6s ease-in-out infinite;
+}
+.order-cta:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.order-cta:disabled {
+  background: rgba(63, 224, 238, 0.06);
+  color: rgba(63, 224, 238, 0.7);
+  border: 1px solid rgba(63, 224, 238, 0.35);
+  box-shadow: none;
+}
+.order-cta:disabled::after {
+  display: none;
+}
+
+@keyframes orderPulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--order-glow); }
+  50% { box-shadow: 0 0 0 10px rgba(15, 181, 200, 0); }
+}
+.animate-order-pulse {
+  animation: orderPulse 1.8s ease-out infinite;
+}
+
+@keyframes corruptFlicker {
+  0%, 100% { opacity: 0.55; }
+  45% { opacity: 0.9; }
+  50% { opacity: 0.35; }
+  55% { opacity: 0.85; }
+}
+.animate-corrupt-flicker {
+  animation: corruptFlicker 3.2s ease-in-out infinite;
+}
+
+@keyframes bossHover {
+  0%, 100% { transform: translate(-50%, 0); }
+  50% { transform: translate(-50%, -5px); }
+}
+.animate-boss-hover {
+  animation: bossHover 2.4s ease-in-out infinite;
 }
 
 .ui-text-primary {

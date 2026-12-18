@@ -21,6 +21,7 @@ import {
   Play,
   Printer,
   RotateCcw,
+  ScanLine,
   Server,
   ShieldCheck,
   SlidersHorizontal,
@@ -34,7 +35,7 @@ import {
 import { useEffect, useState } from 'react'
 import { api, getApiBaseUrl } from '../api'
 import { getInstalledAppVersion, triggerManualUpdateCheck } from '../utils/appUpdater'
-import { getDomainById, type DomainMapNode } from '../data/axiomverseDomains'
+import { AXIOMVERSE_DOMAINS, getDomainById, type DomainMapNode } from '../data/axiomverseDomains'
 import { AXIOM_CAMPAIGN_ACTS } from '../data/storyScripts'
 import type {
   BattleMode,
@@ -103,10 +104,10 @@ const GOAL_TYPES: { id: ProblemType; label: string; shortLabel: string }[] = [
 ]
 
 const TAB_META: { id: MainTab; label: string; headerTitle: string; icon: typeof Compass }[] = [
-  { id: 'map', label: '星图', headerTitle: '真理之穹 · 星图', icon: Compass },
+  { id: 'map', label: '星穹', headerTitle: '九界星穹', icon: Compass },
+  { id: 'library', label: '典籍', headerTitle: '公理典籍', icon: BookMarked },
   { id: 'teahouse', label: '茶馆', headerTitle: '弈理茶馆', icon: Coffee },
-  { id: 'library', label: '资料', headerTitle: '学习资料', icon: BookMarked },
-  { id: 'profile', label: '我的', headerTitle: '个人中心', icon: User },
+  { id: 'profile', label: '档案', headerTitle: '校准师档案', icon: User },
 ]
 
 export function WorldMapView({
@@ -317,6 +318,16 @@ export function WorldMapView({
   void cityRepairPct
 
   const activeDomain = getDomainById(activeWorldId)
+  const activeChapterIndex = Math.max(0, AXIOMVERSE_DOMAINS.findIndex((d) => d.worldId === activeDomain.worldId))
+  const chapterCnNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九']
+  const activeChapterCn = chapterCnNames[activeChapterIndex] || String(activeChapterIndex + 1)
+  const restorationByWorld: Record<string, number> = {
+    axiom: cityRepairPct,
+    entropy: labRecords.length > 0 ? Math.min(100, 35 + labRecords.length * 25) : 15,
+  }
+  const activeWorldPct = restorationByWorld[activeDomain.worldId] ?? 0
+  const isMapImmersive = activeTab === 'map'
+  const isAtlasFullBleed = activeTab === 'map' && mapViewLevel === 'atlas'
   const clearedNodeIds = AXIOM_CAMPAIGN_ACTS.filter(
     (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
   ).map((act) => `axiom-${act.topic}`)
@@ -330,16 +341,22 @@ export function WorldMapView({
   return (
     <RubberBandViewport>
       <div
-        className="h-full md:h-auto max-w-[960px] w-full mx-auto px-3.5 md:px-6 pt-2 md:py-5 flex flex-col justify-between md:min-h-screen safe-top"
-        style={
-          {
-            '--accent': activeDomain.accent,
-            '--accent-soft': isDark ? activeDomain.accentSoftDark : activeDomain.accentSoftLight,
-          } as React.CSSProperties
-        }
+        className={`h-full md:h-auto max-w-[960px] w-full mx-auto flex flex-col justify-between md:min-h-screen relative ${
+          isAtlasFullBleed
+            ? 'force-dark px-0 md:px-6 pt-0 md:py-5'
+            : isMapImmersive
+              ? 'force-dark px-3.5 md:px-6 pt-2 md:py-5 safe-top'
+              : 'px-3.5 md:px-6 pt-2 md:py-5 safe-top'
+        }`}
       >
-        {/* Ultra-Clean Top App Header (Star Atlas / Back + Right-Side Creative Workshop Pill + Desktop 4-Tab Nav + Teacher & Theme) */}
-        <header className="shrink-0 flex items-center justify-between gap-1.5 pb-2.5 md:pb-3.5 border-b border-[var(--border-subtle)]">
+        {/* Top App Header: Transparent Floating on Mobile Full-Bleed Star Atlas, Crisp Codex Bar Elsewhere */}
+        <header
+          className={`shrink-0 flex items-center justify-between gap-1.5 ${
+            isAtlasFullBleed
+              ? 'absolute md:static top-0 inset-x-0 z-30 px-3.5 md:px-0 pt-2 md:pt-0 pb-2 md:pb-3.5 md:border-b md:border-[var(--border-subtle)] bg-gradient-to-b from-[#02040b]/88 via-[#02040b]/45 to-transparent md:bg-none safe-top'
+              : 'pb-2.5 md:pb-3.5 border-b border-[var(--border-subtle)]'
+          }`}
+        >
           <div className="flex items-center gap-1.5 min-w-0">
             {activeTab === 'map' && mapViewLevel === 'domain' ? (
               <>
@@ -347,22 +364,22 @@ export function WorldMapView({
                   type="button"
                   onClick={() => setMapViewLevel('atlas')}
                   className="h-8 px-2.5 rounded-[10px] ui-surface-interactive flex items-center gap-1 text-xs font-bold ui-text-primary cursor-pointer shrink-0 whitespace-nowrap"
-                  title="返回 3D 九界总星图"
+                  title="返回 3D 九界星穹"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>星图</span>
+                  <span>星穹</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowWorldSwitcher(true)}
                   className="h-8 px-2 rounded-[10px] hover:bg-[var(--bg-elevated)] flex items-center gap-1 min-w-0 cursor-pointer transition"
-                  title="切换九大万象领域"
+                  title="切换九界领域"
                 >
                   <span
                     className="w-2 h-2 rounded-full shrink-0"
                     style={{ background: activeDomain.accent }}
                   />
-                  <span className="text-[13px] font-bold ui-text-primary truncate max-w-[104px] sm:max-w-[160px]">
+                  <span className="text-[13px] font-bold font-display ui-text-primary truncate max-w-[116px] sm:max-w-[170px]">
                     {activeDomain.subject}·{activeDomain.name}
                   </span>
                   <ChevronDown className="w-3 h-3 ui-text-muted shrink-0" />
@@ -371,34 +388,26 @@ export function WorldMapView({
             ) : (
               <button
                 type="button"
-                onClick={() => setShowWorldSwitcher(true)}
-                className="flex items-center gap-1.5 min-w-0 px-1.5 py-1 -ml-1 rounded-[10px] hover:bg-[var(--bg-elevated)] transition cursor-pointer group"
-                title="点击快速切换九大领域"
+                onClick={() => {
+                  if (activeTab === 'map') setShowWorldSwitcher(true)
+                }}
+                className={`flex items-center gap-1.5 min-w-0 px-1.5 py-1 -ml-1 rounded-[10px] transition group ${
+                  activeTab === 'map' ? 'hover:bg-white/10 cursor-pointer' : 'cursor-default'
+                }`}
+                title={activeTab === 'map' ? '点击快速切换九界章节' : currentTabMeta.headerTitle}
               >
                 <div
-                  className="w-7 h-7 rounded-[9px] flex items-center justify-center shrink-0 text-white shadow-xs"
-                  style={{ background: activeDomain.accent }}
+                  className="w-7 h-7 rounded-[9px] flex items-center justify-center shrink-0 shadow-xs"
+                  style={{ background: 'linear-gradient(135deg, #12c4d6 0%, #0a8a9c 100%)', color: '#ffffff' }}
                 >
                   <Globe2 className="w-3.5 h-3.5" strokeWidth={2.1} />
                 </div>
-                <span className="text-[14px] md:text-[15px] font-bold tracking-tight ui-text-primary whitespace-nowrap">
-                  {activeTab === 'map' ? '九界星图' : currentTabMeta.headerTitle}
+                <span className="text-[16px] md:text-[17px] font-bold font-display ui-text-primary whitespace-nowrap">
+                  {currentTabMeta.headerTitle}
                 </span>
-                <ChevronDown className="w-3.5 h-3.5 ui-text-muted group-hover:ui-text-primary shrink-0" />
+                {activeTab === 'map' && <ChevronDown className="w-3.5 h-3.5 ui-text-muted group-hover:ui-text-primary shrink-0" />}
               </button>
             )}
-
-            {/* Creative Workshop Entry positioned cleanly to the RIGHT of the Top Star-Map Title */}
-            <button
-              type="button"
-              onClick={() => setShowWorkshop(true)}
-              className="h-8 px-2.5 rounded-[10px] border border-[var(--border-subtle)] flex items-center gap-1 text-[11px] font-semibold ui-text-primary hover:border-[var(--accent)] cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95"
-              style={{ background: 'var(--bg-elevated)' }}
-              title="棋谱创意工坊（未来版本预留）"
-            >
-              <Wrench className="w-3.5 h-3.5 shrink-0" style={{ color: activeDomain.accent }} />
-              <span>{activeTab === 'map' && mapViewLevel === 'domain' ? '工坊' : '创意工坊'}</span>
-            </button>
           </div>
 
           {/* Desktop 4-Tab Segmented Navigation (Mirrors Mobile Bottom Bar 1:1) */}
@@ -413,11 +422,11 @@ export function WorldMapView({
                 <button
                   key={t.id}
                   type="button"
-                    onClick={() => {
-                      setActiveTab(t.id)
-                      setErr(null)
-                      if (t.id === 'library') onRefreshData()
-                    }}
+                  onClick={() => {
+                    setActiveTab(t.id)
+                    setErr(null)
+                    if (t.id === 'library') onRefreshData()
+                  }}
                   className={`px-3.5 py-1.5 rounded-[8px] text-xs font-medium flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap ${
                     active ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
                   }`}
@@ -426,38 +435,39 @@ export function WorldMapView({
                   <span>{t.label}</span>
                   {t.id === 'library' && activeRedMarks.length > 0 && (
                     <span
-                      className="px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums"
-                      style={
-                        active
-                          ? { background: 'var(--accent)', color: '#ffffff' }
-                          : { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
-                      }
-                    >
-                      {activeRedMarks.length}
-                    </span>
+                      className="w-2 h-2 rotate-45 shrink-0"
+                      title={`${activeRedMarks.length} 张待重燃的公理残页`}
+                      style={{ background: 'var(--relic)' }}
+                    />
                   )}
                 </button>
               )
             })}
           </nav>
 
-          {/* Right: Minimal 2-Icon Quick Actions (High-contrast in both Light & Dark) */}
+          {/* Right: Creative Workshop entry cleanly on top-right of Star Map (+ Desktop theme toggle) */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowTeacher(true)}
-              aria-label="切换教师教学工作台"
-              title="切换教师教学工作台"
-              className="w-8 h-8 rounded-[10px] ui-surface-interactive flex items-center justify-center ui-text-primary cursor-pointer shrink-0"
-            >
-              <GraduationCap className="w-4 h-4" strokeWidth={1.85} />
-            </button>
+            {activeTab === 'map' && (
+              <button
+                type="button"
+                onClick={() => setShowWorkshop(true)}
+                className={`h-8 px-2.5 rounded-[10px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
+                  isAtlasFullBleed
+                    ? 'bg-[#050918]/72 border-cyan-300/25 text-slate-100 backdrop-blur-md hover:border-cyan-300/60'
+                    : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--accent)]'
+                }`}
+                title="棋谱创意工坊"
+              >
+                <Wrench className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--order)' }} />
+                <span>{mapViewLevel === 'domain' ? '工坊' : '创意工坊'}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
               title={theme === 'dark' ? '切换浅色模式' : '切换深色模式'}
-              className="w-8 h-8 rounded-[10px] ui-surface-interactive flex items-center justify-center ui-text-primary cursor-pointer shrink-0"
+              className="hidden md:flex w-8 h-8 rounded-[10px] ui-surface-interactive items-center justify-center ui-text-primary cursor-pointer shrink-0"
             >
               {theme === 'dark' ? (
                 <Sun className="w-4 h-4" strokeWidth={1.85} />
@@ -478,18 +488,24 @@ export function WorldMapView({
         )}
 
         {/* MAIN VIEWPORT: Strictly 1 Focused Primary Page per Tab */}
-        <main className="flex-1 min-h-0 py-2.5 md:py-5 flex flex-col overflow-hidden md:overflow-visible">
-          {/* ================= TAB 1: 星图 (Gamified Multi-Domain Interactive World Map Home!) ================= */}
+        <main
+          className={`flex-1 min-h-0 flex flex-col overflow-hidden md:overflow-visible ${
+            isAtlasFullBleed ? 'py-0 md:py-5 relative' : isMapImmersive ? 'pt-2 pb-4 md:py-5' : 'py-2.5 md:py-5'
+          }`}
+        >
+          {/* ================= TAB 1: 星穹 (Full-Bleed 3D Deep-Space Atlas + Level 2 Ruin Climb) ================= */}
           {activeTab === 'map' && (
-            <section className="flex-1 min-h-0 flex flex-col gap-2.5">
+            <section className={`flex-1 min-h-0 flex flex-col ${isAtlasFullBleed ? 'gap-0 md:gap-3 relative' : 'gap-2.5'}`}>
               {/* Scanned QR World Boss Join Banner (?join=XXXXXX) */}
               {pendingQrJoinCode && (
                 <div
-                  className="shrink-0 rounded-[13px] p-2.5 flex items-center justify-between gap-2.5 border"
-                  style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent)' }}
+                  className={`shrink-0 rounded-[13px] p-2.5 flex items-center justify-between gap-2.5 border ${
+                    isAtlasFullBleed ? 'absolute md:static top-[94px] inset-x-3 z-20 obsidian-glass' : ''
+                  }`}
+                  style={isAtlasFullBleed ? { borderColor: 'var(--order)' } : { background: 'var(--accent-soft)', borderColor: 'var(--accent)' }}
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
+                    <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--order)' }}>
                       <Swords className="w-3.5 h-3.5 shrink-0" />
                       世界 Boss 联合作战令 · {pendingQrJoinCode}
                     </div>
@@ -499,15 +515,15 @@ export function WorldMapView({
                     type="button"
                     disabled={joiningTask}
                     onClick={() => void handleJoinTaskCode(pendingQrJoinCode)}
-                    className="h-8 px-3 rounded-[8px] ui-btn-accent text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-45"
+                    className="h-8 px-3 rounded-[8px] order-cta text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-45"
                   >
                     {joiningTask ? '入局中...' : '立即讨伐'}
                   </button>
                 </div>
               )}
 
-              {/* Compact Low-Noise Ebbinghaus Review Nudge (Only when retention < 60% in Math) */}
-              {activeDomain.worldId === 'axiom' && urgentRedMarks.length > 0 && (
+              {/* Compact Low-Noise Ebbinghaus Review Nudge (Only in Level 2 Axiom Map so Level 1 Cosmos stays pure!) */}
+              {mapViewLevel === 'domain' && activeDomain.worldId === 'axiom' && urgentRedMarks.length > 0 && (
                 <button
                   type="button"
                   disabled={loading}
@@ -517,7 +533,7 @@ export function WorldMapView({
                     setErr(null)
                     try {
                       const battle = await api.startGoalAdventure({
-                        goalText: '艾宾浩斯遗忘临界红印定向巩固',
+                        goalText: '记忆星轨临界残页定向重燃',
                         selectedTypes: topics.slice(0, 4),
                         availableMinutes: 15,
                         mode,
@@ -531,98 +547,122 @@ export function WorldMapView({
                   }}
                   className="shrink-0 w-full px-3 py-1.5 rounded-[10px] flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.99] transition border"
                   style={{
-                    background: 'var(--semantic-warn-soft)',
-                    borderColor: 'color-mix(in srgb, var(--semantic-warn) 28%, transparent)',
+                    background: 'rgba(230, 195, 106, 0.12)',
+                    borderColor: 'rgba(230, 195, 106, 0.3)',
                   }}
                 >
-                  <span className="text-[11px] font-medium ui-text-primary truncate">
-                    <strong style={{ color: 'var(--semantic-warn)' }}>记忆临界提醒：</strong>
-                    {urgentRedMarks.length} 道错题记忆度低于 60%，趁遗忘前 3 分钟巩固
+                  <span className="text-[11px] font-medium text-amber-100 truncate">
+                    <strong style={{ color: 'var(--relic)' }}>记忆星轨黯淡：</strong>
+                    {urgentRedMarks.length} 张残页留存低于 60%，3 分钟即可重燃
                   </span>
-                  <span className="text-[11px] font-semibold shrink-0 flex items-center gap-0.5" style={{ color: 'var(--semantic-warn)' }}>
-                    去巩固 <ChevronRight className="w-3.5 h-3.5" />
+                  <span className="text-[11px] font-semibold shrink-0 flex items-center gap-0.5" style={{ color: 'var(--relic)' }}>
+                    重燃 <ChevronRight className="w-3.5 h-3.5" />
                   </span>
                 </button>
               )}
 
               {mapViewLevel === 'atlas' ? (
                 <>
-                  {/* LEVEL 1: 3D Nine-Domain Staggered Floating Diorama Star Atlas */}
+                  {/* LEVEL 1: Full-Bleed 3D Nine-Domain Deep-Space Star Atlas */}
                   <StarAtlas3D
                     focusedWorldId={activeWorldId}
                     onFocusWorld={(wid) => setActiveWorldId(wid)}
+                    restorationByWorld={restorationByWorld}
+                    fullBleed
                   />
 
-                  {/* Two-Stage Domain Focus Card + 1-Tap Multi-Subject Photo Button */}
-                  <div className="shrink-0 ui-surface rounded-[16px] p-3 space-y-2.5 shadow-sm">
-                    <div className="flex items-center justify-between gap-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {activeDomain.heroAvatarUrl ? (
+                  {/* Floating Obsidian Codex Chapter Drawer over lower cosmos */}
+                  <div className="shrink-0 absolute md:static bottom-4 inset-x-3 z-20 obsidian-glass rounded-[16px] p-2.5 space-y-2 shadow-2xl">
+                    <div className="flex items-start gap-2.5">
+                      {activeDomain.heroAvatarUrl ? (
+                        <img
+                          src={activeDomain.heroAvatarUrl}
+                          alt={activeDomain.heroName}
+                          className="w-12 h-12 rounded-[12px] object-cover object-top shrink-0"
+                          style={{ border: '1.5px solid #3fe0ee', boxShadow: '0 0 12px rgba(63,224,238,0.35)' }}
+                        />
+                      ) : (
+                        <div
+                          className="w-12 h-12 rounded-[12px] shrink-0 overflow-hidden flex items-center justify-center"
+                          style={{
+                            background: 'radial-gradient(circle at 50% 40%, #12223a 0%, #05080f 75%)',
+                            border: `1.5px solid ${activeDomain.status === 'upcoming' ? '#ff5a4e' : activeDomain.accent}`,
+                          }}
+                        >
                           <img
-                            src={activeDomain.heroAvatarUrl}
-                            alt={activeDomain.heroName}
-                            className="w-10 h-10 rounded-[11px] object-cover object-top shrink-0 border-2"
-                            style={{ borderColor: activeDomain.accent }}
+                            src={`/assets/islands/${activeDomain.worldId}.png`}
+                            alt={activeDomain.name}
+                            className="w-[130%] max-w-none h-auto"
                           />
-                        ) : (
-                          <div
-                            className="w-10 h-10 rounded-[11px] shrink-0 flex items-center justify-center text-xs font-black text-white"
-                            style={{ background: activeDomain.accent }}
-                          >
-                            {activeDomain.heroMonogram}
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-xs font-bold ui-text-primary truncate">
-                              {activeDomain.subject} · {activeDomain.name}
-                            </span>
+                        </div>
+                      )}
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <span
-                              className="px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0"
+                              className="px-1.5 py-0.5 rounded text-[9.5px] font-bold font-display shrink-0"
                               style={{
-                                background: isDark ? activeDomain.accentSoftDark : activeDomain.accentSoftLight,
-                                color: activeDomain.accent,
+                                background: activeWorldPct > 0 ? 'rgba(63,224,238,0.14)' : 'rgba(255,90,78,0.15)',
+                                color: activeWorldPct >= 100 ? '#e6c36a' : activeWorldPct > 0 ? '#3fe0ee' : '#ff7b72',
                               }}
                             >
-                              主角：{activeDomain.heroName} · {activeDomain.heroRole}
+                              第{activeChapterCn}章 · {activeDomain.subject}
+                            </span>
+                            <span className="text-[13.5px] font-bold font-display text-white truncate">
+                              {activeDomain.name}
                             </span>
                           </div>
-                          <p className="text-[11px] ui-text-muted truncate mt-0.5">{activeDomain.tagline}</p>
+                          <span
+                            className="text-[10px] font-bold shrink-0 tabular-nums"
+                            style={{
+                              color:
+                                activeWorldPct >= 100
+                                  ? '#e6c36a'
+                                  : activeWorldPct > 0
+                                    ? '#3fe0ee'
+                                    : '#ff7b72',
+                            }}
+                          >
+                            {activeWorldPct >= 100
+                              ? '★ 已净化'
+                              : activeWorldPct > 0
+                                ? `修复 ${activeWorldPct}%`
+                                : '黑曜侵蚀'}
+                          </span>
+                        </div>
+
+                        <p className="text-[11px] text-[#b8c4d6] truncate">
+                          <span className="text-white/90 font-semibold">{activeDomain.heroName}：</span>
+                          {activeDomain.heroQuote}
+                        </p>
+
+                        {/* Restoration Progress Bar */}
+                        <div className="h-1.5 rounded-full overflow-hidden bg-white/10">
+                          <div
+                            className="h-full rounded-full transition-all duration-500"
+                            style={{
+                              width: `${activeWorldPct > 0 ? Math.max(8, activeWorldPct) : 6}%`,
+                              background:
+                                activeWorldPct >= 100
+                                  ? 'linear-gradient(90deg, #e6c36a, #fde68a)'
+                                  : activeWorldPct > 0
+                                    ? 'linear-gradient(90deg, #0fb5c8, #3fe0ee)'
+                                    : 'rgba(255,90,78,0.55)',
+                            }}
+                          />
                         </div>
                       </div>
-                      <span
-                        className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
-                        style={{
-                          background: isDark ? activeDomain.accentSoftDark : activeDomain.accentSoftLight,
-                          color: activeDomain.accent,
-                        }}
-                      >
-                        {activeDomain.statusLabel}
-                      </span>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setMapViewLevel('domain')}
-                        className="flex-1 h-10 px-3 rounded-[11px] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition shadow-xs whitespace-nowrap"
-                        style={{ background: activeDomain.accent }}
-                      >
-                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                        <span>进入「{activeDomain.name}」地图 →</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setShowUpload(true)}
-                        className="h-10 px-3 rounded-[11px] text-xs font-semibold ui-text-primary border border-[var(--border-subtle)] flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition whitespace-nowrap"
-                        style={{ background: 'var(--bg-elevated)' }}
-                        title="支持全9学科拍照识题与笔记归档"
-                      >
-                        <Camera className="w-3.5 h-3.5 shrink-0" style={{ color: activeDomain.accent }} />
-                        <span>全科拍照</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMapViewLevel('domain')}
+                      className="w-full h-10 px-3 rounded-[11px] order-cta font-display text-[13px] font-bold tracking-wider flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <BookOpen className="w-4 h-4 shrink-0" />
+                      <span>翻开「{activeDomain.name}」此章 →</span>
+                    </button>
                   </div>
                 </>
               ) : (
@@ -630,43 +670,40 @@ export function WorldMapView({
                   {/* LEVEL 2: Entered Domain-Specific Interactive Map Canvas */}
                   <DomainMapCanvas
                     domain={activeDomain}
-                    isDark={isDark}
+                    isDark={true}
                     clearedNodeIds={clearedNodeIds}
                     recommendedNodeId={recommendedNodeId}
                     onSelectNode={(node) => setSelectedMapNode(node)}
                   />
 
-                  {/* Floating Map Action Dock (Adapts to Active Domain!) */}
-                  <div className="shrink-0 ui-surface rounded-[16px] p-2.5 flex items-center gap-2 shadow-sm">
+                  {/* Floating Obsidian Action Dock */}
+                  <div className="shrink-0 obsidian-glass rounded-[16px] p-2.5 flex items-center gap-2 shadow-sm">
                     {activeDomain.worldId === 'axiom' ? (
                       <>
                         <button
                           type="button"
                           onClick={() => setShowUpload(true)}
-                          className="flex-1 h-10 px-3 rounded-[11px] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition shadow-xs whitespace-nowrap"
-                          style={{ background: activeDomain.accent }}
+                          className="flex-1 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <Camera className="w-4 h-4 shrink-0" strokeWidth={2.1} />
-                          <span>全科拍照拆题</span>
+                          <span>裂隙扫描 · 拍题</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setShowQuickPractice(true)}
-                          className="h-10 px-3 rounded-[11px] text-xs font-semibold ui-text-primary border border-[var(--border-subtle)] flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition whitespace-nowrap"
-                          style={{ background: 'var(--bg-elevated)' }}
+                          className="h-10 px-3 rounded-[11px] text-xs font-semibold text-slate-100 border border-cyan-300/20 flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition whitespace-nowrap bg-white/6 hover:bg-white/10"
                         >
-                          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" style={{ color: activeDomain.accent }} />
-                          <span>速刷/示范</span>
+                          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0 text-[#3fe0ee]" />
+                          <span>练习场</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setShowRaidModal(true)}
-                          className="h-10 px-2.5 rounded-[11px] text-xs font-semibold ui-text-secondary border border-[var(--border-subtle)] flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] transition whitespace-nowrap"
-                          style={{ background: 'var(--bg-elevated)' }}
+                          className="h-10 px-2.5 rounded-[11px] text-xs font-semibold text-slate-200 border border-white/15 flex items-center justify-center gap-1 cursor-pointer active:scale-[0.98] transition whitespace-nowrap bg-white/6 hover:bg-white/10"
                           title="输入6位班级世界Boss口令"
                         >
-                          <KeyRound className="w-3.5 h-3.5 shrink-0" />
-                          <span className="hidden sm:inline">课堂码</span>
+                          <KeyRound className="w-3.5 h-3.5 shrink-0 text-[#e6c36a]" />
+                          <span>课堂码</span>
                         </button>
                       </>
                     ) : activeDomain.worldId === 'entropy' ? (
@@ -674,8 +711,7 @@ export function WorldMapView({
                         <button
                           type="button"
                           onClick={() => setShowMotionLab(true)}
-                          className="flex-1 h-10 px-3 rounded-[11px] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition shadow-xs whitespace-nowrap"
-                          style={{ background: activeDomain.accent }}
+                          className="flex-1 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <Activity className="w-4 h-4 shrink-0" strokeWidth={2.1} />
                           <span>开启 3 秒加速度实感实验室</span>
@@ -683,10 +719,9 @@ export function WorldMapView({
                         <button
                           type="button"
                           onClick={() => setShowUpload(true)}
-                          className="h-10 px-3 rounded-[11px] text-xs font-semibold ui-text-primary border border-[var(--border-subtle)] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-                          style={{ background: 'var(--bg-elevated)' }}
+                          className="h-10 px-3 rounded-[11px] text-xs font-semibold text-slate-100 border border-white/15 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap bg-white/6"
                         >
-                          <Camera className="w-3.5 h-3.5" style={{ color: activeDomain.accent }} />
+                          <Camera className="w-3.5 h-3.5 text-[#3fe0ee]" />
                           <span>拍笔记</span>
                         </button>
                       </>
@@ -695,8 +730,7 @@ export function WorldMapView({
                         <button
                           type="button"
                           onClick={() => setShowUpload(true)}
-                          className="flex-1 h-10 px-3 rounded-[11px] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition shadow-xs whitespace-nowrap"
-                          style={{ background: activeDomain.accent }}
+                          className="flex-1 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <Camera className="w-4 h-4 shrink-0" />
                           <span>拍{activeDomain.subject}作业/笔记归档</span>
@@ -704,11 +738,10 @@ export function WorldMapView({
                         <button
                           type="button"
                           onClick={() => setMapViewLevel('atlas')}
-                          className="h-10 px-3 rounded-[11px] text-xs font-semibold ui-text-primary border border-[var(--border-subtle)] flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-                          style={{ background: 'var(--bg-elevated)' }}
+                          className="h-10 px-3 rounded-[11px] text-xs font-semibold text-slate-100 border border-white/15 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap bg-white/6"
                         >
-                          <Globe2 className="w-3.5 h-3.5" style={{ color: activeDomain.accent }} />
-                          <span>回 3D 星图</span>
+                          <Globe2 className="w-3.5 h-3.5 text-[#3fe0ee]" />
+                          <span>回星穹</span>
                         </button>
                       </>
                     )}
@@ -743,7 +776,7 @@ export function WorldMapView({
                     librarySub === 'mistakes' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
                   }`}
                 >
-                  <span>错题</span>
+                  <span>公理残页</span>
                   {activeRedMarks.length > 0 && (
                     <span className="text-[10px] tabular-nums opacity-85">({activeRedMarks.length})</span>
                   )}
@@ -755,7 +788,7 @@ export function WorldMapView({
                     librarySub === 'textbook' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
                   }`}
                 >
-                  微教材
+                  典籍讲义
                 </button>
                 <button
                   type="button"
@@ -764,7 +797,7 @@ export function WorldMapView({
                     librarySub === 'plan' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
                   }`}
                 >
-                  计划
+                  星轨计划
                 </button>
               </div>
 
@@ -1083,19 +1116,72 @@ export function WorldMapView({
           {/* ================= TAB 4: 我的 (Personal Growth, Role Switch & Unified Settings) ================= */}
           {activeTab === 'profile' && (
             <section data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3.5">
-              {/* Personal Learning Card (Clean 2-Metric Row + Single Mastery Bar — Zero Duplicate %) */}
-              <div className="ui-surface rounded-[18px] p-4 md:p-5 space-y-4">
+              {/* Calibrator ID Card (「校准师证件卡」with 9-Segment Nine-Realm Restoration Ring!) */}
+              <div className="codex-page p-4 md:p-5 space-y-4">
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-[14px] overflow-hidden border border-[var(--border-strong)] shrink-0 ui-elevated">
+                  <div
+                    className="w-14 h-14 rounded-[14px] overflow-hidden shrink-0"
+                    style={{ border: '1.5px solid var(--order)', boxShadow: '0 0 12px var(--order-glow)' }}
+                  >
                     <img
                       src="/assets/hero_calm.png"
-                      alt="秩序修复者"
+                      alt="汐 · 秩序校准师"
                       className="w-full h-full object-cover object-top"
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm md:text-base font-bold ui-text-primary">秩序修复者 · 学生端</div>
-                    <div className="text-xs ui-text-muted mt-0.5">阿克西姆文明 · 一元微积分学习档案</div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[15px] md:text-base font-bold font-display ui-text-primary">
+                        汐 · 秩序校准师
+                      </span>
+                      <span
+                        className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold"
+                        style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        CODEX AX-01
+                      </span>
+                    </div>
+                    <div className="text-xs ui-text-muted mt-0.5">
+                      《万象公理典》执卷人 · 阿克西姆秩序修复 {cityRepairPct}%
+                    </div>
+                  </div>
+                  {/* 9-Segment Nine-Realm Restoration Ring */}
+                  <div className="shrink-0 relative w-12 h-12" title={`九界修复总览：阿克西姆 ${cityRepairPct}%`}>
+                    <svg viewBox="0 0 44 44" className="w-full h-full -rotate-90">
+                      {AXIOMVERSE_DOMAINS.map((d, idx) => {
+                        const r = 18
+                        const c = 2 * Math.PI * r
+                        const segLen = c / 9 - 2.4
+                        const offset = -(idx * (c / 9))
+                        const pct = restorationByWorld[d.worldId] ?? 0
+                        const stroke =
+                          pct >= 100
+                            ? 'var(--relic)'
+                            : pct > 0
+                              ? 'var(--order)'
+                              : 'rgba(217, 68, 58, 0.32)'
+                        return (
+                          <circle
+                            key={d.worldId}
+                            cx="22"
+                            cy="22"
+                            r={r}
+                            fill="none"
+                            stroke={stroke}
+                            strokeWidth="3.2"
+                            strokeLinecap="round"
+                            strokeDasharray={`${segLen.toFixed(2)} ${(c - segLen).toFixed(2)}`}
+                            strokeDashoffset={offset.toFixed(2)}
+                          />
+                        )
+                      })}
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+                      <span className="text-[11px] font-black tabular-nums ui-text-primary">
+                        {AXIOMVERSE_DOMAINS.filter((d) => (restorationByWorld[d.worldId] ?? 0) > 0).length}/9
+                      </span>
+                      <span className="text-[7.5px] ui-text-muted mt-0.5">九界</span>
+                    </div>
                   </div>
                 </div>
 
@@ -1243,7 +1329,7 @@ export function WorldMapView({
                     <GraduationCap className="w-5 h-5" strokeWidth={2} />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-sm font-bold ui-text-primary">切换至教师教学工作台</div>
+                    <div className="text-sm font-bold font-display ui-text-primary">导师通道 · 教师教学工作台</div>
                     <div className="text-xs ui-text-secondary mt-0.5">
                       学情分析、课堂口令、错题核验与微课发布
                     </div>
@@ -1267,9 +1353,9 @@ export function WorldMapView({
                       <Sun className="w-4 h-4 ui-text-secondary" />
                     )}
                     <div>
-                      <div className="text-xs font-semibold ui-text-primary">深色外观</div>
+                      <div className="text-xs font-semibold ui-text-primary">阅读页外观</div>
                       <div className="text-[11px] ui-text-muted">
-                        当前：{theme === 'light' ? '纯白浅色' : '炭黑深色'}
+                        当前：{theme === 'light' ? '纯白典籍' : '黑曜夜页'}（星穹与棋盘恒为深空暗色）
                       </div>
                     </div>
                   </div>
@@ -1438,13 +1524,46 @@ export function WorldMapView({
 
         {/* Airy Apple / iOS-Style Mobile Bottom 4-Tab Bar (Zero Heavy Black/White Blocks!) */}
         <nav
-          className="md:hidden shrink-0 -mx-3.5 px-2 pt-1.5 border-t border-[var(--border-subtle)] backdrop-blur-md grid grid-cols-4 gap-1 safe-bottom"
-          style={{ background: 'var(--bg-nav)' }}
+          className={`md:hidden relative shrink-0 ${
+            isAtlasFullBleed ? 'mx-0' : '-mx-3.5'
+          } px-2 pt-1.5 border-t backdrop-blur-md grid grid-cols-5 gap-0.5 safe-bottom`}
+          style={
+            isMapImmersive
+              ? { background: 'rgba(5, 8, 16, 0.95)', borderColor: 'rgba(63, 224, 238, 0.16)' }
+              : { background: 'var(--bg-nav)', borderColor: 'var(--codex-line)' }
+          }
         >
-          {TAB_META.map((t) => {
+          {TAB_META.flatMap((t, idx) => {
             const Icon = t.icon
             const active = activeTab === t.id
-            return (
+            const fab =
+              idx === 2
+                ? [
+                    <button
+                      key="rift-scan"
+                      type="button"
+                      onClick={() => setShowUpload(true)}
+                      aria-label="裂隙扫描：拍照拆题"
+                      className="relative flex flex-col items-center justify-end gap-0.5 cursor-pointer active:scale-95 transition"
+                    >
+                      <span
+                        className="absolute -top-[14px] w-[42px] h-[42px] rounded-[12px] rotate-45 flex items-center justify-center animate-order-pulse"
+                        style={{
+                          background: 'linear-gradient(135deg, #12c4d6 0%, #0a8a9c 100%)',
+                          boxShadow: '0 4px 14px rgba(15,181,200,0.45), inset 0 1px 0 rgba(255,255,255,0.35)',
+                          border: '2px solid var(--bg-canvas)',
+                        }}
+                      >
+                        <ScanLine className="-rotate-45 w-[19px] h-[19px] text-white" strokeWidth={2.2} />
+                      </span>
+                      <span className="text-[10px] leading-tight font-bold pb-1.5" style={{ color: 'var(--accent)' }}>
+                        裂隙扫描
+                      </span>
+                    </button>,
+                  ]
+                : []
+            return [
+              ...fab,
               <button
                 key={t.id}
                 type="button"
@@ -1463,22 +1582,17 @@ export function WorldMapView({
                   <Icon className="w-[18px] h-[18px]" strokeWidth={active ? 2.25 : 1.75} />
                   {t.id === 'library' && activeRedMarks.length > 0 && (
                     <span
-                      className="absolute -top-0.5 right-1 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums ring-2"
-                      style={{
-                        background: 'var(--semantic-err)',
-                        color: '#ffffff',
-                        ['--tw-ring-color' as string]: 'var(--bg-canvas)',
-                      }}
-                    >
-                      {activeRedMarks.length}
-                    </span>
+                      className="absolute top-0 right-2.5 w-[7px] h-[7px] rotate-45"
+                      title={`${activeRedMarks.length} 张待重燃的公理残页`}
+                      style={{ background: 'var(--relic)', boxShadow: '0 0 6px var(--relic)' }}
+                    />
                   )}
                 </span>
                 <span className={`text-[10px] leading-tight ${active ? 'font-bold' : 'font-medium'}`}>
                   {t.label}
                 </span>
-              </button>
-            )
+              </button>,
+            ]
           })}
         </nav>
       </div>

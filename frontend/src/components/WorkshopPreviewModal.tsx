@@ -25,13 +25,16 @@ export function WorkshopPreviewModal({ onGoTeaHouse, onClose }: Props) {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-bold ui-text-primary">棋谱创意工坊 · Workshop</h3>
-                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold border border-[var(--border-subtle)] ui-text-muted">
-                  v6.0 预留
+                <h3 className="text-sm font-bold font-display ui-text-primary">棋谱创意工坊</h3>
+                <span
+                  className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold border"
+                  style={{ borderColor: 'var(--relic)', color: 'var(--relic)', background: 'var(--relic-soft)' }}
+                >
+                  星界锻造中
                 </span>
               </div>
               <p className="text-[11px] ui-text-muted mt-0.5">
-                面向师生共创的开放关卡与世界工坊，已预留入口待后续版本解锁
+                面向师生共创的开放棋局锻造台，待星穹秩序校准完成后开启
               </p>
             </div>
           </div>
@@ -91,8 +94,7 @@ export function WorkshopPreviewModal({ onGoTeaHouse, onClose }: Props) {
               onClose()
               onGoTeaHouse()
             }}
-            className="flex-1 py-2.5 rounded-[11px] text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer"
-            style={{ background: 'var(--accent)' }}
+            className="flex-1 py-2.5 rounded-[11px] text-xs font-bold order-cta flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Coffee className="w-3.5 h-3.5" />
             <span>先去弈理茶馆发心得</span>

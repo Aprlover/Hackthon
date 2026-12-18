@@ -1,4 +1,3 @@
-import { Check, Lock, Play, Sparkles, Swords } from 'lucide-react'
 import type { AxiomverseDomain, DomainMapNode } from '../data/axiomverseDomains'
 
 interface Props {
@@ -144,9 +143,27 @@ function BiomeBackdropSvg({ domain, isDark }: { domain: AxiomverseDomain; isDark
   )
 }
 
+/** 由 Boss 名推断悬浮的黑棋剪影（象/马/车/后/王/兵） */
+function bossGlyph(name: string): string {
+  if (name.includes('王')) return '♚'
+  if (name.includes('后')) return '♛'
+  if (name.includes('车') || name.includes('城')) return '♜'
+  if (name.includes('象')) return '♝'
+  if (name.includes('马')) return '♞'
+  if (name.includes('兵')) return '♟'
+  return '♚'
+}
+
+const RELIC = '#e6c36a'
+const ORDER = '#3fe0ee'
+const CORRUPT = '#ff5a4e'
+
+/**
+ * 领域地图「遗迹攀登」：沉浸场景固定暗色。
+ * 节点三态 —— 被侵蚀（黑曜裂纹 + 熔岩红微光）/ 当前幕（秩序青脉冲 + 悬浮 Boss 黑棋）/ 已净化（典金镶边）。
+ */
 export function DomainMapCanvas({
   domain,
-  isDark,
   clearedNodeIds,
   recommendedNodeId,
   onSelectNode,
@@ -154,125 +171,132 @@ export function DomainMapCanvas({
   const clearedSet = new Set(clearedNodeIds)
   const clearedCount = domain.nodes.filter((n) => clearedSet.has(n.id)).length
   const pct = Math.round((clearedCount / Math.max(1, domain.nodes.length)) * 100)
+  const ringC = 2 * Math.PI * 17
 
-  // Build smooth SVG quadratic path connecting domain nodes in order
-  const pathPoints = domain.nodes
-  const svgPathD = pathPoints.reduce((acc, pt, idx) => {
-    if (idx === 0) return `M ${pt.x} ${pt.y}`
-    const prev = pathPoints[idx - 1]
+  const nodes = domain.nodes
+  const segments = nodes.slice(1).map((pt, i) => {
+    const idx = i + 1
+    const prev = nodes[i]
     const mx = (prev.x + pt.x) / 2
     const my = (prev.y + pt.y) / 2
     const ctrlX = idx % 2 === 1 ? mx + 8 : mx - 8
-    return `${acc} Q ${ctrlX} ${my} ${pt.x} ${pt.y}`
-  }, '')
+    return {
+      d: `M ${prev.x} ${prev.y} Q ${ctrlX} ${my} ${pt.x} ${pt.y}`,
+      restored: clearedSet.has(prev.id) && clearedSet.has(pt.id),
+    }
+  })
 
   return (
     <div
-      className="relative flex-1 min-h-[380px] rounded-[20px] border border-[var(--border-subtle)] overflow-hidden flex flex-col"
-      style={{
-        background: isDark ? domain.mapBgDark : domain.mapBgLight,
-      }}
+      className="force-dark relative flex-1 min-h-[380px] rounded-[20px] overflow-hidden flex flex-col"
+      style={{ border: '1px solid rgba(63,224,238,0.16)', background: domain.mapBgDark }}
     >
-      {/* Biome SVG terrain backdrop */}
-      <BiomeBackdropSvg domain={domain} isDark={isDark} />
+      {/* 浮岛原画放大虚化作为遗迹背景 */}
+      <img
+        src={`/assets/islands/${domain.worldId}.png`}
+        alt=""
+        aria-hidden="true"
+        className="absolute left-1/2 top-[52%] w-[150%] max-w-none -translate-x-1/2 -translate-y-1/2 pointer-events-none select-none"
+        style={{ filter: 'blur(3px) saturate(0.85) brightness(0.55)', opacity: 0.75 }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(90% 55% at 50% 45%, rgba(5,8,15,0.15) 0%, rgba(5,8,15,0.72) 70%, rgba(5,8,15,0.92) 100%)',
+        }}
+      />
+      <BiomeBackdropSvg domain={domain} isDark />
 
-      {/* Top Floating Protagonist Identity & Domain Status Card */}
+      {/* 章节横幅：主角 + 台词 + 大号环形修复进度 */}
       <div className="relative z-10 p-3 pb-0">
-        <div
-          className="rounded-[14px] px-3 py-2.5 border border-[var(--border-subtle)] backdrop-blur-md flex items-center justify-between gap-2.5 shadow-xs"
-          style={{
-            background: isDark ? 'rgba(13, 18, 34, 0.84)' : 'rgba(255, 255, 255, 0.90)',
-          }}
-        >
+        <div className="obsidian-glass rounded-[14px] px-3 py-2.5 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            {/* Domain Protagonist Avatar / Emblem */}
             {domain.heroAvatarUrl ? (
               <img
                 src={domain.heroAvatarUrl}
                 alt={domain.heroName}
-                className="w-10 h-10 rounded-[11px] object-cover object-top shrink-0 border-2"
-                style={{ borderColor: domain.accent }}
+                className="w-11 h-11 rounded-[12px] object-cover object-top shrink-0"
+                style={{ border: `1.5px solid ${ORDER}`, boxShadow: '0 0 12px rgba(63,224,238,0.35)' }}
               />
             ) : (
               <div
-                className="w-10 h-10 rounded-[11px] shrink-0 flex items-center justify-center font-black text-xs text-white shadow-xs"
-                style={{ background: domain.accent }}
+                className="w-11 h-11 rounded-[12px] shrink-0 overflow-hidden flex items-center justify-center"
+                style={{ background: 'radial-gradient(circle at 50% 40%, #12223a 0%, #05080f 75%)', border: `1.5px solid ${domain.accent}` }}
               >
-                {domain.heroMonogram}
+                <img src={`/assets/islands/${domain.worldId}.png`} alt={domain.name} className="w-[130%] max-w-none h-auto" />
               </div>
             )}
-
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs font-bold ui-text-primary">{domain.heroName}</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[13px] font-bold font-display text-white">{domain.heroName}</span>
                 <span
-                  className="px-1.5 py-0.5 rounded-full text-[9px] font-bold"
-                  style={{
-                    background: isDark ? domain.accentSoftDark : domain.accentSoftLight,
-                    color: domain.accent,
-                  }}
+                  className="px-1.5 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap"
+                  style={{ background: 'rgba(63,224,238,0.12)', color: ORDER }}
                 >
                   {domain.heroRole}
                 </span>
-                <span className="text-[10px] ui-text-muted truncate hidden sm:inline">
-                  · {domain.heroArtifact}
-                </span>
               </div>
-              <p className="text-[10px] ui-text-secondary truncate mt-0.5">{domain.heroQuote}</p>
+              <p className="text-[10.5px] text-[#b3bccb] line-clamp-2 mt-0.5 leading-snug">{domain.heroQuote}</p>
             </div>
           </div>
 
-          {/* Restoration / Status Badge */}
-          <div className="shrink-0 text-right">
-            <div
-              className="text-[10px] font-bold px-2 py-0.5 rounded-full"
-              style={{
-                background: isDark ? domain.accentSoftDark : domain.accentSoftLight,
-                color: domain.accent,
-              }}
-            >
-              {domain.status === 'playable' ? `修复 ${pct}%` : domain.statusLabel}
-            </div>
-            <div className="text-[9px] ui-text-muted mt-0.5 tabular-nums">
-              {domain.nodes.length} 座地标
+          {/* 环形修复进度 */}
+          <div className="shrink-0 relative w-[46px] h-[46px]" title={`修复 ${pct}%`}>
+            <svg viewBox="0 0 40 40" className="w-full h-full -rotate-90">
+              <circle cx="20" cy="20" r="17" fill="none" stroke="rgba(255,90,78,0.22)" strokeWidth="3" />
+              <circle
+                cx="20"
+                cy="20"
+                r="17"
+                fill="none"
+                stroke={pct >= 100 ? RELIC : ORDER}
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeDasharray={ringC}
+                strokeDashoffset={ringC * (1 - pct / 100)}
+                style={{ transition: 'stroke-dashoffset 900ms cubic-bezier(0.22,1,0.36,1)', filter: 'drop-shadow(0 0 3px rgba(63,224,238,0.7))' }}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+              <span className="text-[12px] font-black text-white tabular-nums">
+                {domain.status === 'playable' ? pct : '—'}
+              </span>
+              <span className="text-[8px] text-[#7d8899] mt-0.5">修复%</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Interactive Map Stage (Path + Tappable Nodes) */}
+      {/* 遗迹攀登路径 + 节点 */}
       <div className="relative flex-1 min-h-[300px] w-full">
-        {/* Path Overlay SVG */}
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          className="absolute inset-0 w-full h-full pointer-events-none"
-        >
-          {/* Base soft track */}
-          <path
-            d={svgPathD}
-            fill="none"
-            stroke={domain.accent}
-            strokeOpacity={isDark ? 0.25 : 0.20}
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-          {/* Animated dashed energy flow */}
-          <path
-            d={svgPathD}
-            fill="none"
-            stroke={domain.accent}
-            strokeOpacity={isDark ? 0.85 : 0.68}
-            strokeWidth="0.9"
-            strokeDasharray="2.2 2.4"
-            strokeLinecap="round"
-          />
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
+          {segments.map((s, i) => (
+            <g key={i}>
+              <path
+                d={s.d}
+                fill="none"
+                stroke={s.restored ? RELIC : CORRUPT}
+                strokeOpacity={s.restored ? 0.3 : 0.12}
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+              <path
+                d={s.d}
+                fill="none"
+                stroke={s.restored ? RELIC : CORRUPT}
+                strokeOpacity={s.restored ? 0.95 : 0.5}
+                strokeWidth={s.restored ? 0.8 : 0.55}
+                strokeDasharray={s.restored ? undefined : '1.4 2.2'}
+                strokeLinecap="round"
+              />
+            </g>
+          ))}
         </svg>
 
-        {/* Interactive Nodes */}
-        {domain.nodes.map((node) => {
+        {nodes.map((node) => {
           const isCleared = clearedSet.has(node.id)
-          const isRec = recommendedNodeId === node.id
+          const isRec = recommendedNodeId === node.id && !isCleared
           const alignRight = node.x > 62
 
           return (
@@ -280,88 +304,96 @@ export function DomainMapCanvas({
               key={node.id}
               type="button"
               onClick={() => onSelectNode(node)}
-              style={{
-                left: `${node.x}%`,
-                top: `${node.y}%`,
-              }}
+              aria-label={`${node.code} ${node.name}${isCleared ? '（已净化）' : isRec ? '（当前幕）' : '（被侵蚀）'}`}
+              style={{ left: `${node.x}%`, top: `${node.y}%` }}
               className="absolute -translate-x-1/2 -translate-y-1/2 z-10 group cursor-pointer focus:outline-none"
             >
               <div className="relative flex items-center justify-center">
-                {/* Pulse ring on next recommended playable node */}
+                {/* 当前幕：悬浮 Boss 黑棋剪影 */}
                 {isRec && (
                   <span
-                    className="absolute w-12 h-12 rounded-full animate-ping opacity-25 pointer-events-none"
-                    style={{ background: domain.accent }}
-                  />
+                    className="absolute left-1/2 -top-[34px] text-[26px] leading-none animate-boss-hover pointer-events-none"
+                    style={{
+                      color: '#0b0d12',
+                      textShadow: `0 0 6px ${CORRUPT}, 0 0 14px rgba(255,90,78,0.55)`,
+                      WebkitTextStroke: `0.6px ${CORRUPT}`,
+                    }}
+                    aria-hidden="true"
+                  >
+                    {bossGlyph(node.bossOrHazard || '')}
+                  </span>
                 )}
 
-                {/* Node Emblem Circle */}
+                {/* 节点石碑（菱形） */}
                 <div
-                  className={`relative w-10 h-10 rounded-full flex items-center justify-center border-2 transition-transform group-hover:scale-110 group-active:scale-95 shadow-md ${
-                    isRec ? 'scale-105' : ''
+                  className={`relative w-[38px] h-[38px] rotate-45 rounded-[9px] flex items-center justify-center transition-transform group-active:scale-90 ${
+                    isRec ? 'animate-order-pulse' : ''
                   }`}
-                  style={{
-                    background: isCleared
-                      ? '#10b981'
-                      : node.playable
-                        ? domain.accent
-                        : isDark
-                          ? '#151c30'
-                          : '#ffffff',
-                    borderColor: isCleared
-                      ? '#34d399'
-                      : node.playable
-                        ? isDark
-                          ? '#ffffff'
-                          : '#ffffff'
-                        : domain.accent,
-                    color: isCleared || node.playable ? '#ffffff' : domain.accent,
-                  }}
+                  style={
+                    isCleared
+                      ? {
+                          background: 'linear-gradient(135deg, #2a2312 0%, #14110a 100%)',
+                          border: `1.5px solid ${RELIC}`,
+                          boxShadow: '0 0 14px rgba(230,195,106,0.45)',
+                        }
+                      : isRec
+                        ? {
+                            background: 'linear-gradient(135deg, #0d3a42 0%, #071a1f 100%)',
+                            border: `2px solid ${ORDER}`,
+                            boxShadow: '0 0 18px rgba(63,224,238,0.6)',
+                          }
+                        : {
+                            background: 'linear-gradient(135deg, #15161c 0%, #08090c 100%)',
+                            border: '1.5px solid rgba(255,90,78,0.55)',
+                            boxShadow: '0 0 10px rgba(255,90,78,0.25)',
+                          }
+                  }
                 >
-                  {isCleared ? (
-                    <Check className="w-4 h-4" strokeWidth={2.8} />
-                  ) : node.playable ? (
-                    domain.worldId === 'entropy' ? (
-                      <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                    ) : (
-                      <Swords className="w-4 h-4" strokeWidth={2.2} />
-                    )
-                  ) : (
-                    <Lock className="w-3.5 h-3.5" strokeWidth={2} />
-                  )}
-
-                  {/* Mini Roman/Act Code Chip */}
                   <span
-                    className="absolute -top-1.5 -right-1.5 px-1 min-w-[16px] h-4 rounded-full text-[9px] font-black flex items-center justify-center border shadow-xs"
-                    style={{
-                      background: isDark ? '#0c1224' : '#ffffff',
-                      borderColor: domain.accent,
-                      color: domain.accent,
-                    }}
+                    className={`-rotate-45 font-display font-black text-[12px] leading-none ${!isCleared && !isRec ? 'animate-corrupt-flicker' : ''}`}
+                    style={{ color: isCleared ? RELIC : isRec ? ORDER : CORRUPT }}
                   >
                     {node.code}
                   </span>
+                  {/* 侵蚀裂纹 */}
+                  {!isCleared && !isRec && (
+                    <svg viewBox="0 0 20 20" className="absolute inset-0 w-full h-full -rotate-0 pointer-events-none" aria-hidden="true">
+                      <path d="M3 4 L8 9 L6 12 L11 17 M8 9 L13 7 L17 3" fill="none" stroke={CORRUPT} strokeOpacity="0.45" strokeWidth="0.7" />
+                    </svg>
+                  )}
                 </div>
 
-                {/* Floating Crisp Node Label Pill (auto-flips side near right edge so ZERO overflow on 390px!) */}
+                {/* 名称（只显示设施名，不截断） */}
                 <div
-                  className={`absolute top-1/2 -translate-y-1/2 pointer-events-none px-2 py-1 rounded-[9px] border border-[var(--border-subtle)] shadow-xs backdrop-blur-sm max-w-[132px] text-left ${
-                    alignRight ? 'right-11' : 'left-11'
+                  className={`absolute top-1/2 -translate-y-1/2 pointer-events-none px-2 py-[3px] rounded-[7px] whitespace-nowrap ${
+                    alignRight ? 'right-[30px]' : 'left-[30px]'
                   }`}
                   style={{
-                    background: isDark ? 'rgba(13, 18, 34, 0.88)' : 'rgba(255, 255, 255, 0.94)',
+                    background: 'rgba(6,10,18,0.78)',
+                    border: `1px solid ${isCleared ? 'rgba(230,195,106,0.35)' : isRec ? 'rgba(63,224,238,0.45)' : 'rgba(255,90,78,0.22)'}`,
+                    backdropFilter: 'blur(6px)',
                   }}
                 >
-                  <div className="text-[11px] font-bold ui-text-primary leading-tight truncate flex items-center gap-1">
-                    {isRec && <Sparkles className="w-2.5 h-2.5 shrink-0" style={{ color: domain.accent }} />}
-                    <span className="truncate">{node.name}</span>
-                  </div>
-                  <div className="text-[9px] ui-text-muted leading-tight truncate mt-0.5">{node.subtitle}</div>
+                  <span
+                    className="text-[11.5px] font-bold font-display"
+                    style={{ color: isCleared ? '#f3e2b0' : isRec ? '#e8fbfd' : '#c9ced8' }}
+                  >
+                    {node.name}
+                  </span>
+                  {isCleared && <span className="ml-1 text-[9px]" style={{ color: RELIC }}>★</span>}
+                  {isRec && <span className="ml-1 text-[9px] font-bold" style={{ color: ORDER }}>迎战</span>}
                 </div>
               </div>
             </button>
           )
         })}
+      </div>
+
+      {/* 图例 */}
+      <div className="relative z-10 flex items-center justify-center gap-3 pb-2 text-[9.5px] text-[#7d8899]">
+        <span className="flex items-center gap-1"><i className="block w-2 h-2 rotate-45" style={{ border: `1px solid ${CORRUPT}` }} />被侵蚀</span>
+        <span className="flex items-center gap-1"><i className="block w-2 h-2 rotate-45" style={{ border: `1px solid ${ORDER}`, background: 'rgba(63,224,238,0.3)' }} />当前幕</span>
+        <span className="flex items-center gap-1"><i className="block w-2 h-2 rotate-45" style={{ border: `1px solid ${RELIC}` }} />已净化</span>
       </div>
     </div>
   )

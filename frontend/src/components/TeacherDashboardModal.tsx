@@ -613,7 +613,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                         type="checkbox"
                         checked={includeDemoClass}
                         onChange={(e) => setIncludeDemoClass(e.target.checked)}
-                        className="accent-[#5b46f5]"
+                        className="accent-[#0a8a9c]"
                       />
                       融合 42 人示范班
                     </label>
@@ -1022,7 +1022,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                             type="checkbox"
                             checked={lecPublishNow}
                             onChange={(e) => setLecPublishNow(e.target.checked)}
-                            className="accent-[#5b46f5]"
+                            className="accent-[#0a8a9c]"
                           />
                           上传后直接发布给学生端（默认先存草稿，安全预览后再发布）
                         </label>
@@ -1054,7 +1054,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                             type="checkbox"
                             checked={lecPublishNow}
                             onChange={(e) => setLecPublishNow(e.target.checked)}
-                            className="accent-[#5b46f5]"
+                            className="accent-[#0a8a9c]"
                           />
                           立即发布给学生端微教材
                         </label>

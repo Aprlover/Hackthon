@@ -613,7 +613,7 @@ export function HomeworkUploadModal({
                     />
                     {cropRect && cropRect.w > 0.01 && cropRect.h > 0.01 && (
                       <div
-                        className="pointer-events-none absolute border-2 border-[#5b46f5] bg-[#5b46f5]/15 rounded-[4px] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
+                        className="pointer-events-none absolute border-2 border-[#0fb5c8] bg-[#0fb5c8]/15 rounded-[4px] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]"
                         style={{
                           left: `${cropRect.x * 100}%`,
                           top: `${cropRect.y * 100}%`,
@@ -629,7 +629,7 @@ export function HomeworkUploadModal({
                     type="checkbox"
                     checked={privacyChecked}
                     onChange={(e) => setPrivacyChecked(e.target.checked)}
-                    className="accent-[#7C5CFF]"
+                    className="accent-[#0fb5c8]"
                   />
                   <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--semantic-ok)' }} />
                   我已确认遮挡个人信息，并知晓图片仅用于本次识别、服务器不留存原图
@@ -640,7 +640,7 @@ export function HomeworkUploadModal({
                       type="checkbox"
                       checked={copyrightChecked}
                       onChange={(e) => setCopyrightChecked(e.target.checked)}
-                      className="accent-[#7C5CFF]"
+                      className="accent-[#0fb5c8]"
                     />
                     <BookOpen className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
                     我确认所拍内容为自有课堂笔记或公开合规教学材料，不上传盗版扫描教材
@@ -1113,7 +1113,7 @@ export function HomeworkUploadModal({
                   type="checkbox"
                   checked={sortByDifficulty}
                   onChange={(e) => setSortByDifficulty(e.target.checked)}
-                  className="accent-[#7C5CFF]"
+                  className="accent-[#0fb5c8]"
                 />
                 按难度从低到高排序
               </label>

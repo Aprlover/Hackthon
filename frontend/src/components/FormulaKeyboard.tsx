@@ -235,16 +235,16 @@ export function FormulaKeyboard({
             className="flex-1 md:flex-none min-h-[38px] md:min-h-[42px] px-3 py-2 md:py-2.5 rounded-[10px] ui-surface-interactive ui-text-primary text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
             <Camera className="w-4 h-4 shrink-0 ui-text-secondary" strokeWidth={1.8} />
-            {recognizingPhoto ? '识图中' : '拍照交答案'}
+            {recognizingPhoto ? '识图中' : '拍照落子'}
           </button>
           <button
             type="button"
             disabled={!value.trim() || submitting}
             onClick={onSubmit}
-            className="flex-1 md:flex-none min-h-[38px] md:min-h-[42px] px-4 py-2 md:py-2.5 rounded-[10px] ui-btn-accent font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap"
+            className="flex-[1.6] md:flex-none min-h-[40px] md:min-h-[42px] px-4 py-2 md:py-2.5 rounded-[10px] order-cta font-display font-bold text-[13px] tracking-wider flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <Send className="w-3.5 h-3.5 shrink-0" strokeWidth={1.9} />
-            {submitting ? '验算中' : '提交核验'}
+            <Send className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+            {submitting ? '校准中…' : '落子 · 校准'}
           </button>
         </div>
       </div>

@@ -9,7 +9,15 @@ import { AXIOMVERSE_DOMAINS, type AxiomverseDomain } from '../data/axiomverseDom
 interface Props {
   focusedWorldId: string
   onFocusWorld: (worldId: string) => void
+  /** Per-world restoration percentage 0..100 (drives purified / restoring / eroded visual states & Black King fade) */
+  restorationByWorld?: Record<string, number>
+  /** Edge-to-edge full-bleed cosmic layout on mobile */
+  fullBleed?: boolean
 }
+
+type IslandState = 'purified' | 'restoring' | 'eroded'
+
+const CHAPTER_CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九']
 
 interface IslandSlot {
   pos: [number, number, number]
@@ -20,21 +28,27 @@ interface IslandSlot {
 
 // Portrait-optimized staggered 3D vertical constellation (balanced breathing room, zero overlap in 390px!)
 const ISLAND_SLOTS: Record<string, IslandSlot> = {
-  axiom: { pos: [0.0, 0.05, 0.58], size: 2.28, phase: 0.0, shortGlyph: '数' },
-  babel: { pos: [-1.22, 3.65, -1.75], size: 1.62, phase: 4.1, shortGlyph: '英' },
-  chronos: { pos: [1.28, 3.55, -1.8], size: 1.62, phase: 4.9, shortGlyph: '史' },
-  entropy: { pos: [-1.82, 1.52, -0.45], size: 1.72, phase: 0.9, shortGlyph: '物' },
-  cybermatrix: { pos: [1.86, 1.44, -0.52], size: 1.7, phase: 1.7, shortGlyph: '码' },
-  elementia: { pos: [-1.78, -1.48, 0.18], size: 1.68, phase: 2.5, shortGlyph: '化' },
-  ark: { pos: [1.82, -1.52, 0.25], size: 1.68, phase: 3.3, shortGlyph: '建' },
-  eden: { pos: [-1.14, -3.28, -1.35], size: 1.6, phase: 5.5, shortGlyph: '生' },
-  terra: { pos: [1.2, -3.22, -1.42], size: 1.6, phase: 6.2, shortGlyph: '地' },
+  axiom: { pos: [0.0, 0.36, 0.58], size: 2.18, phase: 0.0, shortGlyph: '数学' },
+  babel: { pos: [-1.22, 3.66, -1.75], size: 1.52, phase: 4.1, shortGlyph: '英语' },
+  chronos: { pos: [1.28, 3.56, -1.8], size: 1.52, phase: 4.9, shortGlyph: '历史' },
+  entropy: { pos: [-1.82, 1.74, -0.45], size: 1.62, phase: 0.9, shortGlyph: '物理' },
+  cybermatrix: { pos: [1.86, 1.66, -0.52], size: 1.6, phase: 1.7, shortGlyph: '编程' },
+  elementia: { pos: [-1.78, -1.04, 0.18], size: 1.58, phase: 2.5, shortGlyph: '化学' },
+  ark: { pos: [1.82, -1.08, 0.25], size: 1.58, phase: 3.3, shortGlyph: '建筑' },
+  eden: { pos: [-1.14, -2.60, -1.35], size: 1.52, phase: 5.5, shortGlyph: '生物' },
+  terra: { pos: [1.2, -2.54, -1.42], size: 1.52, phase: 6.2, shortGlyph: '地理' },
 }
 
 const ISLAND_TEXTURE_URLS = AXIOMVERSE_DOMAINS.map((d) => `/assets/islands/${d.worldId}.png`)
 
-const OVERVIEW_CAM = new THREE.Vector3(0, 0.22, 11.45)
-const OVERVIEW_TARGET = new THREE.Vector3(0, 0.0, -0.35)
+const OVERVIEW_CAM = new THREE.Vector3(0, -0.92, 12.75)
+const OVERVIEW_TARGET = new THREE.Vector3(0, -1.16, -0.35)
+
+function getIslandState(domain: AxiomverseDomain, pct: number): IslandState {
+  if (pct >= 100) return 'purified'
+  if (domain.status === 'playable' || domain.status === 'lab' || pct > 0) return 'restoring'
+  return 'eroded'
+}
 
 /** Deterministic hash helper so star positions are stable across re-renders */
 function seeded(i: number, salt: number): number {
@@ -703,12 +717,150 @@ function FocusedOrbitalAnchor({
   )
 }
 
-/** Single 2.5D Transparent Concept-Art Floating Island + Focused 3D Orbital Anchor (zero Drei Html portals!) */
+/**
+ * Distant Obsidian Black King Silhouette looming behind the constellation.
+ * Breathes slowly with crimson fissures and fades out as the student restores more realms.
+ */
+function DistantBlackKingSilhouette({ overallPct }: { overallPct: number }) {
+  const matRef = useRef<THREE.ShaderMaterial>(null)
+  const uniforms = useMemo(
+    () => ({
+      uTime: { value: 0 },
+      uIntensity: { value: Math.max(0.16, 0.62 - overallPct * 0.0046) },
+    }),
+    [],
+  )
+
+  useEffect(() => {
+    if (matRef.current) {
+      matRef.current.uniforms.uIntensity.value = Math.max(0.16, 0.62 - overallPct * 0.0046)
+    }
+  }, [overallPct])
+
+  useFrame((_, delta) => {
+    if (matRef.current) {
+      matRef.current.uniforms.uTime.value += delta
+    }
+  })
+
+  return (
+    <mesh position={[0, 1.35, -13.5]} renderOrder={2}>
+      <planeGeometry args={[10.5, 14.5]} />
+      <shaderMaterial
+        ref={matRef}
+        transparent
+        depthWrite={false}
+        uniforms={uniforms}
+        vertexShader={`
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `}
+        fragmentShader={`
+          varying vec2 vUv;
+          uniform float uTime;
+          uniform float uIntensity;
+
+          float sdBox(vec2 p, vec2 b) {
+            vec2 d = abs(p) - b;
+            return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+          }
+
+          void main() {
+            vec2 p = vUv * 2.0 - 1.0;
+            p.x *= 0.78;
+            float breathe = sin(uTime * 1.05) * 0.015;
+            p.y += breathe;
+
+            // Monumental Gothic Chess King Silhouette SDF
+            float crossV = sdBox(p - vec2(0.0, 0.72), vec2(0.022, 0.11));
+            float crossH = sdBox(p - vec2(0.0, 0.75), vec2(0.072, 0.020));
+            float crownBase = sdBox(p - vec2(0.0, 0.50), vec2(0.17 + max(0.0, p.y - 0.42) * 0.42, 0.11));
+            float spikeL = sdBox(p - vec2(-0.18, 0.60), vec2(0.026, 0.06));
+            float spikeR = sdBox(p - vec2(0.18, 0.60), vec2(0.026, 0.06));
+            float collar = sdBox(p - vec2(0.0, 0.34), vec2(0.21, 0.032));
+            float torsoW = mix(0.32, 0.14, clamp((p.y + 0.55) / 0.88, 0.0, 1.0));
+            float torso = sdBox(p - vec2(0.0, -0.10), vec2(torsoW, 0.44));
+
+            float d = min(min(min(crossV, crossH), min(crownBase, min(spikeL, spikeR))), min(collar, torso));
+
+            float body = smoothstep(0.025, -0.015, d);
+            float rim = exp(-abs(d) * 18.0) * smoothstep(-0.62, 0.55, p.y);
+            float outerAura = exp(-max(d, 0.0) * 4.5) * smoothstep(-0.65, 0.4, p.y);
+
+            float eyeL = exp(-length((p - vec2(-0.07, 0.47)) * vec2(12.0, 26.0)) * 2.5);
+            float eyeR = exp(-length((p - vec2(0.07, 0.47)) * vec2(12.0, 26.0)) * 2.5);
+            float crack = exp(-abs(p.x - sin(p.y * 12.0) * 0.025) * 65.0) * body * smoothstep(-0.4, 0.32, p.y);
+
+            float pulse = 0.78 + 0.22 * sin(uTime * 1.7);
+            float bottomFade = smoothstep(-0.62, -0.08, p.y);
+
+            vec3 col = vec3(0.015, 0.018, 0.032) * body;
+            vec3 crimson = vec3(1.0, 0.30, 0.24);
+            col += crimson * (rim * 0.42 + outerAura * 0.18 + (eyeL + eyeR) * 1.15 + crack * 0.55) * pulse;
+
+            float alpha = clamp((body * 0.56 + rim * 0.42 + outerAura * 0.22) * bottomFade * uIntensity, 0.0, 0.78);
+            if (alpha < 0.004) discard;
+            gl_FragColor = vec4(col, alpha);
+          }
+        `}
+      />
+    </mesh>
+  )
+}
+
+/** Subtle crimson erosion mist halo behind corrupted domains */
+function ErodedMistAura({ radius, renderOrder }: { radius: number; renderOrder: number }) {
+  const matRef = useRef<THREE.ShaderMaterial>(null)
+  const uniforms = useMemo(() => ({ uTime: { value: 0 } }), [])
+  useFrame((_, delta) => {
+    if (matRef.current) matRef.current.uniforms.uTime.value += delta
+  })
+  return (
+    <mesh position={[0, 0, -0.04]} renderOrder={renderOrder}>
+      <planeGeometry args={[radius * 1.38, radius * 1.38]} />
+      <shaderMaterial
+        ref={matRef}
+        transparent
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+        uniforms={uniforms}
+        vertexShader={`
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `}
+        fragmentShader={`
+          varying vec2 vUv;
+          uniform float uTime;
+          void main() {
+            vec2 p = vUv * 2.0 - 1.0;
+            float r = length(p);
+            float ang = atan(p.y, p.x);
+            float ring = smoothstep(0.95, 0.42, r) * smoothstep(0.18, 0.52, r);
+            float wisps = 0.65 + 0.35 * sin(ang * 5.0 + uTime * 1.4) * cos(r * 6.0 - uTime * 0.9);
+            float flicker = 0.72 + 0.28 * sin(uTime * 2.3);
+            float a = ring * wisps * flicker * 0.22;
+            if (a < 0.004) discard;
+            gl_FragColor = vec4(1.0, 0.28, 0.22, a);
+          }
+        `}
+      />
+    </mesh>
+  )
+}
+
+/** Single 2.5D Transparent Concept-Art Floating Island + World State + Focused 3D Orbital Anchor */
 function ParallaxIslandNode({
   domain,
   slot,
   tex,
   isFocused,
+  islandState,
   beaconElMap,
   onSelect,
 }: {
@@ -716,6 +868,7 @@ function ParallaxIslandNode({
   slot: IslandSlot
   tex: THREE.Texture
   isFocused: boolean
+  islandState: IslandState
   beaconElMap: MutableRefObject<Record<string, HTMLButtonElement | null>>
   onSelect: () => void
 }) {
@@ -732,10 +885,14 @@ function ParallaxIslandNode({
   // Strict back-to-front renderOrder based on Z depth so Unmult glows blend over stars cleanly
   const islandOrder = 10 + Math.round((slot.pos[2] + 3.0) * 8)
   const drawScale = isFocused ? slot.size * 1.12 : slot.size
+  const tintColor =
+    islandState === 'eroded' ? (isFocused ? '#bac4d8' : '#73809a') : '#ffffff'
+  const orbitAccent =
+    islandState === 'purified' ? '#e6c36a' : islandState === 'eroded' ? '#ff5a4e' : domain.accent
 
   useFrame((state) => {
     const t = state.clock.elapsedTime
-    const bobY = slot.pos[1] + Math.sin(t * 1.1 + slot.phase) * 0.1
+    const bobY = slot.pos[1] + Math.sin(t * 1.1 + slot.phase) * 0.09
     if (groupRef.current) {
       groupRef.current.position.y = bobY
     }
@@ -745,7 +902,7 @@ function ParallaxIslandNode({
     // Project 3D beacon anchor directly to 2D canvas pixels -> 0 React portals, 0 removeChild errors, 9/9 guaranteed!
     const btn = beaconElMap.current[domain.worldId]
     if (btn) {
-      projVec.set(slot.pos[0], bobY - drawScale * 0.47, slot.pos[2] + 0.12)
+      projVec.set(slot.pos[0], bobY - drawScale * 0.46, slot.pos[2] + 0.12)
       projVec.project(state.camera)
       const inView = projVec.z >= -1 && projVec.z <= 1
       const x = (projVec.x * 0.5 + 0.5) * state.size.width
@@ -758,9 +915,9 @@ function ParallaxIslandNode({
 
   return (
     <group ref={groupRef} position={slot.pos}>
-      {/* True 3D tilted orbital ring in world space ONLY for focused island */}
-      {isFocused && (
-        <FocusedOrbitalAnchor radius={drawScale} accent={domain.accent} renderOrder={islandOrder - 1} />
+      {/* True 3D tilted orbital ring in world space: always on purified realms (gold) or currently focused island */}
+      {(isFocused || islandState === 'purified') && (
+        <FocusedOrbitalAnchor radius={drawScale} accent={orbitAccent} renderOrder={islandOrder - 1} />
       )}
 
       <group
@@ -777,11 +934,13 @@ function ParallaxIslandNode({
           if (dist < 8) onSelect()
         }}
       >
-        {/* Clean High-Craft Transparent 2.5D Island Artwork (NO cheap circular sticker glow!) */}
+        {islandState === 'eroded' && <ErodedMistAura radius={drawScale} renderOrder={islandOrder - 1} />}
+        {/* Clean High-Craft Transparent 2.5D Island Artwork */}
         <mesh position={[0, 0, 0.02]} renderOrder={islandOrder}>
           <planeGeometry args={[drawScale, drawScale]} />
           <meshBasicMaterial
             map={tex}
+            color={tintColor}
             transparent
             depthWrite={false}
             toneMapped={false}
@@ -838,13 +997,14 @@ function CinematicParallaxCameraRig({
       animating.current = true
     } else {
       const slot = ISLAND_SLOTS[focusedWorldId] || ISLAND_SLOTS.axiom
-      const target = new THREE.Vector3(slot.pos[0], slot.pos[1], slot.pos[2])
+      // Frame focused island slightly higher so the bottom Codex drawer never overlaps it
+      const target = new THREE.Vector3(slot.pos[0], slot.pos[1] - 0.52, slot.pos[2])
       // Cinematic 3/4 establishing offset: stronger horizontal parallax + elevated downward pitch
       const sideSign = slot.pos[0] >= 0 ? 1 : -1
       const offset = new THREE.Vector3(
         slot.pos[0] * 0.24 + sideSign * 0.45,
-        0.78,
-        5.55,
+        0.72,
+        5.85,
       )
       baseTarget.current.copy(target)
       basePos.current.copy(target.clone().add(offset))
@@ -922,17 +1082,23 @@ function AtlasScene({
   focusedWorldId,
   activeCameraKey,
   resetNonce,
+  restorationByWorld,
   beaconElMap,
   onSelectIsland,
 }: {
   focusedWorldId: string
   activeCameraKey: string
   resetNonce: number
+  restorationByWorld: Record<string, number>
   beaconElMap: MutableRefObject<Record<string, HTMLButtonElement | null>>
   onSelectIsland: (wid: string) => void
 }) {
   // Single atomic batch texture load
   const islandTextures = useTexture(ISLAND_TEXTURE_URLS) as THREE.Texture[]
+  const overallPct = useMemo(() => {
+    const sum = AXIOMVERSE_DOMAINS.reduce((acc, d) => acc + (restorationByWorld[d.worldId] ?? 0), 0)
+    return Math.round(sum / Math.max(1, AXIOMVERSE_DOMAINS.length))
+  }, [restorationByWorld])
 
   return (
     <>
@@ -942,6 +1108,8 @@ function AtlasScene({
       {/* 3 True-3D Depth Starfield Layers (1900 Far Sphere + 520 Rear Volume + 260 Foreground Parallax Dust) */}
       <AstronomicalStarLayer count={1900} mode="far-sphere" renderOrder={1} />
       <AstronomicalStarLayer count={520} mode="back-volume" renderOrder={1} />
+      {/* Distant Obsidian Black King Silhouette — looms behind the nine realms, fades as order returns */}
+      <DistantBlackKingSilhouette overallPct={overallPct} />
       <HeroDiamondSparkleStars />
       <ShootingStars />
       <ConstellationStarTracks focusedWorldId={focusedWorldId} />
@@ -953,6 +1121,7 @@ function AtlasScene({
           slot={ISLAND_SLOTS[domain.worldId] || ISLAND_SLOTS.axiom}
           tex={islandTextures[idx]}
           isFocused={focusedWorldId === domain.worldId}
+          islandState={getIslandState(domain, restorationByWorld[domain.worldId] ?? 0)}
           beaconElMap={beaconElMap}
           onSelect={() => onSelectIsland(domain.worldId)}
         />
@@ -964,9 +1133,14 @@ function AtlasScene({
   )
 }
 
-export function StarAtlas3D({ focusedWorldId, onFocusWorld }: Props) {
+export function StarAtlas3D({
+  focusedWorldId,
+  onFocusWorld,
+  restorationByWorld = {},
+  fullBleed = false,
+}: Props) {
   const [resetNonce, setResetNonce] = useState(0)
-  const [cameraModeWorld, setCameraModeWorld] = useState<string>(focusedWorldId)
+  const [cameraModeWorld, setCameraModeWorld] = useState<string>('__overview__')
   const beaconElMap = useRef<Record<string, HTMLButtonElement | null>>({})
 
   const activeCameraKey = cameraModeWorld === '__overview__' ? '__overview__' : focusedWorldId
@@ -982,12 +1156,22 @@ export function StarAtlas3D({ focusedWorldId, onFocusWorld }: Props) {
   }
 
   return (
-    <div className="relative flex-1 min-h-[330px] w-full max-w-full rounded-[20px] overflow-hidden border border-[var(--border-subtle)] bg-[#02040b] shadow-md">
+    <div
+      className={
+        fullBleed
+          ? 'relative flex-1 min-h-[360px] w-full max-w-full rounded-none md:rounded-[20px] overflow-hidden md:border md:border-[var(--border-subtle)] bg-[#02040b]'
+          : 'relative flex-1 min-h-[330px] w-full max-w-full rounded-[20px] overflow-hidden border border-[var(--border-subtle)] bg-[#02040b] shadow-md'
+      }
+    >
       {/* Subtle Top-Left Atmospheric Tag */}
-      <div className="pointer-events-none absolute top-3 left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#050918]/78 border border-slate-400/20 backdrop-blur-md">
-        <span className="w-1.5 h-1.5 rounded-full bg-cyan-300 animate-pulse" />
+      <div
+        className={`pointer-events-none absolute left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#050918]/72 border border-cyan-300/20 backdrop-blur-md ${
+          fullBleed ? 'top-[54px] md:top-3' : 'top-3'
+        }`}
+      >
+        <span className="w-1.5 h-1.5 rounded-full bg-[#3fe0ee] animate-pulse" />
         <span className="text-[10px] font-semibold tracking-wider text-slate-200">
-          真理之穹 · 3D星海视差巡航
+          真理之穹 · 黑王侵蚀警戒
         </span>
       </div>
 
@@ -995,7 +1179,9 @@ export function StarAtlas3D({ focusedWorldId, onFocusWorld }: Props) {
       <button
         type="button"
         onClick={handleResetOverview}
-        className="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-full bg-[#050918]/80 hover:bg-[#0e1730] border border-white/15 text-[10px] font-semibold text-slate-200 flex items-center gap-1 backdrop-blur-md cursor-pointer transition active:scale-95"
+        className={`absolute right-3 z-20 px-2.5 py-1 rounded-full bg-[#050918]/78 hover:bg-[#0e1730] border border-white/15 text-[10px] font-semibold text-slate-200 flex items-center gap-1 backdrop-blur-md cursor-pointer transition active:scale-95 ${
+          fullBleed ? 'top-[54px] md:top-3' : 'top-3'
+        }`}
       >
         <RotateCcw className="w-3 h-3" />
         <span>全景</span>
@@ -1003,9 +1189,19 @@ export function StarAtlas3D({ focusedWorldId, onFocusWorld }: Props) {
 
       {/* Native React 2D-Projected Star Beacons Overlay (Zero Drei Html Portals -> 0 removeChild errors, 9/9 guaranteed!) */}
       <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-        {AXIOMVERSE_DOMAINS.map((domain) => {
+        {AXIOMVERSE_DOMAINS.map((domain, idx) => {
           const slot = ISLAND_SLOTS[domain.worldId] || ISLAND_SLOTS.axiom
           const isFocused = focusedWorldId === domain.worldId
+          const pct = restorationByWorld[domain.worldId] ?? 0
+          const st = getIslandState(domain, pct)
+          const dotColor = st === 'purified' ? '#e6c36a' : st === 'restoring' ? '#3fe0ee' : '#ff5a4e'
+          const focusBg =
+            domain.worldId === 'axiom'
+              ? 'linear-gradient(135deg, #12c4d6 0%, #0a8a9c 100%)'
+              : st === 'eroded'
+                ? 'rgba(30, 18, 24, 0.92)'
+                : domain.accent
+
           return (
             <button
               key={domain.worldId}
@@ -1017,33 +1213,37 @@ export function StarAtlas3D({ focusedWorldId, onFocusWorld }: Props) {
               title={`${domain.subject} · ${domain.name}`}
               className={
                 isFocused
-                  ? 'absolute top-0 left-0 cursor-pointer select-none whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white flex items-center gap-1 shadow-[0_0_18px_rgba(0,0,0,0.85)] border will-change-transform'
-                  : 'absolute top-0 left-0 cursor-pointer select-none w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black text-white border shadow-md will-change-transform'
+                  ? 'absolute top-0 left-0 cursor-pointer select-none whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold font-display text-white flex items-center gap-1.5 shadow-[0_0_18px_rgba(0,0,0,0.85)] border will-change-transform'
+                  : 'absolute top-0 left-0 cursor-pointer select-none whitespace-nowrap px-2 py-[2px] rounded-full flex items-center gap-1 text-[9.5px] font-bold font-display text-slate-100 border shadow-md will-change-transform'
               }
               style={
                 isFocused
                   ? {
                       opacity: 0,
                       zIndex: 15,
-                      background: domain.accent,
-                      borderColor: 'rgba(255,255,255,0.85)',
+                      background: focusBg,
+                      borderColor: st === 'eroded' ? '#ff5a4e' : 'rgba(255,255,255,0.85)',
                     }
                   : {
                       opacity: 0,
                       zIndex: 10,
-                      background: 'rgba(5, 9, 22, 0.84)',
-                      borderColor: domain.accent,
-                      boxShadow: `0 0 10px ${domain.accent}80`,
+                      background: 'rgba(5, 9, 20, 0.86)',
+                      borderColor: st === 'eroded' ? 'rgba(255,90,78,0.45)' : `${dotColor}99`,
+                      boxShadow: `0 0 10px ${dotColor}44`,
                     }
               }
             >
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0"
+                style={{ background: dotColor, boxShadow: `0 0 5px ${dotColor}` }}
+              />
               {isFocused ? (
                 <>
-                  <span>{domain.subject}</span>
-                  <span className="opacity-90 text-[10px]">· {domain.name}</span>
+                  <span>第{CHAPTER_CN[idx] || idx + 1}章</span>
+                  <span className="opacity-95 text-[10.5px]">· {domain.name}</span>
                 </>
               ) : (
-                slot.shortGlyph
+                <span>{slot.shortGlyph}</span>
               )}
             </button>
           )
@@ -1053,14 +1253,14 @@ export function StarAtlas3D({ focusedWorldId, onFocusWorld }: Props) {
       <CanvasErrorBoundary
         fallback={
           <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-slate-300 space-y-2">
-            <div className="text-sm font-bold">真理之穹 · 九界星图</div>
-            <div className="text-xs text-slate-400">当前设备未启用 WebGL，请使用下方领域卡片直接进入地图</div>
+            <div className="text-sm font-bold font-display">真理之穹 · 九界星穹</div>
+            <div className="text-xs text-slate-400">当前设备未启用 WebGL，请使用下方典籍抽屉直接翻开章节</div>
           </div>
         }
       >
         <Canvas
           dpr={[1, 1.75]}
-          camera={{ position: [0, 0.22, 11.45], fov: 46, near: 0.1, far: 120 }}
+          camera={{ position: OVERVIEW_CAM.toArray(), fov: 46, near: 0.1, far: 120 }}
           gl={{
             antialias: true,
             toneMapping: THREE.ACESFilmicToneMapping,
@@ -1074,6 +1274,7 @@ export function StarAtlas3D({ focusedWorldId, onFocusWorld }: Props) {
               focusedWorldId={focusedWorldId}
               activeCameraKey={activeCameraKey}
               resetNonce={resetNonce}
+              restorationByWorld={restorationByWorld}
               beaconElMap={beaconElMap}
               onSelectIsland={handleSelectIsland}
             />

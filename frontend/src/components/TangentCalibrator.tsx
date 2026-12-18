@@ -307,7 +307,7 @@ export function TangentCalibrator({ data, preview }: Props) {
                 setTiltDeg(Number(e.target.value))
               }}
               aria-label="切线倾角校准滑块"
-              className="flex-1 accent-[#7C5CFF] cursor-pointer"
+              className="flex-1 accent-[#0fb5c8] cursor-pointer"
             />
             <span className="shrink-0 font-mono">+78°</span>
             {tiltLocked && (
