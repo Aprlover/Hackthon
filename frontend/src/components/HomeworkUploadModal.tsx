@@ -23,13 +23,19 @@ import type {
   ExtractedProblemInput,
   ProblemType,
 } from '../types'
+import { recordAchievementEvent } from '../utils/achievementStore'
 import {
   buildProblemPreviewLatex,
   formatHumanMathText,
   normalizeHumanInputToSympy,
   sympyToEditableHuman,
 } from '../utils/mathFormat'
-import { loadTeaHouseNickname, loadTeaHousePosts, saveTeaHousePosts } from '../utils/teahouseStore'
+import {
+  loadTeaHouseNickname,
+  loadTeaHousePosts,
+  saveTeaHousePosts,
+  sortTeaHousePostsByHeat,
+} from '../utils/teahouseStore'
 import { saveArchivedNote } from '../utils/v5LearningStore'
 import { MathLatex } from './MathLatex'
 
@@ -44,7 +50,9 @@ interface Props {
   initialMode?: BattleMode
   initialWorldId?: string
   onOpenMotionLab?: () => void
+  onOpenCoursewareStudio?: () => void
   onJumpTeaHouse?: () => void
+  onDataChanged?: () => void
   onClose: () => void
   onBattleCreated: (battle: BattleState) => void
 }
@@ -67,7 +75,9 @@ export function HomeworkUploadModal({
   initialMode = 'challenge',
   initialWorldId = 'axiom',
   onOpenMotionLab,
+  onOpenCoursewareStudio,
   onJumpTeaHouse,
+  onDataChanged,
   onClose,
   onBattleCreated,
 }: Props) {
@@ -401,6 +411,33 @@ export function HomeworkUploadModal({
         {/* 9-Subject Selector Bar (All Axiomverse Domains!) */}
         {step === 'upload' && (
           <div className="space-y-2">
+            {onOpenCoursewareStudio && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onOpenCoursewareStudio()
+                }}
+                className="w-full rounded-[12px] px-3 py-2 border flex items-center justify-between gap-2 text-left cursor-pointer transition hover:opacity-95"
+                style={{
+                  background: 'var(--accent-soft)',
+                  borderColor: 'rgba(15, 181, 200, 0.35)',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--accent)' }}>
+                    <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                    上传 PPTX / PDF / DOCX / MD 课件 → 一键生成大白话精讲
+                  </div>
+                  <div className="text-[10.5px] ui-text-secondary truncate">
+                    支持「说人话」解读卡、语音微播客、费曼闪卡、全网高分讲解直达与导入游戏工坊
+                  </div>
+                </div>
+                <span className="text-[11px] font-bold shrink-0" style={{ color: 'var(--accent)' }}>
+                  进入 →
+                </span>
+              </button>
+            )}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {AXIOMVERSE_DOMAINS.map((d) => {
                 const active = selectedWorldId === d.worldId
@@ -739,6 +776,7 @@ export function HomeworkUploadModal({
                             suggestedProblems: [],
                             notice: `${dom.subject}专属学科自动判题引擎将于 v6 开放，当前已安全归档至本机资料库。`,
                           })
+                          onDataChanged?.()
                           setSubjectSavedMsg(`已归档「${cleanTitle}」至学习资料！`)
                         }}
                         className="h-10 rounded-[10px] ui-btn-accent font-semibold text-xs cursor-pointer disabled:opacity-40"
@@ -768,22 +806,47 @@ export function HomeworkUploadModal({
                           const now = new Date()
                           const hh = String(now.getHours()).padStart(2, '0')
                           const mm = String(now.getMinutes()).padStart(2, '0')
-                          saveTeaHousePosts([
-                            {
-                              id: `photo-${Date.now()}`,
-                              author: loadTeaHouseNickname() || '阿克西姆棋手',
-                              topic: 'general',
-                              title: cleanTitle,
-                              content: summary,
-                              imageDataUrl: thumbUrl,
-                              likes: 1,
-                              likedByMe: true,
-                              createdAt: `今天 ${hh}:${mm}`,
-                              isMine: true,
-                            },
-                            ...existing,
-                          ])
+                          const localId = `photo-${Date.now()}`
+                          const newPost = {
+                            id: localId,
+                            author: loadTeaHouseNickname() || '阿克西姆棋手',
+                            worldId: dom.worldId,
+                            topic: 'general' as const,
+                            category: 'guide' as const,
+                            title: cleanTitle,
+                            content: summary,
+                            imageDataUrl: thumbUrl,
+                            tags: [dom.subject, '实拍笔记'],
+                            likes: 1,
+                            bookmarks: 1,
+                            likedByMe: true,
+                            bookmarkedByMe: true,
+                            createdAt: `今天 ${hh}:${mm}`,
+                            isMine: true,
+                          }
+                          saveTeaHousePosts(sortTeaHousePostsByHeat([newPost, ...existing]))
+                          recordAchievementEvent('teahouse_posted', 1)
+                          onDataChanged?.()
                           setSubjectSavedMsg('已带图投递到「弈理茶馆」！')
+                          void api
+                            .createTeaHousePost({
+                              author: newPost.author,
+                              worldId: newPost.worldId,
+                              topic: newPost.topic,
+                              category: newPost.category,
+                              title: newPost.title,
+                              content: newPost.content,
+                              tags: newPost.tags,
+                            })
+                            .then((res) => {
+                              const srvId = String(res?.id || res?.postId || '')
+                              if (!srvId) return
+                              const latest = loadTeaHousePosts().map((p) =>
+                                p.id === localId ? { ...p, serverId: srvId } : p,
+                              )
+                              saveTeaHousePosts(latest)
+                            })
+                            .catch(() => undefined)
                         }}
                         className="h-10 rounded-[10px] ui-surface-interactive font-semibold text-xs ui-text-primary flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
                       >

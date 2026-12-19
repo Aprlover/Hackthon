@@ -30,6 +30,11 @@ export interface DiagnosisReportInput {
   labRecords: LabExperimentRecord[]
   crossLabs: CrossSubjectLabRecord[]
   cityRepairPct: number
+  achievements?: {
+    unlocked: Array<{ name: string; titleReward: string; tier: string; unlockedAt: string }>
+    totalCount: number
+    equippedTitle?: string | null
+  }
 }
 
 /**
@@ -158,6 +163,22 @@ export function exportPersonalDiagnosisReport(input: DiagnosisReportInput): stri
 
   <h2>四、物理传感与八大学科视觉交互小游戏实证记录</h2>
   <ul style="font-size:12.5px;padding-left:18px;">${labItems}</ul>
+
+  ${
+    input.achievements
+      ? `<h2>五、秩序勋章墙与荣誉称号（已解锁 ${input.achievements.unlocked.length}/${input.achievements.totalCount}${input.achievements.equippedTitle ? ` · 当前佩戴「${esc(input.achievements.equippedTitle)}」` : ''}）</h2>
+  <ul style="font-size:12.5px;padding-left:18px;">${
+    input.achievements.unlocked.length > 0
+      ? input.achievements.unlocked
+          .map(
+            (a) =>
+              `<li style="margin:4px 0;"><strong>${esc(a.name)}</strong>（称号：${esc(a.titleReward)} · ${esc(a.unlockedAt)}）</li>`,
+          )
+          .join('')
+      : '<li style="color:#64748b;">暂未解锁勋章，完成学科实操、备考打卡或工坊创作即可点亮！</li>'
+  }</ul>`
+      : ''
+  }
 
   <div class="notice">
     <strong>合规与核验声明：</strong>本报告中的数学正确性由 SymPy 符号计算引擎独立验算；学习建议仅作个人复习与师生讲评参考，须经师生核验，不作为课程成绩或考核唯一依据。报告全程不采集个人姓名、学号或敏感隐私原图。

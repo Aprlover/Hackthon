@@ -446,4 +446,96 @@ export const api = {
   },
 
   getDemoNotesExtract: (): ExtractNotesResponse => buildDemoNotesExtract(),
+
+  // ===== v6.0 Plan-B Teammate B Lightweight Sync Endpoints (Graceful 404/Offline Fallback) =====
+
+  generateGameWithAi: async (payload: {
+    topicPrompt: string
+    subject: string
+    templateId: string
+    artStyle: string
+    difficulty: string
+    refinementPrompt?: string
+    previousHtml?: string
+  }): Promise<{ title?: string; htmlCode?: string; summary?: string }> => {
+    return req('/api/ai/generate-game', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  summarizeCoursewareWithAi: async (payload: {
+    title: string
+    subject: string
+    rawText: string
+    fileType: string
+  }): Promise<{
+    title?: string
+    plainCards?: Array<{
+      concept: string
+      formalDefinition: string
+      plainTranslation: string
+      realLifeAnalogy: string
+      examMnemonic: string
+      pitfalls: string[]
+      formulaLatex?: string
+    }>
+    podcastScript?: string
+    flashcards?: Array<{
+      frontQuestion: string
+      backAnswer: string
+      feynmanPrompt: string
+    }>
+    extractedKeywords?: string[]
+  }> => {
+    return req('/api/ai/summarize-courseware', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  getTeaHousePosts: async (params?: {
+    worldId?: string
+    category?: string
+    q?: string
+  }): Promise<Array<Record<string, unknown>>> => {
+    const qs = new URLSearchParams()
+    if (params?.worldId && params.worldId !== 'all') qs.set('worldId', params.worldId)
+    if (params?.category && params.category !== 'all') qs.set('category', params.category)
+    if (params?.q?.trim()) qs.set('q', params.q.trim())
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return req<Array<Record<string, unknown>>>(`/api/teahouse/posts${suffix}`)
+  },
+
+  createTeaHousePost: async (payload: {
+    author: string
+    worldId: string
+    topic: string
+    category: 'guide' | 'video' | 'game'
+    title: string
+    content: string
+    formula?: string
+    videoUrl?: string
+    gameCode?: string
+    tags?: string[]
+  }): Promise<Record<string, unknown>> => {
+    return req<Record<string, unknown>>('/api/teahouse/posts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  reactTeaHousePost: async (
+    postId: string,
+    action: 'like' | 'bookmark',
+    active: boolean,
+  ): Promise<{ likes?: number; bookmarks?: number }> => {
+    return req<{ likes?: number; bookmarks?: number }>(
+      `/api/teahouse/posts/${encodeURIComponent(postId)}/react`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ action, active }),
+      },
+    )
+  },
 }

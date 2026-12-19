@@ -102,7 +102,7 @@ export function QrProjectionModal({ task, onClose }: Props) {
               type="url"
               value={shareOrigin}
               onChange={(e) => setShareOrigin(e.target.value)}
-              placeholder="填入局域网地址如 http://10.106.14.88:8000 或公网 HTTPS 域名"
+              placeholder="填入局域网地址（如 http://局域网IP:8000）或公网 HTTPS 域名"
               className="w-full px-2.5 py-1.5 rounded-[7px] bg-white border border-amber-300 text-slate-900 font-mono text-xs"
             />
           </div>

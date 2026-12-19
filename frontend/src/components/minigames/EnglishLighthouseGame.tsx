@@ -4,32 +4,36 @@ import { gameSfx } from '../../utils/miniGameAudio'
 import { drawCoverBackdrop, setupHiDpiCanvas, useBackdropImage, type MiniGameProps } from './types'
 
 interface RootChallenge {
+  /** De-spoilered Chinese target meaning (no literal morpheme translation!) */
   meaning: string
-  slots: [string, string, string] // prefix, root, suffix
+  slots: [string, string, string]
   pool: string[]
   word: string
+  breakdown: string
 }
 
 const ROOT_CHALLENGES: RootChallenge[] = [
   {
-    meaning: '「跨海运输 / 交通系统」 (穿过 + 运载 + 名词后缀)',
+    meaning: '「跨海运输 / 交通系统」',
     slots: ['trans-', 'port', '-ation'],
     pool: ['trans-', 'contra-', 'port', 'dict', '-ation', '-less'],
     word: 'transportation',
+    breakdown: 'trans-(跨越) + port(运载) + -ation(名词后缀)',
   },
   {
-    meaning: '「逻辑矛盾 / 反驳」 (相反 + 说 + 名词后缀)',
+    meaning: '「逻辑矛盾 / 反驳」',
     slots: ['contra-', 'dict', '-ion'],
     pool: ['pre-', 'contra-', 'dict', 'spect', '-ion', '-able'],
     word: 'contradiction',
+    breakdown: 'contra-(相反) + dict(说/言) + -ion(名词后缀)',
   },
 ]
 
 interface SyntaxPlank {
   id: string
   text: string
-  role: string
-  slotIndex: number // 0..3 correct order
+  role: string // Revealed ONLY after verification!
+  slotIndex: number
 }
 
 const SYNTAX_PLANKS: SyntaxPlank[] = [
@@ -41,12 +45,6 @@ const SYNTAX_PLANKS: SyntaxPlank[] = [
 
 const SHUFFLED_PLANKS: SyntaxPlank[] = [SYNTAX_PLANKS[2], SYNTAX_PLANKS[0], SYNTAX_PLANKS[3], SYNTAX_PLANKS[1]]
 
-/**
- * Babel Harbor — English Visual Mini-Game:
- * Stage 1: Twin Lighthouse Root/Affix Signal Beam Decoder
- * Stage 2: Long-Sentence Syntax Bridge Builder — assemble S / Attributive Clause / V / O
- *          across the moonlit strait so the glowing cargo vessel sails safely between lighthouses!
- */
 export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const backdrop = useBackdropImage('/assets/minigames/babel.jpg')
@@ -55,19 +53,18 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
   const [stage1Done, setStage1Done] = useState(false)
   const [stage2Done, setStage2Done] = useState(false)
 
-  // Stage 1: Word Root Assembler
   const [wordIdx, setWordIdx] = useState(0)
   const [pickedRoots, setPickedRoots] = useState<string[]>([])
-  const [rootMsg, setRootMsg] = useState('按「前缀 → 词根 → 后缀」顺序点选词块，点亮双灯塔跨海探照光束！')
+  const [rootMsg, setRootMsg] = useState('按词构形态依次点选「前缀 → 词根 → 后缀」拼出目标英文词汇，点亮跨海光束！')
   const [rootKind, setRootKind] = useState<'idle' | 'ok' | 'err'>('idle')
 
-  // Stage 2: Syntax Bridge Slots
   const [bridgeSlots, setBridgeSlots] = useState<Array<SyntaxPlank | null>>([null, null, null, null])
-  const [bridgeMsg, setBridgeMsg] = useState('按英文长难句结构「主语 → 定语从句 → 谓语 → 宾语」铺设跨海桥板，护送货轮通航！')
+  const [bridgeMsg, setBridgeMsg] = useState('请根据英文语序与修饰位置，依次铺设 4 段跨海句法桥板，使整句语意通顺护送货轮通航！')
   const [bridgeKind, setBridgeKind] = useState<'idle' | 'ok' | 'err'>('idle')
   const [shipSailing, setShipSailing] = useState(false)
 
   const stageRef = useRef(stage)
+  const stage2DoneRef = useRef(stage2Done)
   const beamStrengthRef = useRef(0.35)
   const slotsRef = useRef(bridgeSlots)
   const shipXRef = useRef(0.14)
@@ -76,6 +73,9 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
   useEffect(() => {
     stageRef.current = stage
   }, [stage])
+  useEffect(() => {
+    stage2DoneRef.current = stage2Done
+  }, [stage2Done])
   useEffect(() => {
     slotsRef.current = bridgeSlots
   }, [bridgeSlots])
@@ -98,26 +98,26 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
         if (wordIdx === 0) {
           gameSfx.playStepClear()
           setRootKind('ok')
-          setRootMsg(`✓ 光束接通！「${currentRoot.word}」校准成功，准备破译第 2 组词根密码！`)
+          setRootMsg(`✓ 破译成功！${currentRoot.word} = ${currentRoot.breakdown}，准备破译第 2 组！`)
           window.setTimeout(() => {
             setWordIdx(1)
             setPickedRoots([])
             setRootKind('idle')
-            setRootMsg('第 2/2 组：拼出「逻辑矛盾 / 反驳」，双灯塔将满功率锁亮！')
-          }, 950)
+            setRootMsg('第 2/2 组：根据目标释义拼出完整词构，点亮全部灯塔！')
+          }, 1100)
         } else {
           setStage1Done(true)
           setRootKind('ok')
-          setRootMsg(`★ 双灯塔词根暗号全通（transportation / contradiction）！请切至第 2 关架通句法桥！`)
+          setRootMsg(`★ 全部词根破译通过！${currentRoot.word} = ${currentRoot.breakdown}。请进第 2 关架通句法桥！`)
           gameSfx.playStepClear()
           if (stage2Done) {
             gameSfx.playVictory()
-            onComplete('点亮巴别双灯塔词根光束并完成定语从句长难句架桥通航', 2, 2)
+            onComplete('点亮巴别双灯塔词根光束并完成无提示长难句句法架桥', 2, 2)
           }
         }
       } else {
         setRootKind('err')
-        setRootMsg(`拼装序列「${next.join(' + ')}」词义不符，请按「前缀 + 词根 + 后缀」重试！`)
+        setRootMsg(`词块组合「${next.join(' + ')}」与目标释义不符，请结合拉丁词根含义重新拼装！`)
         gameSfx.playError()
         window.setTimeout(() => setPickedRoots([]), 700)
       }
@@ -140,15 +140,15 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
         setShipSailing(true)
         shipXRef.current = 0.14
         setBridgeKind('ok')
-        setBridgeMsg('★ 句法骨架严丝合缝！“The beacon [that guides ships] pierced the midnight fog.” 货轮顺利通航！')
+        setBridgeMsg('★ 句法严丝合缝！主语 [The beacon] + 定语从句 [that guides ships] + 谓语 [pierced] + 宾语 [the midnight fog.]！')
         gameSfx.playStepClear()
         if (stage1Done) {
           gameSfx.playVictory()
-          onComplete('点亮巴别双灯塔词根光束并完成定语从句长难句架桥通航', 2, 2)
+          onComplete('点亮巴别双灯塔词根光束并完成无提示长难句句法架桥', 2, 2)
         }
       } else {
         setBridgeKind('err')
-        setBridgeMsg('桥板语序错位导致海桥晃动！提示：定语从句紧跟所修饰的主语 The beacon 之后，再接谓语动词。')
+        setBridgeMsg('语序错位导致海桥晃动！思考：英文定语从句应紧跟在它所修饰的名词之后，再接主句谓语动词。')
         gameSfx.playError()
       }
     }
@@ -170,7 +170,6 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
         if (ctx) {
           drawCoverBackdrop(ctx, backdrop, W, H, '#081427', '#050b16', 0.2)
 
-          // Animated sweeping golden lighthouse beams from left (0.13, 0.34) & right (0.89, 0.44)
           const sweep = Math.sin(now * 0.0014) * 0.16
           const power = beamStrengthRef.current
           beamStrengthRef.current = Math.max(0.38, beamStrengthRef.current - dt * 0.25)
@@ -196,7 +195,6 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
           drawBeam(W * 0.13, H * 0.34, 1, 0.06 + sweep)
           drawBeam(W * 0.89, H * 0.45, -1, -0.05 - sweep)
 
-          // Subtle shimmering sea ripples
           for (let i = 0; i < 6; i++) {
             const ry = H * (0.69 + i * 0.048)
             const rx = ((now * 0.025 * (i % 2 === 0 ? 1 : -1) + i * 90) % (W + 80)) - 40
@@ -209,7 +207,6 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
           }
 
           if (stageRef.current === 1) {
-            // Luminous Signal Morse Arc connecting the two lighthouses
             const filledCount = pickedRoots.length
             ctx.strokeStyle = filledCount === 3 ? '#fde047' : 'rgba(56, 189, 248, 0.55)'
             ctx.lineWidth = filledCount === 3 ? 3 : 2
@@ -220,7 +217,6 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
             ctx.stroke()
             ctx.setLineDash([])
 
-            // 3 Floating Lantern Word-Slots across the open night sky
             const labels = ['前缀 Prefix', '词根 Root', '后缀 Suffix']
             const xs = [W * 0.26, W * 0.5, W * 0.74]
             xs.forEach((sx, i) => {
@@ -243,13 +239,12 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
               ctx.fillText(val || '???', sx, sy + 11)
             })
           } else {
-            // Stage 2: Illuminated Syntax Bridge Planks over the Ocean Strait!
+            // De-spoilered Stage 2: neutral slot headers (桥段 1..4) until solved!
             const bridgeY = H * 0.57
             const startX = W * 0.14
             const spanW = (W * 0.72) / 4
-            const slotLabels = ['主语 S', '定语从句', '谓语 V', '宾语 O']
+            const revealedRoles = ['主语 S', '定语从句', '谓语 V', '宾语 O']
 
-            // Bridge piers rising from the sea
             for (let p = 0; p <= 4; p++) {
               const px = startX + p * spanW
               ctx.fillStyle = 'rgba(30, 41, 59, 0.9)'
@@ -271,15 +266,14 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
               ctx.stroke()
 
               ctx.textAlign = 'center'
-              ctx.fillStyle = plank ? '#fef08a' : '#94a3b8'
+              ctx.fillStyle = stage2DoneRef.current ? '#fef08a' : '#94a3b8'
               ctx.font = '700 8.5px system-ui'
-              ctx.fillText(slotLabels[idx], bx + bw / 2, bridgeY - 14)
+              ctx.fillText(stage2DoneRef.current ? revealedRoles[idx] : `桥段 #${idx + 1}`, bx + bw / 2, bridgeY - 14)
               ctx.fillStyle = plank ? '#ffffff' : '#64748b'
               ctx.font = '700 9px ui-monospace, monospace'
               ctx.fillText(plank ? plank.text.slice(0, 12) : '待铺设', bx + bw / 2, bridgeY - 2)
             })
 
-            // Animated Sailing Cargo Ship crossing once syntax bridge is locked!
             if (shipSailingRef.current) {
               shipXRef.current = Math.min(0.86, shipXRef.current + dt * 0.2)
             }
@@ -296,7 +290,6 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
             ctx.closePath()
             ctx.fill()
             ctx.stroke()
-            // Warm Cabin Sail Glow
             ctx.fillStyle = '#fef08a'
             ctx.fillRect(sx - 6, sy - 8, 12, 8)
           }
@@ -350,7 +343,7 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
         <div className="rounded-[14px] bg-white/5 border border-white/10 p-3 space-y-2.5">
           <div className="text-xs font-bold text-amber-200 flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span>目标释义：{currentRoot.meaning}</span>
+            <span>目标词义：{currentRoot.meaning}</span>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {currentRoot.pool.map((piece) => {
@@ -376,12 +369,7 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
           <div
             className="px-2.5 py-1.5 rounded-[9px] text-[11px]"
             style={{
-              background:
-                rootKind === 'ok'
-                  ? 'rgba(16,185,129,0.16)'
-                  : rootKind === 'err'
-                    ? 'rgba(239,68,68,0.16)'
-                    : 'rgba(255,255,255,0.05)',
+              background: rootKind === 'ok' ? 'rgba(16,185,129,0.16)' : rootKind === 'err' ? 'rgba(239,68,68,0.16)' : 'rgba(255,255,255,0.05)',
               color: rootKind === 'ok' ? '#6ee7b7' : rootKind === 'err' ? '#fca5a5' : '#cbd5e1',
             }}
           >
@@ -413,7 +401,7 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
         <div className="rounded-[14px] bg-white/5 border border-white/10 p-3 space-y-2.5">
           <div className="text-[11px] text-sky-200 flex items-center gap-1.5">
             <Anchor className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-            <span>依次点选 4 块句法木板（目标中文：指引船只的灯塔刺破了午夜迷雾）</span>
+            <span>目标中文句意：「指引船只的灯塔刺破了午夜迷雾」（无成分标签提示）</span>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             {SHUFFLED_PLANKS.map((plank) => {
@@ -424,14 +412,14 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
                   type="button"
                   disabled={placed}
                   onClick={() => handlePlacePlank(plank)}
-                  className="px-2.5 py-2 rounded-[10px] border text-left transition cursor-pointer disabled:opacity-35"
+                  className="px-2.5 py-2.5 rounded-[10px] border text-left transition cursor-pointer disabled:opacity-35"
                   style={{
                     background: placed ? 'rgba(255,255,255,0.04)' : 'rgba(2, 132, 199, 0.18)',
                     borderColor: placed ? 'rgba(255,255,255,0.08)' : 'rgba(56, 189, 248, 0.55)',
                   }}
                 >
                   <div className="font-mono text-xs font-bold text-white">{plank.text}</div>
-                  <div className="text-[10px] text-sky-300 mt-0.5">{plank.role}</div>
+                  {stage2Done && <div className="text-[10px] text-emerald-300 mt-0.5">{plank.role}</div>}
                 </button>
               )
             })}
@@ -439,12 +427,7 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
           <div
             className="px-2.5 py-1.5 rounded-[9px] text-[11px]"
             style={{
-              background:
-                bridgeKind === 'ok'
-                  ? 'rgba(16,185,129,0.16)'
-                  : bridgeKind === 'err'
-                    ? 'rgba(239,68,68,0.16)'
-                    : 'rgba(255,255,255,0.05)',
+              background: bridgeKind === 'ok' ? 'rgba(16,185,129,0.16)' : bridgeKind === 'err' ? 'rgba(239,68,68,0.16)' : 'rgba(255,255,255,0.05)',
               color: bridgeKind === 'ok' ? '#6ee7b7' : bridgeKind === 'err' ? '#fca5a5' : '#cbd5e1',
             }}
           >
@@ -458,7 +441,7 @@ export function EnglishLighthouseGame({ onComplete }: MiniGameProps) {
                 setShipSailing(false)
                 shipXRef.current = 0.14
                 setBridgeKind('idle')
-                setBridgeMsg('桥板已撤回，请按「主语 → 定语从句 → 谓语 → 宾语」重新架桥！')
+                setBridgeMsg('桥板已撤回，请按正确英语语法结构重新铺设！')
                 gameSfx.playTap(420)
               }}
               className="h-8 px-3 rounded-[9px] bg-white/8 text-slate-300 text-xs flex items-center gap-1 cursor-pointer"

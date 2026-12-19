@@ -129,3 +129,110 @@ export function downloadLabReportHtml(payload: LabReportPayload): void {
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
 }
+
+export interface DisciplineLabSheetPayload {
+  subject: string
+  experimentTitle: string
+  metrics: Array<{ label: string; value: string }>
+  stepsLog: Array<{ step: string; status: 'pass' | 'warn' | 'fail'; detail: string }>
+  formulaOrPrinciple: string
+  errorAnalysis: string
+  studentReflection?: string
+}
+
+/**
+ * Exports a self-contained printable A4 HTML Lab Sheet for Chemistry Titration SOP,
+ * Biology Optical Microscope & Plasmolysis SOP, and Architecture Truss Statics Lab (Req 4).
+ */
+export function downloadDisciplineLabSheetHtml(payload: DisciplineLabSheetPayload): string {
+  const dateStr = new Date().toLocaleString('zh-CN')
+  const kpiHtml = payload.metrics
+    .map(
+      (m) =>
+        `<div class="kpi"><div class="k">${escapeHtml(m.label)}</div><div class="v">${escapeHtml(m.value)}</div></div>`,
+    )
+    .join('')
+
+  const rowsHtml = payload.stepsLog
+    .map((row, idx) => {
+      const badgeColor =
+        row.status === 'pass' ? '#059669' : row.status === 'warn' ? '#d97706' : '#dc2626'
+      const badgeText = row.status === 'pass' ? '规范达标' : row.status === 'warn' ? '存在偏差' : '操作预警'
+      return `<tr>
+        <td style="padding:8px;border-bottom:1px solid #e2e8f0;font-weight:700;">${idx + 1}. ${escapeHtml(row.step)}</td>
+        <td style="padding:8px;border-bottom:1px solid #e2e8f0;color:${badgeColor};font-weight:700;white-space:nowrap;">${badgeText}</td>
+        <td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#334155;">${escapeHtml(row.detail)}</td>
+      </tr>`
+    })
+    .join('')
+
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>数理棋局 · ${escapeHtml(payload.subject)}实验操作记录单</title>
+  <style>
+    @page { size: A4; margin: 15mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; color: #0f172a; background: #fff; margin: 0; padding: 24px; }
+    .sheet { max-width: 780px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px; }
+    .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; }
+    h1 { font-size: 20px; margin: 4px 0 2px; }
+    .sub { font-size: 12px; color: #64748b; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 14px 0 18px; }
+    .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; text-align: center; }
+    .kpi .k { font-size: 11px; color: #64748b; }
+    .kpi .v { font-size: 16px; font-weight: 800; margin-top: 4px; color: #0e7490; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 10px 0 16px; }
+    th { text-align: left; padding: 8px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1; }
+    .box { background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 10px; padding: 12px 14px; font-size: 13px; margin: 12px 0; line-height: 1.65; }
+    .errbox { background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 12px 14px; font-size: 12.5px; margin: 12px 0; line-height: 1.6; color: #78350f; }
+    .foot { font-size: 11px; color: #64748b; border-top: 1px solid #e2e8f0; padding-top: 10px; margin-top: 16px; }
+    @media print { .no-print { display: none; } body { padding: 0; } .sheet { border: none; } }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="head">
+      <div>
+        <div style="font-size:11px;font-weight:700;color:#0891b2;">数理棋局 · ${escapeHtml(payload.subject)}规范实验操作记录单</div>
+        <h1>${escapeHtml(payload.experimentTitle)}</h1>
+        <div class="sub">实验日期：${escapeHtml(dateStr)}</div>
+      </div>
+      <button class="no-print" onclick="window.print()" style="padding:7px 14px;border-radius:8px;border:none;background:#0891b2;color:#fff;font-weight:700;cursor:pointer;">打印 / 存为 PDF</button>
+    </div>
+    <div class="grid">${kpiHtml}</div>
+    <table>
+      <thead>
+        <tr>
+          <th>关键操作步骤（SOP）</th>
+          <th>规范状态</th>
+          <th>观测现象与误差记录</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <div class="box">
+      <div><strong>核心实验原理与计算公式：</strong>${escapeHtml(payload.formulaOrPrinciple)}</div>
+      ${payload.studentReflection ? `<div style="margin-top:6px;"><strong>实验反思：</strong>${escapeHtml(payload.studentReflection)}</div>` : ''}
+    </div>
+    <div class="errbox">
+      <strong>系统误差与安全分析：</strong>${escapeHtml(payload.errorAnalysis)}
+    </div>
+    <div class="foot">合规说明：本记录单由《数理棋局 · 万象裂陆》实验实操模块生成，用于实验预习与复盘巩固，正式实验考核须由任课教师核验。</div>
+  </div>
+</body>
+</html>`
+
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  const stamp = new Date().toISOString().slice(0, 10)
+  a.href = url
+  a.download = `数理棋局_${payload.subject}实验记录单_${stamp}.html`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000)
+  return a.download
+}

@@ -6,6 +6,14 @@ import type {
   ProblemType,
   TeacherTaskCode,
 } from '../types'
+import { clearAchievementStore } from './achievementStore'
+import { clearByoAiConfig } from './aiClientConfig'
+import { clearCoursewareArtifacts } from './coursewareSummarizer'
+import { clearExamGoalStore } from './examGoalStore'
+import { clearForgedGames } from './gameForgeStore'
+import { clearReminderStore } from './reminderStore'
+import { clearTeaHouseUserCache } from './teahouseStore'
+import { clearAllLocalVideos } from './teahouseVideoDb'
 
 const KEY_ARCHIVED_NOTES = 'axiom_v5_notes'
 const KEY_STUDY_PLAN = 'axiom_v5_study_plan'
@@ -183,7 +191,10 @@ export function deleteArchivedNote(id: string): ArchivedNoteRecord[] {
 
 function defaultExamDate(): string {
   const d = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000)
-  return d.toISOString().slice(0, 10)
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }
 
 export function loadStudyPlan(): StudyPlanConfig {
@@ -427,4 +438,12 @@ export function clearLocalLearningCaches(): void {
   } catch {
     // ignore
   }
+  clearAchievementStore()
+  clearExamGoalStore()
+  clearReminderStore()
+  clearForgedGames()
+  clearCoursewareArtifacts()
+  clearTeaHouseUserCache()
+  clearByoAiConfig()
+  void clearAllLocalVideos()
 }

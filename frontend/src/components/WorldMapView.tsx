@@ -2,8 +2,11 @@ import {
   Activity,
   ArrowLeft,
   ArrowUpRight,
+  Award,
+  Bell,
   BookMarked,
   BookOpen,
+  Calendar,
   Camera,
   Check,
   CheckCircle2,
@@ -12,7 +15,10 @@ import {
   Clapperboard,
   Coffee,
   Compass,
+  Cpu,
   Download,
+  FileUp,
+  Gamepad2,
   Globe2,
   GraduationCap,
   History,
@@ -30,10 +36,9 @@ import {
   Sun,
   Swords,
   User,
-  Wrench,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, getApiBaseUrl } from '../api'
 import { getInstalledAppVersion, triggerManualUpdateCheck } from '../utils/appUpdater'
 import { AXIOMVERSE_DOMAINS, getDomainById, type DomainMapNode } from '../data/axiomverseDomains'
@@ -81,10 +86,32 @@ import {
 } from '../utils/v5LearningStore'
 import { gameSfx } from '../utils/miniGameAudio'
 import { exportPersonalDiagnosisReport } from '../utils/learningReportExport'
+import {
+  ACHIEVEMENT_CATALOG,
+  getEquippedTitleMeta,
+  getUnlockedAchievements,
+  syncComputedAchievements,
+} from '../utils/achievementStore'
+import {
+  clearByoAiConfig,
+  loadByoAiConfig,
+  saveByoAiConfig,
+  type ByoAiConfig,
+} from '../utils/aiClientConfig'
+import {
+  getCheckInSummary,
+  getNearestUpcomingExam,
+  loadExamGoals,
+} from '../utils/examGoalStore'
+import { loadForgedGames, type ForgedGameItem } from '../utils/gameForgeStore'
+import { buildActiveReminders, checkDueDailyStudyReminder, loadReminderSettings } from '../utils/reminderStore'
+import { loadTeaHousePosts } from '../utils/teahouseStore'
+import { AchievementToast } from './achievements/AchievementToast'
+import { AchievementWallCard } from './achievements/AchievementWallCard'
 import { CinemaAnimationOverlay } from './CinemaAnimationOverlay'
 import { ComplianceAboutModal } from './ComplianceAboutModal'
 import { ContinentReunionModal } from './ContinentReunionModal'
-import { ARCADE_META, DisciplineArcadeModal } from './DisciplineArcadeModal'
+import { ARCADE_META } from '../data/arcadeMeta'
 import { DomainMapCanvas } from './DomainMapCanvas'
 import { DomainNodeDetailModal, WorldSwitcherModal } from './DomainModals'
 import { EbbinghausCurveCard } from './EbbinghausCurveCard'
@@ -100,7 +127,19 @@ import { StudyPlanView } from './StudyPlanView'
 import { SubjectSelectionModal } from './SubjectSelectionModal'
 import { TeaHouseView } from './TeaHouseView'
 import { TeacherDashboardModal } from './TeacherDashboardModal'
-import { WorkshopPreviewModal } from './WorkshopPreviewModal'
+
+const CoursewareStudioModal = lazy(() =>
+  import('./courseware/CoursewareStudioModal').then((m) => ({ default: m.CoursewareStudioModal })),
+)
+const DisciplineArcadeModal = lazy(() =>
+  import('./DisciplineArcadeModal').then((m) => ({ default: m.DisciplineArcadeModal })),
+)
+const ReminderCenterModal = lazy(() =>
+  import('./reminders/ReminderCenterModal').then((m) => ({ default: m.ReminderCenterModal })),
+)
+const WorkshopPreviewModal = lazy(() =>
+  import('./WorkshopPreviewModal').then((m) => ({ default: m.WorkshopPreviewModal })),
+)
 
 interface Props {
   worlds: WorldInfo[]
@@ -163,6 +202,16 @@ export function WorldMapView({
 
   const [showWorldSwitcher, setShowWorldSwitcher] = useState(false)
   const [showWorkshop, setShowWorkshop] = useState(false)
+  const [forgeTopicDraft, setForgeTopicDraft] = useState<{
+    topicPrompt: string
+    worldId?: string
+    subject?: string
+    seedKeywords?: string[]
+  } | null>(null)
+  const [forgePlayGame, setForgePlayGame] = useState<ForgedGameItem | null>(null)
+  const [showCoursewareStudio, setShowCoursewareStudio] = useState(false)
+  const [showReminderCenter, setShowReminderCenter] = useState(false)
+  const [inAppBanner, setInAppBanner] = useState<{ title: string; body: string } | null>(null)
   const [activeFrontierSpot, setActiveFrontierSpot] = useState<UnchartedFrontierSpot | null>(null)
   const [showReunionModal, setShowReunionModal] = useState(false)
   const [showTheaterModal, setShowTheaterModal] = useState(false)
@@ -205,8 +254,10 @@ export function WorldMapView({
   const [submittingVerifyId, setSubmittingVerifyId] = useState<string | null>(null)
   const [libraryToast, setLibraryToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
-  // Profile server config state (APK / LAN switch)
+  // Profile server config & optional BYO AI config state
   const [showServerConfig, setShowServerConfig] = useState(false)
+  const [showByoAiConfig, setShowByoAiConfig] = useState(false)
+  const [byoAiDraft, setByoAiDraft] = useState<ByoAiConfig>(() => loadByoAiConfig())
   const [apiBaseDraft, setApiBaseDraft] = useState(() => getApiBaseUrl())
   const [appVerLabel, setAppVerLabel] = useState('v5.2.0')
   const [profileToast, setProfileToast] = useState<string | null>(null)
@@ -393,11 +444,74 @@ export function WorldMapView({
     void cacheVersion
     return loadSubjectPrefs()
   })()
+  const examGoals = (() => {
+    void cacheVersion
+    return loadExamGoals()
+  })()
+  const nearestExam = getNearestUpcomingExam(examGoals)
+  const activeReminders = (() => {
+    void cacheVersion
+    return buildActiveReminders(examGoals, wrongNotebook, loadReminderSettings())
+  })()
+  const unreadReminderCount = activeReminders.filter((r) => r.unread).length
+  const equippedTitleMeta = (() => {
+    void cacheVersion
+    return getEquippedTitleMeta()
+  })()
+
   const repairedActsCount = AXIOM_CAMPAIGN_ACTS.filter(
     (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
   ).length
   const cityRepairPct = Math.round((repairedActsCount / AXIOM_CAMPAIGN_ACTS.length) * 100)
   void cityRepairPct
+
+  // Active daily study reminder ticker (fires at most once per local calendar day when dailyTime arrives!)
+  useEffect(() => {
+    const tick = () => {
+      const due = checkDueDailyStudyReminder()
+      if (due) {
+        setInAppBanner({ title: due.title, body: due.body })
+        if (due.soundEnabled) gameSfx.playStepClear()
+        setCacheVersion((v) => v + 1)
+      }
+    }
+    const initTimer = window.setTimeout(tick, 3500)
+    const id = window.setInterval(tick, 60000)
+    return () => {
+      window.clearTimeout(initTimer)
+      window.clearInterval(id)
+    }
+  }, [])
+
+  // Sync cross-module computed achievements whenever profile, wrong notebook, or local cache changes
+  useEffect(() => {
+    const checkIn = getCheckInSummary()
+    const forgedCount = loadForgedGames().length
+    const bookmarkedCount = loadTeaHousePosts().filter((p) => p.bookmarkedByMe).length
+    const userSubmittedGoals = examGoals.filter((g) => g.id !== 'goal-default-math')
+    const distinctGoalSubjects = new Set(examGoals.map((g) => g.subject)).size
+    syncComputedAchievements({
+      solvedProblems: solvedCount,
+      repairedMathActs: repairedActsCount,
+      clearedMistakes: clearedMistakes.length,
+      clearedCrossWorlds: crossLabs.length,
+      physicsLabCount: labRecords.length,
+      continentUnified: Boolean(storyProgress.continentUnified),
+      examGoalCount: userSubmittedGoals.length > 0 ? Math.max(1, distinctGoalSubjects) : 0,
+      checkInStreak: checkIn.currentStreak,
+      forgedGameCount: forgedCount,
+      bookmarkedPostsCount: bookmarkedCount,
+    })
+  }, [
+    solvedCount,
+    repairedActsCount,
+    clearedMistakes.length,
+    crossLabs.length,
+    labRecords.length,
+    storyProgress.continentUnified,
+    examGoals,
+    cacheVersion,
+  ])
 
   const activeDomain = getDomainById(activeWorldId)
   const isActiveWorldShrouded = !subjectPrefs.selectedWorldIds.includes(activeDomain.worldId)
@@ -582,6 +696,8 @@ export function WorldMapView({
                   type="button"
                   onClick={() => {
                     setActiveFrontierSpot(null)
+                    setForgeTopicDraft(null)
+                    setForgePlayGame(null)
                     setShowWorkshop(true)
                   }}
                   className={`h-8 px-2 rounded-[9px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
@@ -589,13 +705,31 @@ export function WorldMapView({
                       ? 'bg-[#050918]/72 border-cyan-300/25 text-slate-100 backdrop-blur-md hover:border-cyan-300/60'
                       : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--accent)]'
                   }`}
-                  title="未知远境 · 上传其他学科地图扩张版图"
+                  title="万象游戏工坊 · 一句话自制学科学习游戏 & 远境拓荒"
                 >
-                  <Wrench className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--order)' }} />
-                  <span>拓荒</span>
+                  <Gamepad2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--order)' }} />
+                  <span>工坊</span>
                 </button>
               </>
             )}
+            <button
+              type="button"
+              onClick={() => setShowReminderCenter(true)}
+              aria-label="学习与复习提醒中心"
+              title="学习与复习提醒中心"
+              className={`relative w-8 h-8 rounded-[9px] border flex items-center justify-center cursor-pointer shrink-0 transition active:scale-95 ${
+                isAtlasFullBleed
+                  ? 'bg-[#050918]/72 border-white/20 text-slate-100 backdrop-blur-md hover:border-cyan-300/60'
+                  : 'ui-surface-interactive ui-text-primary'
+              }`}
+            >
+              <Bell className="w-3.5 h-3.5" strokeWidth={2} />
+              {unreadReminderCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-[9px] font-black text-white flex items-center justify-center tabular-nums shadow">
+                  {unreadReminderCount > 9 ? '9+' : unreadReminderCount}
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={toggleTheme}
@@ -611,6 +745,28 @@ export function WorldMapView({
             </button>
           </div>
         </header>
+
+        {inAppBanner && (
+          <div
+            className="shrink-0 mt-2 px-3 py-2 rounded-[11px] border flex items-center justify-between gap-2 text-xs z-30"
+            style={{ background: 'var(--accent-soft)', borderColor: 'var(--accent)' }}
+          >
+            <div className="min-w-0">
+              <div className="font-bold truncate" style={{ color: 'var(--accent)' }}>
+                🔔 {inAppBanner.title}
+              </div>
+              <div className="text-[11px] ui-text-secondary truncate">{inAppBanner.body}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInAppBanner(null)}
+              aria-label="关闭提醒横幅"
+              className="p-1 rounded-full ui-text-muted hover:ui-text-primary cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         {err && (
           <div
@@ -1016,54 +1172,99 @@ export function WorldMapView({
             </section>
           )}
 
-          {/* ================= TAB 2: 茶馆 (纯粹清爽的弈理茶馆·妙手心得) ================= */}
+          {/* ================= TAB 2: 茶馆 (全科高分秘籍、视频与自制游戏) ================= */}
           {activeTab === 'teahouse' && (
             <section className="flex-1 min-h-0 flex flex-col gap-3">
-              <TeaHouseView onJumpToWorkshopSlot={() => setShowWorkshop(true)} />
+              <TeaHouseView
+                versionNonce={cacheVersion}
+                onJumpToWorkshopSlot={() => {
+                  setForgeTopicDraft(null)
+                  setForgePlayGame(null)
+                  setShowWorkshop(true)
+                }}
+                onPlayForgedGame={(game) => {
+                  setForgeTopicDraft(null)
+                  setForgePlayGame(game)
+                  setShowWorkshop(true)
+                }}
+                onEngagementChanged={() => setCacheVersion((v) => v + 1)}
+              />
             </section>
           )}
 
-          {/* ================= TAB 3: 资料 (Native Embedded Mistake Book + Original Micro-Textbook) ================= */}
+          {/* ================= TAB 3: 资料 (Native Embedded Mistake Book + Original Micro-Textbook + Study Plan) ================= */}
           {activeTab === 'library' && (
             <section className="flex-1 min-h-0 flex flex-col gap-3">
-              {/* Native 3-Segment Switcher: 错题 | 微教材 | 计划 (Razor-short labels, zero mobile wrap!) */}
-              <div
-                className="shrink-0 p-0.5 rounded-[10px] grid grid-cols-3 border border-[var(--border-subtle)] w-full max-w-md"
-                style={{ background: 'var(--bg-elevated)' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLibrarySub('mistakes')
-                    onRefreshData()
-                  }}
-                  className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
-                    librarySub === 'mistakes' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
-                  }`}
+              {/* Compact Top Strip: 3-Segment Switcher + Courseware Studio Entry + Nearest Exam Countdown Pill */}
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
+                <div
+                  className="p-0.5 rounded-[10px] grid grid-cols-3 border border-[var(--border-subtle)] flex-1 min-w-[230px] max-w-md"
+                  style={{ background: 'var(--bg-elevated)' }}
                 >
-                  <span>公理残页</span>
-                  {activeRedMarks.length > 0 && (
-                    <span className="text-[10px] tabular-nums opacity-85">({activeRedMarks.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLibrarySub('mistakes')
+                      onRefreshData()
+                    }}
+                    className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                      librarySub === 'mistakes' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
+                    }`}
+                  >
+                    <span>公理残页</span>
+                    {activeRedMarks.length > 0 && (
+                      <span className="text-[10px] tabular-nums opacity-85">({activeRedMarks.length})</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLibrarySub('textbook')}
+                    className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                      librarySub === 'textbook' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
+                    }`}
+                  >
+                    典籍讲义
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLibrarySub('plan')}
+                    className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer whitespace-nowrap ${
+                      librarySub === 'plan' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
+                    }`}
+                  >
+                    备考计划
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {nearestExam && (
+                    <button
+                      type="button"
+                      onClick={() => setLibrarySub('plan')}
+                      className="h-8 px-2.5 rounded-[9px] border text-[10.5px] font-bold flex items-center gap-1 cursor-pointer tabular-nums whitespace-nowrap"
+                      style={{
+                        background: `${nearestExam.info.phaseColor}14`,
+                        borderColor: `${nearestExam.info.phaseColor}44`,
+                        color: nearestExam.info.phaseColor,
+                      }}
+                      title={`${nearestExam.goal.subject} · ${nearestExam.goal.examName}`}
+                    >
+                      <Calendar className="w-3 h-3 shrink-0" />
+                      <span>
+                        {nearestExam.goal.subject} {nearestExam.info.isPast ? '已开考' : `剩${nearestExam.info.daysLeft}天`}
+                      </span>
+                    </button>
                   )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLibrarySub('textbook')}
-                  className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer whitespace-nowrap ${
-                    librarySub === 'textbook' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
-                  }`}
-                >
-                  典籍讲义
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLibrarySub('plan')}
-                  className={`py-1.5 rounded-[8px] text-xs font-medium transition cursor-pointer whitespace-nowrap ${
-                    librarySub === 'plan' ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
-                  }`}
-                >
-                  星轨计划
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCoursewareStudio(true)}
+                    className="h-8 px-2.5 rounded-[9px] ui-btn-accent text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    title="上传 PPTX / PDF / DOCX / MD 课件，生成大白话解读卡与语音播客"
+                  >
+                    <FileUp className="w-3.5 h-3.5" />
+                    <span>课件精讲</span>
+                  </button>
+                </div>
               </div>
 
               {librarySub === 'mistakes' ? (
@@ -1368,11 +1569,16 @@ export function WorldMapView({
                   profile={profile}
                   wrongNotebook={wrongNotebook}
                   mode={mode}
+                  versionNonce={cacheVersion}
                   onOpenTextbookTopic={(t) => {
                     setTextbookTopic(t)
                     setLibrarySub('textbook')
                   }}
+                  onOpenDisciplineArcade={(wid) => setActiveArcadeWorld(wid)}
+                  onOpenCoursewareStudio={() => setShowCoursewareStudio(true)}
+                  onOpenReminderCenter={() => setShowReminderCenter(true)}
                   onStartBattle={onStartBattle}
+                  onDataChanged={() => setCacheVersion((v) => v + 1)}
                 />
               )}
             </section>
@@ -1405,6 +1611,15 @@ export function WorldMapView({
                       >
                         CODEX AX-01
                       </span>
+                      {equippedTitleMeta && (
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[9.5px] font-bold inline-flex items-center gap-0.5"
+                          style={{ background: 'var(--relic-soft)', color: 'var(--relic)' }}
+                        >
+                          <Award className="w-2.5 h-2.5" />
+                          {equippedTitleMeta.titleReward}
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs ui-text-muted mt-0.5">
                       《万象公理典》执卷人 · {continentUnified ? '九陆重聚 · 未知远境已显形' : `阿克西姆实证 ${cityRepairPct}%`}
@@ -1522,6 +1737,7 @@ export function WorldMapView({
                     <button
                       type="button"
                       onClick={() => {
+                        const unlocked = getUnlockedAchievements()
                         const file = exportPersonalDiagnosisReport({
                           profile,
                           wrongNotebook,
@@ -1529,8 +1745,18 @@ export function WorldMapView({
                           labRecords,
                           crossLabs,
                           cityRepairPct,
+                          achievements: {
+                            unlocked: unlocked.map((a) => ({
+                              name: a.name,
+                              titleReward: a.titleReward,
+                              tier: a.tier,
+                              unlockedAt: a.unlockedAt,
+                            })),
+                            totalCount: ACHIEVEMENT_CATALOG.length,
+                            equippedTitle: equippedTitleMeta?.titleReward || null,
+                          },
                         })
-                        setProfileToast(`✅ 已导出 A4 学习诊断报告：${file}`)
+                        setProfileToast(`✅ 已导出 A4 学习诊断报告（含勋章墙）：${file}`)
                       }}
                       className="px-2.5 py-1 rounded-[8px] text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition hover:opacity-90"
                       style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
@@ -1643,6 +1869,12 @@ export function WorldMapView({
                   </div>
                 </div>
               )}
+
+              {/* Order Achievement Medal Wall & Equippable Honor Titles (Req 2) */}
+              <AchievementWallCard
+                versionNonce={cacheVersion}
+                onTitleChanged={() => setCacheVersion((v) => v + 1)}
+              />
 
               {/* My Study Disciplines & Mist Control Card (Editable Anytime from Profile!) */}
               <div className="ui-surface rounded-[18px] p-4 space-y-2.5">
@@ -1848,6 +2080,91 @@ export function WorldMapView({
                   )}
                 </div>
 
+                {/* Optional BYO OpenAI-Compatible AI Key (Strictly Local Browser Storage, Zero Hardcoded Keys!) */}
+                <div className="px-4 py-3.5 space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowByoAiConfig((v) => !v)}
+                    className="w-full flex items-center justify-between gap-3 cursor-pointer text-left"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Cpu className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold ui-text-primary">
+                          可选自定义 AI 接口（BYO OpenAI 兼容 Key）
+                        </div>
+                        <div className="text-[11px] ui-text-muted truncate">
+                          {byoAiDraft.enabled && byoAiDraft.apiKey
+                            ? `已启用本地自带模型：${byoAiDraft.model}`
+                            : '未配置时自动使用后端接口或零配置离线引擎'}
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      className={`w-4 h-4 ui-text-muted shrink-0 transition-transform ${showByoAiConfig ? 'rotate-90' : ''}`}
+                    />
+                  </button>
+
+                  {showByoAiConfig && (
+                    <div className="space-y-2 pt-1 text-xs">
+                      <p className="text-[10.5px] ui-text-muted leading-relaxed">
+                        仅保存在你的浏览器本地存储，用于增强课件大白话总结与万象游戏工坊自由 HTML5 生成，绝不上传至第三方服务器。
+                      </p>
+                      <input
+                        type="url"
+                        value={byoAiDraft.baseUrl}
+                        onChange={(e) => setByoAiDraft((p) => ({ ...p, baseUrl: e.target.value }))}
+                        placeholder="OpenAI 兼容 Base URL，如 https://api.openai.com/v1"
+                        className="w-full px-3 py-1.5 rounded-[9px] ui-input font-mono text-xs"
+                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="password"
+                          value={byoAiDraft.apiKey}
+                          onChange={(e) => setByoAiDraft((p) => ({ ...p, apiKey: e.target.value }))}
+                          placeholder="API Key (sk-...)"
+                          className="w-full px-3 py-1.5 rounded-[9px] ui-input font-mono text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={byoAiDraft.model}
+                          onChange={(e) => setByoAiDraft((p) => ({ ...p, model: e.target.value }))}
+                          placeholder="模型名，如 gpt-4o-mini / qwen-plus"
+                          className="w-full px-3 py-1.5 rounded-[9px] ui-input font-mono text-xs"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearByoAiConfig()
+                            setByoAiDraft(loadByoAiConfig())
+                            setProfileToast('已清除本机自定义 AI Key 配置')
+                          }}
+                          className="h-8 px-3 rounded-[8px] ui-elevated text-xs ui-text-secondary cursor-pointer"
+                        >
+                          清空配置
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const saved = saveByoAiConfig({ ...byoAiDraft, enabled: true })
+                            setByoAiDraft(saved)
+                            setProfileToast(
+                              saved.enabled
+                                ? `✅ 已保存本地 BYO AI 配置（${saved.model}）`
+                                : '请填写完整 Base URL（以 https:// 开头）与 API Key',
+                            )
+                          }}
+                          className="h-8 px-3.5 rounded-[8px] ui-btn-accent text-xs font-semibold cursor-pointer"
+                        >
+                          保存并启用
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 {/* In-App APK Auto-Update Check */}
                 <button
                   type="button"
@@ -1999,19 +2316,70 @@ export function WorldMapView({
       )}
 
       {showWorkshop && (
-        <WorkshopPreviewModal
-          selectedSpot={activeFrontierSpot}
-          continentUnified={continentUnified}
-          onPinFrontierDraft={(spotId, subjectName, regionName) => {
-            saveFrontierDraft(spotId, subjectName, regionName)
-            setCacheVersion((v) => v + 1)
-          }}
-          onGoTeaHouse={() => setActiveTab('teahouse')}
-          onClose={() => {
-            setShowWorkshop(false)
-            setActiveFrontierSpot(null)
-          }}
-        />
+        <Suspense fallback={null}>
+          <WorkshopPreviewModal
+            selectedSpot={activeFrontierSpot}
+            continentUnified={continentUnified}
+            wrongNotebook={wrongNotebook}
+            initialTopicDraft={forgeTopicDraft}
+            initialPlayGame={forgePlayGame}
+            onPinFrontierDraft={(spotId, subjectName, regionName) => {
+              saveFrontierDraft(spotId, subjectName, regionName)
+              setCacheVersion((v) => v + 1)
+            }}
+            onGoTeaHouse={() => setActiveTab('teahouse')}
+            onLibraryChanged={() => setCacheVersion((v) => v + 1)}
+            onClose={() => {
+              setShowWorkshop(false)
+              setActiveFrontierSpot(null)
+              setForgeTopicDraft(null)
+              setForgePlayGame(null)
+            }}
+          />
+        </Suspense>
+      )}
+
+      {showCoursewareStudio && (
+        <Suspense fallback={null}>
+          <CoursewareStudioModal
+            initialWorldId={activeDomain.worldId}
+            onSendToGameForge={(draft) => {
+              setForgeTopicDraft(draft)
+              setForgePlayGame(null)
+              setActiveFrontierSpot(null)
+              setShowWorkshop(true)
+            }}
+            onJumpTeaHouse={() => setActiveTab('teahouse')}
+            onArchived={() => setCacheVersion((v) => v + 1)}
+            onClose={() => setShowCoursewareStudio(false)}
+          />
+        </Suspense>
+      )}
+
+      {showReminderCenter && (
+        <Suspense fallback={null}>
+          <ReminderCenterModal
+            wrongNotebook={wrongNotebook}
+            onNavigateTarget={(target) => {
+              if (target === 'mistakes') {
+                setActiveTab('library')
+                setLibrarySub('mistakes')
+                setMistakeFilter('active')
+              } else if (target === 'plan') {
+                setActiveTab('library')
+                setLibrarySub('plan')
+              } else {
+                setActiveTab('map')
+              }
+            }}
+            onTriggerInAppBanner={(title, body) => {
+              setInAppBanner({ title, body })
+              window.setTimeout(() => setInAppBanner((cur) => (cur?.title === title ? null : cur)), 6000)
+            }}
+            onSettingsChanged={() => setCacheVersion((v) => v + 1)}
+            onClose={() => setShowReminderCenter(false)}
+          />
+        </Suspense>
       )}
 
       {showReunionModal && (
@@ -2341,7 +2709,9 @@ export function WorldMapView({
           initialMode={mode}
           initialWorldId={activeDomain.worldId}
           onOpenMotionLab={() => setShowMotionLab(true)}
+          onOpenCoursewareStudio={() => setShowCoursewareStudio(true)}
           onJumpTeaHouse={() => setActiveTab('teahouse')}
+          onDataChanged={() => setCacheVersion((v) => v + 1)}
           onClose={() => setShowUpload(false)}
           onBattleCreated={(b) => {
             setShowUpload(false)
@@ -2362,12 +2732,14 @@ export function WorldMapView({
       )}
 
       {activeArcadeWorld && (
-        <DisciplineArcadeModal
-          worldId={activeArcadeWorld}
-          onClose={() => setActiveArcadeWorld(null)}
-          onCompleted={() => setCacheVersion((v) => v + 1)}
-          onSwitchToPhysicsSensor={() => setShowMotionLab(true)}
-        />
+        <Suspense fallback={null}>
+          <DisciplineArcadeModal
+            worldId={activeArcadeWorld}
+            onClose={() => setActiveArcadeWorld(null)}
+            onCompleted={() => setCacheVersion((v) => v + 1)}
+            onSwitchToPhysicsSensor={() => setShowMotionLab(true)}
+          />
+        </Suspense>
       )}
 
       {(!subjectPrefs.hasCompletedOnboarding && introCompleted) && (
@@ -2407,6 +2779,8 @@ export function WorldMapView({
       )}
 
       {showCompliance && <ComplianceAboutModal onClose={() => setShowCompliance(false)} />}
+
+      <AchievementToast />
     </RubberBandViewport>
   )
 }

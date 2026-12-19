@@ -23,6 +23,7 @@ export default function App() {
   const [activeBattle, setActiveBattle] = useState<BattleState | null>(null)
   const [lastExitedBattleId, setLastExitedBattleId] = useState<string | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
+  const [offlineDemoMode, setOfflineDemoMode] = useState(false)
   const [apiBaseDraft, setApiBaseDraft] = useState(() => getApiBaseUrl())
 
   const refreshData = useCallback(async () => {
@@ -52,7 +53,7 @@ export default function App() {
     void refreshData()
   }, [refreshData])
 
-  if (bootError) {
+  if (bootError && !offlineDemoMode) {
     return (
       <>
         <AppUpdateBanner />
@@ -90,6 +91,24 @@ export default function App() {
               className="w-full h-10 rounded-[10px] order-cta font-display font-bold text-xs cursor-pointer"
             >
               保存地址并重新连接
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOfflineDemoMode(true)
+                setProfile({
+                  totalBattlesCompleted: 0,
+                  realHomeworkCompleted: 0,
+                  totalProblemsSolved: 0,
+                  specimenCabinet: {},
+                  unlockedThemes: ['obsidian_cyan'],
+                  selectedTheme: 'obsidian_cyan',
+                  redMarkCount: 0,
+                })
+              }}
+              className="w-full h-9 rounded-[10px] ui-surface-interactive font-semibold text-xs ui-text-primary cursor-pointer"
+            >
+              直接进入 Web 离线全功能体验模式
             </button>
             <div className="flex items-center justify-between gap-2 pt-0.5 text-[11px]">
               <button

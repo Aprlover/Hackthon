@@ -1,6 +1,7 @@
 import { Activity, CheckCircle2, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ARCADE_META } from '../data/arcadeMeta'
 import { gameSfx } from '../utils/miniGameAudio'
 import { saveCrossSubjectLab, type MiniGameWorldId } from '../utils/v5LearningStore'
 import { ArchitectureTrussGame } from './minigames/ArchitectureTrussGame'
@@ -12,81 +13,13 @@ import { HistoryArchiveGame } from './minigames/HistoryArchiveGame'
 import { PhysicsProjectileGame } from './minigames/PhysicsProjectileGame'
 import { PythonCircuitGame } from './minigames/PythonCircuitGame'
 
+export { ARCADE_META }
+
 interface Props {
   worldId: MiniGameWorldId
   onClose: () => void
   onCompleted?: () => void
   onSwitchToPhysicsSensor?: () => void
-}
-
-export const ARCADE_META: Record<
-  MiniGameWorldId,
-  { subject: string; nation: string; gameTitle: string; subtitle: string; accent: string; monogram: string }
-> = {
-  entropy: {
-    subject: '物理',
-    nation: '熵火高地',
-    gameTitle: '熵火能量弹射',
-    subtitle: '斜抛轨迹 · 重力加速度与机械能守恒',
-    accent: '#ea580c',
-    monogram: 'ΔE',
-  },
-  elementia: {
-    subject: '化学',
-    nation: '元素公国',
-    gameTitle: '紫晶滴定炼金釜',
-    subtitle: '酚酞酸碱滴定终点 · 分子原子守恒配平',
-    accent: '#9333ea',
-    monogram: 'H₂O',
-  },
-  cybermatrix: {
-    subject: 'Python',
-    nation: '矩阵特区',
-    gameTitle: '赛博总线数据包分流',
-    subtitle: 'is None 空值分流 · while 循环熔断护盾',
-    accent: '#0891b2',
-    monogram: '</>',
-  },
-  babel: {
-    subject: '英语',
-    nation: '巴别列岛',
-    gameTitle: '迷雾灯塔 · 句法架桥',
-    subtitle: '高频词根信号灯 · 定语从句长难句架桥',
-    accent: '#0284c7',
-    monogram: 'Aa',
-  },
-  chronos: {
-    subject: '历史',
-    nation: '时序书院',
-    gameTitle: '检档透光镜 · 纪年齿轮',
-    subtitle: '北宋史料透光鉴伪 · 四大文明纪年啮合',
-    accent: '#d97706',
-    monogram: '⏳',
-  },
-  eden: {
-    subject: '生物',
-    nation: '伊甸林地',
-    gameTitle: '荧光双螺旋 · 生态稳态',
-    subtitle: 'DNA 碱基互补配对 · 湿地种群动态平衡',
-    accent: '#059669',
-    monogram: 'DNA',
-  },
-  terra: {
-    subject: '地理',
-    nation: '万象山脉',
-    gameTitle: '等高线高程雷达',
-    subtitle: '实时海拔剖面选线 · 寒暖洋流气候校准',
-    accent: '#0d9488',
-    monogram: 'N↑',
-  },
-  ark: {
-    subject: '建筑学',
-    nation: '方舟桥城',
-    gameTitle: '方舟桁架力学桥',
-    subtitle: '三角形稳态钢构 · 实时拉压内力通车测试',
-    accent: '#e11d48',
-    monogram: '△',
-  },
 }
 
 export function DisciplineArcadeModal({ worldId, onClose, onCompleted, onSwitchToPhysicsSensor }: Props) {

@@ -5,55 +5,50 @@ import { drawCoverBackdrop, setupHiDpiCanvas, useBackdropImage, type MiniGamePro
 
 interface RouteChoice {
   id: 'valley' | 'saddle' | 'cliff'
+  /** Neutral label (ZERO terrain spoiler!) */
   name: string
-  elevation: number // meters
-  terrain: string
-  x: number // normalized 0..1
+  elevation: number
+  /** Revealed ONLY after the student clicks to inspect/evaluate! */
+  revealedTerrain: string
+  x: number
   y: number
   safe: boolean
   reason: string
 }
 
-// 3 candidate mid-mountain passages across the topographic contour map
 const ROUTE_CHOICES: RouteChoice[] = [
   {
     id: 'cliff',
-    name: 'A · 北坡密等高线',
+    name: 'A · 北线',
     elevation: 960,
-    terrain: '陡崖落石带',
+    revealedTerrain: '高密度陡崖滑坡带',
     x: 0.5,
     y: 0.22,
     safe: false,
-    reason: '北坡等高线高度密集重叠（陡崖滑坡高危区），坡度超限无法通行！',
+    reason: '北线等高线高度密集（700→960m 陡崖落石区），坡度过陡无法通行！',
   },
   {
     id: 'saddle',
-    name: 'B · 中部高地鞍部',
+    name: 'B · 中线',
     elevation: 620,
-    terrain: '缓坡分水鞍部',
+    revealedTerrain: '缓坡高地鞍部',
     x: 0.5,
     y: 0.48,
     safe: true,
-    reason: '★ 完美选线！中部等高线稀疏且处于两峰之间的高地鞍部，坡度平缓且远离积水河谷！',
+    reason: '★ 判读精准！中线等高线稀疏且处于高地鞍部，坡度平缓且远离暴雨汇流河谷！',
   },
   {
     id: 'valley',
-    name: 'C · 南侧 V 形谷底',
+    name: 'C · 南线',
     elevation: 210,
-    terrain: '积水旧河槽',
+    revealedTerrain: 'V形积水山谷',
     x: 0.5,
     y: 0.67,
     safe: false,
-    reason: '南侧等高线凸向高处呈 V 形山谷，暴雨夜正是山洪汇流积水旧河槽！',
+    reason: '南线等高线「凸向高海拔处」形成 V 形山谷，暴雨夜易发山洪与积水！',
   },
 ]
 
-/**
- * Terra Peaks — Geography Visual Mini-Game:
- * Stage 1: Glowing Topographic Contour Radar & Live Elevation Cross-Section Profile!
- *          Pick the safe alpine pass (avoiding dense cliff contours and flooded V-valley).
- * Stage 2: Ocean Current & Coastal Climate Calibrator (Warm Current -> Humid Forest, Cold Current -> Arid Coast).
- */
 export function GeographyContourGame({ onComplete }: MiniGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const backdrop = useBackdropImage('/assets/minigames/terra.jpg')
@@ -62,15 +57,17 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
   const [stage1Done, setStage1Done] = useState(false)
   const [stage2Done, setStage2Done] = useState(false)
 
-  // Stage 1 Route Selection
   const [pickedRoute, setPickedRoute] = useState<'valley' | 'saddle' | 'cliff' | null>(null)
-  const [routeMsg, setRouteMsg] = useState('判读等高线疏密与弯曲方向，选出从「西营地 (480m)」至「东观测站 (560m)」的安全避险路线！')
+  const [routeMsg, setRouteMsg] = useState(
+    '根据图上等高线疏密与弯曲方向，独立判读并选出从「西营地 (480m)」到「东观测站 (560m)」的暴雨夜安全路线！',
+  )
   const [routeKind, setRouteKind] = useState<'idle' | 'ok' | 'err'>('idle')
 
-  // Stage 2 Ocean Currents (Left coast = Arid Coastal Desert -> needs Cold Current; Right coast = Humid Harbor -> needs Warm Current)
   const [westCurrent, setWestCurrent] = useState<'warm' | 'cold'>('warm')
   const [eastCurrent, setEastCurrent] = useState<'warm' | 'cold'>('cold')
-  const [currentMsg, setCurrentMsg] = useState('点击切换东/西两岸洋流性质（暖流增温增湿 / 寒流降温减湿），与沿岸气候带精准匹配！')
+  const [currentMsg, setCurrentMsg] = useState(
+    '观察中低纬大陆东、西两岸的植被与气候特征，切换两侧洋流性质并提交核验！',
+  )
   const [currentKind, setCurrentKind] = useState<'idle' | 'ok' | 'err'>('idle')
 
   const stageRef = useRef(stage)
@@ -100,7 +97,7 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
       gameSfx.playStepClear()
       if (stage2Done) {
         gameSfx.playVictory()
-        onComplete('完成等高线高地鞍部安全选线与寒暖洋流沿岸气候双校准', 2, 2)
+        onComplete('完成无剧透等高线地形安全选线与寒暖洋流沿岸气候双校准', 2, 2)
       }
     } else {
       setRouteKind('err')
@@ -113,15 +110,15 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
     if (westCurrent === 'cold' && eastCurrent === 'warm') {
       setStage2Done(true)
       setCurrentKind('ok')
-      setCurrentMsg('★ 洋流气候匹配完美！寒流降温减湿塑造西岸荒漠，暖流增温增湿润泽东岸常绿林港！')
+      setCurrentMsg('★ 匹配成功！寒流（降温减湿）促成西岸干旱荒漠，暖流（增温增湿）润泽东岸常绿阔叶林！')
       gameSfx.playStepClear()
       if (stage1Done) {
         gameSfx.playVictory()
-        onComplete('完成等高线高地鞍部安全选线与寒暖洋流沿岸气候双校准', 2, 2)
+        onComplete('完成无剧透等高线地形安全选线与寒暖洋流沿岸气候双校准', 2, 2)
       }
     } else {
       setCurrentKind('err')
-      setCurrentMsg('洋流与气候不匹配！提示：干旱荒漠带常对应「寒流」（降温减湿），温润森林港对应「暖流」（增温增湿）。')
+      setCurrentMsg('气候成因不匹配！请结合洋流对沿岸气温和降水的不同影响规律重新调整。')
       gameSfx.playError()
     }
   }
@@ -140,57 +137,51 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
           drawCoverBackdrop(ctx, backdrop, W, H, '#071b1e', '#040e12', 0.34)
 
           if (stageRef.current === 1) {
-            // Sweeping Teal Cartographer Radar Line
             const scanX = ((now * 0.06) % (W + 80)) - 40
             const scanGrad = ctx.createLinearGradient(scanX - 36, 0, scanX + 4, 0)
             scanGrad.addColorStop(0, 'rgba(45, 212, 191, 0)')
-            scanGrad.addColorStop(1, 'rgba(45, 212, 191, 0.24)')
+            scanGrad.addColorStop(1, 'rgba(45, 212, 191, 0.22)')
             ctx.fillStyle = scanGrad
             ctx.fillRect(scanX - 36, 0, 40, H * 0.78)
 
-            // Draw Topographic Contour Rings (North Cliff Peak + South Deep V-Valley)
-            // 1. North dense cliff contours around (0.5, 0.22)
+            // Authentic Numeric Elevation Contours ONLY (ZERO text spoilers like "陡崖"/"积水河槽"!)
             for (let k = 1; k <= 5; k++) {
-              ctx.strokeStyle = k <= 2 ? 'rgba(251, 113, 133, 0.7)' : 'rgba(45, 212, 191, 0.5)'
-              ctx.lineWidth = 1.4
+              ctx.strokeStyle = 'rgba(45, 212, 191, 0.62)'
+              ctx.lineWidth = 1.35
               ctx.beginPath()
               ctx.ellipse(W * 0.5, H * 0.21, 16 + k * 7, 7 + k * 4.2, 0, 0, Math.PI * 2)
               ctx.stroke()
             }
-            ctx.fillStyle = '#fda4af'
+            ctx.fillStyle = '#99f6e4'
             ctx.font = '700 8.5px ui-monospace, monospace'
             ctx.textAlign = 'center'
-            ctx.fillText('960m 陡崖', W * 0.5, H * 0.14)
+            ctx.fillText('960m', W * 0.5, H * 0.145)
+            ctx.fillText('800m', W * 0.63, H * 0.21)
 
-            // 2. South V-shaped flooded river valley contours around (0.5, 0.72)
+            // South V-shaped contour arcs with pure elevation numbers (400 -> 300 -> 210)
+            const southElevs = ['400m', '300m', '210m']
             for (let k = 0; k < 3; k++) {
-              ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)'
-              ctx.lineWidth = 1.5
+              ctx.strokeStyle = 'rgba(45, 212, 191, 0.62)'
+              ctx.lineWidth = 1.4
               ctx.beginPath()
-              const baseY = H * (0.62 + k * 0.055)
+              const baseY = H * (0.61 + k * 0.058)
               ctx.moveTo(W * 0.24, baseY + 14)
               ctx.quadraticCurveTo(W * 0.5, baseY - 14, W * 0.76, baseY + 14)
               ctx.stroke()
+              ctx.fillStyle = '#99f6e4'
+              ctx.fillText(southElevs[k], W * 0.78, baseY + 15)
             }
-            ctx.fillStyle = '#7dd3fc'
-            ctx.fillText('210m 积水河槽', W * 0.5, H * 0.775)
 
-            // Start & End Camps
             const sx = W * 0.15
             const sy = H * 0.48
             const ex = W * 0.85
             const ey = H * 0.48
 
-            // Draw Candidate Route Paths
             ROUTE_CHOICES.forEach((c) => {
               const cx = c.x * W
               const cy = c.y * H
               const active = routeRef.current === c.id
-              ctx.strokeStyle = active
-                ? c.safe
-                  ? '#34d399'
-                  : '#fb7185'
-                : 'rgba(148, 163, 184, 0.45)'
+              ctx.strokeStyle = active ? (c.safe ? '#34d399' : '#fb7185') : 'rgba(148, 163, 184, 0.5)'
               ctx.lineWidth = active ? 3.2 : 1.8
               ctx.setLineDash(active ? [] : [5, 5])
               ctx.beginPath()
@@ -199,18 +190,17 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
               ctx.stroke()
               ctx.setLineDash([])
 
-              // Waypoint badge
-              ctx.fillStyle = active ? (c.safe ? '#065f46' : '#881337') : 'rgba(15, 23, 42, 0.88)'
+              ctx.fillStyle = active ? (c.safe ? '#065f46' : '#881337') : 'rgba(15, 23, 42, 0.9)'
               ctx.strokeStyle = active ? (c.safe ? '#34d399' : '#fb7185') : '#5eead4'
               ctx.lineWidth = 1.8
               ctx.beginPath()
-              ctx.roundRect(cx - 32, cy - 11, 64, 22, 11)
+              ctx.roundRect(cx - 28, cy - 11, 56, 22, 11)
               ctx.fill()
               ctx.stroke()
               ctx.fillStyle = '#f8fafc'
               ctx.font = '700 9px system-ui'
               ctx.textAlign = 'center'
-              ctx.fillText(c.name.slice(0, 5), cx, cy + 3)
+              ctx.fillText(c.name, cx, cy + 3)
             })
 
             const drawCamp = (x: number, y: number, lbl: string) => {
@@ -229,7 +219,6 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
             drawCamp(sx, sy, '西营地 480m')
             drawCamp(ex, ey, '观测站 560m')
 
-            // Bottom Real-Time Elevation Cross-Section Profile Bar!
             const profTop = H * 0.81
             ctx.fillStyle = 'rgba(5, 13, 20, 0.85)'
             ctx.fillRect(0, profTop, W, H - profTop)
@@ -246,13 +235,12 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
             ctx.textAlign = 'left'
             ctx.fillText(
               selObj
-                ? `实时海拔剖面：480m → ${selObj.elevation}m（${selObj.terrain}）→ 560m`
-                : '点击下方路线查看实时海拔剖面曲线',
+                ? `海拔剖面：480m → ${selObj.elevation}m（${selObj.revealedTerrain}）→ 560m`
+                : '根据等高线疏密与凹凸特征，点击下方候选路线',
               12,
               profTop + 14,
             )
 
-            // Draw mini elevation profile sparkline
             const midElev = selObj ? selObj.elevation : 520
             const mapElevY = (m: number) => H - 6 - ((m - 150) / 900) * (H - profTop - 20)
             ctx.strokeStyle = selObj ? (selObj.safe ? '#34d399' : '#fb7185') : '#5eead4'
@@ -262,8 +250,6 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
             ctx.quadraticCurveTo(W * 0.5, mapElevY(midElev), W - 16, mapElevY(560))
             ctx.stroke()
           } else {
-            // Stage 2: Ocean Current Gyre Visualization between West Arid Coast & East Humid Coast
-            // Central Continent Island Silhouette
             ctx.fillStyle = 'rgba(19, 44, 48, 0.9)'
             ctx.strokeStyle = 'rgba(45, 212, 191, 0.65)'
             ctx.lineWidth = 2
@@ -275,11 +261,10 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
             ctx.textAlign = 'center'
             ctx.fillStyle = '#fde68a'
             ctx.font = '800 10px system-ui'
-            ctx.fillText('西岸：干旱荒漠带', W * 0.5, H * 0.38)
+            ctx.fillText('西岸：副热带荒漠带', W * 0.5, H * 0.38)
             ctx.fillStyle = '#6ee7b7'
-            ctx.fillText('东岸：温润常绿林', W * 0.5, H * 0.64)
+            ctx.fillText('东岸：常绿阔叶林带', W * 0.5, H * 0.64)
 
-            // Animated Current Flow Arrows on Left & Right Seas
             const drawCurrent = (x: number, kind: 'warm' | 'cold', dirUp: boolean) => {
               const col = kind === 'warm' ? '#fb7185' : '#38bdf8'
               const offset = ((now * 0.04) % 28) * (dirUp ? -1 : 1)
@@ -290,7 +275,6 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
               ctx.lineTo(x, H * 0.82)
               ctx.stroke()
 
-              // Moving chevrons
               for (let k = 0; k < 4; k++) {
                 const cy = H * 0.24 + k * (H * 0.16) + offset * 0.4
                 ctx.beginPath()
@@ -365,15 +349,11 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
                   onClick={() => handleSelectRoute(c)}
                   className="px-2 py-2 rounded-[10px] border text-center transition cursor-pointer"
                   style={{
-                    background: active
-                      ? c.safe
-                        ? 'rgba(16,185,129,0.22)'
-                        : 'rgba(239,68,68,0.2)'
-                      : 'rgba(255,255,255,0.04)',
+                    background: active ? (c.safe ? 'rgba(16,185,129,0.22)' : 'rgba(239,68,68,0.2)') : 'rgba(255,255,255,0.04)',
                     borderColor: active ? (c.safe ? '#34d399' : '#fb7185') : 'rgba(255,255,255,0.12)',
                   }}
                 >
-                  <div className="text-[11px] font-bold text-white">{c.name.slice(0, 5)}</div>
+                  <div className="text-[11px] font-bold text-white">{c.name}</div>
                   <div className="text-[9.5px] text-teal-200/80 mt-0.5">{c.elevation}m</div>
                 </button>
               )
@@ -382,12 +362,7 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
           <div
             className="px-2.5 py-1.5 rounded-[9px] text-[11px]"
             style={{
-              background:
-                routeKind === 'ok'
-                  ? 'rgba(16,185,129,0.16)'
-                  : routeKind === 'err'
-                    ? 'rgba(239,68,68,0.16)'
-                    : 'rgba(255,255,255,0.05)',
+              background: routeKind === 'ok' ? 'rgba(16,185,129,0.16)' : routeKind === 'err' ? 'rgba(239,68,68,0.16)' : 'rgba(255,255,255,0.05)',
               color: routeKind === 'ok' ? '#6ee7b7' : routeKind === 'err' ? '#fca5a5' : '#cbd5e1',
             }}
           >
@@ -419,10 +394,10 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
               }}
             >
               <div className="text-[10.5px] text-slate-300 flex items-center gap-1">
-                <Wind className="w-3 h-3" /> 西岸（干旱荒漠）
+                <Wind className="w-3 h-3" /> 西岸（副热带荒漠）
               </div>
               <div className="text-xs font-bold text-white mt-0.5">
-                当前：{westCurrent === 'cold' ? '寒流（降温减湿）' : '暖流（增温增湿）'}
+                当前配置：{westCurrent === 'cold' ? '寒流' : '暖流'}（点击切换）
               </div>
             </button>
             <button
@@ -438,22 +413,17 @@ export function GeographyContourGame({ onComplete }: MiniGameProps) {
               }}
             >
               <div className="text-[10.5px] text-slate-300 flex items-center gap-1">
-                <Compass className="w-3 h-3" /> 东岸（温润常绿林）
+                <Compass className="w-3 h-3" /> 东岸（常绿阔叶林）
               </div>
               <div className="text-xs font-bold text-white mt-0.5">
-                当前：{eastCurrent === 'warm' ? '暖流（增温增湿）' : '寒流（降温减湿）'}
+                当前配置：{eastCurrent === 'warm' ? '暖流' : '寒流'}（点击切换）
               </div>
             </button>
           </div>
           <div
             className="px-2.5 py-1.5 rounded-[9px] text-[11px]"
             style={{
-              background:
-                currentKind === 'ok'
-                  ? 'rgba(16,185,129,0.16)'
-                  : currentKind === 'err'
-                    ? 'rgba(239,68,68,0.16)'
-                    : 'rgba(255,255,255,0.05)',
+              background: currentKind === 'ok' ? 'rgba(16,185,129,0.16)' : currentKind === 'err' ? 'rgba(239,68,68,0.16)' : 'rgba(255,255,255,0.05)',
               color: currentKind === 'ok' ? '#6ee7b7' : currentKind === 'err' ? '#fca5a5' : '#cbd5e1',
             }}
           >

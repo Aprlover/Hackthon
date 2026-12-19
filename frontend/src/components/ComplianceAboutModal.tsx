@@ -12,28 +12,30 @@ const AI_TOOL_DISCLOSURE = [
     guardrail: '纯数学符号演算，与大语言模型严格解耦，杜绝大模型算错数',
   },
   {
-    tool: '智云杭州 AIStore · Qwen3.8-max 视觉与语言模型',
-    scope: '脱敏纸质作业拆题、手写答案 OCR、自有板书提炼、3B1B 微课分镜草稿与剧情人格润色',
-    guardrail: '拍照拆题强制学生 1 秒确认 + SymPy 验算；AI 讲评与微课均标注「须经师生核验」',
+    tool: '后端 AI 服务 & 可选用户自带 OpenAI 兼容 Key（BYO AI）',
+    scope: '脱敏纸质作业拆题、课件大白话精讲增强、万象游戏工坊自由 HTML5 原型生成与迭代微调',
+    guardrail:
+      '源码绝不硬编码任何密钥或私网 IP；用户可选填写的 BYO Key 仅保存在本机浏览器存储，AI 生成内容均标注「须经师生核验」，未配置时自动无缝切换至本地确定性离线引擎',
   },
   {
-    tool: '可灵 4.5 / Kling Image 4.0（原创多媒体生成）',
-    scope: '序章/结局 2 部无水印原创剧场版动画、7 张角色半身立绘与 3 张 9:16 电影场景空镜',
-    guardrail: '100% 本团队原创提示词生成，不搬运任何外部商业游戏美术、动漫或出版教材版权内容',
+    tool: 'HTML5 游戏安全沙箱隔离（<iframe sandbox="allow-scripts">）',
+    scope: '运行万象游戏工坊引擎 B 生成的单文件 HTML5 互动学习小游戏，并通过 postMessage 上报试玩成绩',
+    guardrail: '严格禁用 allow-same-origin 与弹窗跳转权限，隔离 DOM / Cookie / 本地存储，防止脚本越权访问',
   },
   {
-    tool: '浏览器端 Canvas / DeviceMotion 本地引擎',
-    scope: '上传前本地涂黑姓名学号、3 秒手机陀螺仪/加速度数值积分实验、八大学科确定性物理/流体/电路/结构力学小游戏与程序化 Web Audio 音效',
-    guardrail: '服务器内存识图不落盘保存原图；传感器与八大学科小游戏纯本地确定性解算，零幻觉、零 PII 外泄',
+    tool: '浏览器端本地解析与物理/实验仿真引擎',
+    scope: 'PPTX / PDF / DOCX 浏览器本地按需解析（内置离线 PDF Worker，零外部 CDN）、Web Speech 语音播客、Web Notifications & .ics 日历提醒、化学滴定 SOP / 生物显微镜 SOP / 建筑 2D 刚度矩阵桁架解算与 8 大学科视觉小游戏',
+    guardrail: '课件与作业原件均在本地解析处理、不落盘留存隐私文件；实验力学与化学滴定均由确定性数学/物理方程解算，零幻觉',
   },
 ]
 
 const OPEN_SOURCE_LIST = [
-  { name: 'React 19 & Vite 6 & Capacitor 7', license: 'MIT', role: '移动端优先 Web 与 Android APK 封装' },
+  { name: 'React 19 & Vite 6 & Capacitor 7', license: 'MIT', role: 'Web 端优先架构与未来 Android APK 封装适配' },
   { name: 'Three.js / @react-three/fiber', license: 'MIT', role: '3D 阿克西姆棋盘与十二动画演出' },
   { name: 'KaTeX & Tailwind CSS', license: 'MIT', role: '教科书级公式排版与浅深双主题' },
-  { name: 'FastAPI & Pydantic', license: 'MIT', role: '异步后端 API 与强契约校验' },
-  { name: 'SymPy', license: 'BSD-3-Clause', role: '独立符号计算与零幻觉判题核心' },
+  { name: 'JSZip', license: 'MIT / GPLv3 (MIT 选用)', role: '浏览器端本地解析 .pptx / .docx 课件文本结构' },
+  { name: 'pdfjs-dist (PDF.js)', license: 'Apache-2.0', role: '本地打包 Worker 离线解析 .pdf 课件文本，零外链 CDN' },
+  { name: 'FastAPI & Pydantic & SymPy', license: 'MIT / BSD-3-Clause', role: '后端契约校验与零幻觉符号计算核心' },
   { name: 'Lucide Icons & qrcode', license: 'ISC / MIT', role: '线性图标系统与离线 SVG 二维码' },
 ]
 
@@ -67,20 +69,24 @@ export function ComplianceAboutModal({ onClose }: Props) {
           <div className="rounded-[13px] ui-elevated p-3.5 space-y-2">
             <div className="font-bold ui-text-primary flex items-center gap-1.5">
               <Compass className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-              功能实装范围与概念验证边界（如实说明）
+              功能实装范围与技术边界（如实说明）
             </div>
             <ul className="space-y-1.5 ui-text-secondary leading-relaxed">
               <li>
-                <strong className="ui-text-primary">• 已完整实装（数学主线全链路）：</strong>
-                《万象裂陆》中央邦国「阿克西姆城邦」一元微积分 7 大题型（一阶/高阶求导、极值、拐点、定积分、不定积分、极限）SymPy 独立验算、3D 棋盘对弈、7 章原创微教材与 3B1B 图解、可溯源课程问答、拍照脱敏拆题、教师教学工作台（含免密评审示范舱）及双无水印剧场版电影与全屏 Galgame 叙事。
+                <strong className="ui-text-primary">• 万象游戏工坊（双引擎）：</strong>
+                支持一句话输入主题（或一键导入课件总结/错题本）→ 1 轮澄清问答 → 引擎 A 确定性知识规则 Canvas 与引擎 B 沙箱 HTML5 试玩及自然语言迭代 → 导出 AXIOM-GAME 口令或发布茶馆。
               </li>
               <li>
-                <strong className="ui-text-primary">• 八大学科高精 Canvas 视觉交互小游戏（全员已可游玩）：</strong>
-                物理「熵火高地」（斜抛能量弹射 + 3 秒真机加速度传感双模）、化学「元素公国」（烧瓶酸碱滴定终点 + 分子守恒）、Python「矩阵特区」（赛博总线数据包分流 + 循环熔断）、英语「巴别列岛」（双灯塔词根破译 + 长难句架桥）、历史「时序书院」（古卷透光鉴伪 + 青铜纪年齿轮）、生物「伊甸林地」（荧光 DNA 双螺旋 + 生态稳态）、地理「万象山脉」（等高线实时海拔剖面 + 寒暖洋流）、建筑学「方舟桥城」（三角形桁架搭建 + 实时拉压内力通车测试）。
+                <strong className="ui-text-primary">• 学科规范实验实操与无剧透小游戏：</strong>
+                化学 8 步酸碱滴定 SOP（检漏/润洗误差分析/弯月面视差/公式验算）、生物光学显微镜规范操作与质壁分离实验、建筑学 2D 直接刚度矩阵桁架拉压求解、物理无虚线盲算与 3s 传感积分，以及 Python/英语/历史/地理去剧透实证小游戏。
               </li>
               <li>
-                <strong className="ui-text-primary">• 首次修习选科、迷雾地图与「其他学科」未知远境拓荒：</strong>
-                首次进入可自由勾选修习学科（未选学科在裂陆地图呈局域迷雾态，支持一键驱散或在「档案」随时调整）；勾选「其他学科」将自动在裂陆外缘生成专属未知远境拓荒锚点。
+                <strong className="ui-text-primary">• 备考、通知、课件与茶馆生态：</strong>
+                多学科考试目标与三阶段冲刺引擎、秩序勋章墙（22 枚分级成就与可佩戴称号）、站内/浏览器通知与 .ics 日历闹钟导出、PPTX/PDF/DOCX 大白话精讲与全网高分讲解直达，以及按「点赞+收藏」降序排行的全科弈理茶馆。
+              </li>
+              <li>
+                <strong className="ui-text-primary">• 暂缓打包 APK（Web 全功能优先）：</strong>
+                当前阶段聚焦 Web 端体验打磨，已暂停 CI 自动打包 APK（保留手动 workflow_dispatch 触发），待全功能联调完毕后统一封装安装包。
               </li>
             </ul>
           </div>
@@ -89,7 +95,7 @@ export function ComplianceAboutModal({ onClose }: Props) {
           <div className="rounded-[13px] ui-elevated p-3.5 space-y-2.5">
             <div className="font-bold ui-text-primary flex items-center gap-1.5">
               <Cpu className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-              AI 模型分工、原创内容与防幻觉边界披露（赛题一合规核查）
+              AI 模型分工、沙箱隔离与防幻觉边界披露
             </div>
             <div className="space-y-2">
               {AI_TOOL_DISCLOSURE.map((row) => (
@@ -103,14 +109,14 @@ export function ComplianceAboutModal({ onClose }: Props) {
                     {row.scope}
                   </div>
                   <div className="text-[10.5px] leading-snug" style={{ color: 'var(--semantic-ok)' }}>
-                    ✓ 核验与合规边界：{row.guardrail}
+                    ✓ 核验与安全边界：{row.guardrail}
                   </div>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Track-1 3 Compliance Redlines */}
+          {/* Compliance Redlines */}
           <div className="rounded-[13px] ui-elevated p-3.5 space-y-2">
             <div className="font-bold ui-text-primary flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--semantic-ok)' }} />
@@ -119,15 +125,11 @@ export function ComplianceAboutModal({ onClose }: Props) {
             <ul className="space-y-1.5 ui-text-secondary leading-relaxed">
               <li>
                 <strong className="ui-text-primary">1. 师生核验机制：</strong>
-                数学答案由 SymPy 独立验算；AI 错因推测、备课建议、讲义提炼与微课分镜均标注「须经师生核验」，绝不直接作为成绩或处分唯一依据。
+                数学答案由 SymPy 独立验算；实验误差、课件大白话总结与 AI 建议均标注辅助参考，绝不直接作为课程成绩唯一依据。
               </li>
               <li>
-                <strong className="ui-text-primary">2. 版权合规：</strong>
-                7 章微教材、3B1B 矢量图解与角色立绘均为本团队原创生成；拍笔记/板书要求用户确认来源为自有或公开教学材料。
-              </li>
-              <li>
-                <strong className="ui-text-primary">3. 隐私脱敏不留图：</strong>
-                拍照上传前提供画笔涂黑遮挡姓名学号；服务器仅在内存中识图、不落盘保存学生作业原图；教师学情看板仅展示匿名聚合统计，且前端源码绝不保存教师密钥。
+                <strong className="ui-text-primary">2. 隐私脱敏与一键清理：</strong>
+                上传前支持画笔涂黑遮挡姓名学号；课件文本、本地短视频与自定义 AI 配置均保存在用户本机，可在「档案 → 重置本地演示缓存」一键彻底清除（含 IndexedDB）。
               </li>
             </ul>
           </div>

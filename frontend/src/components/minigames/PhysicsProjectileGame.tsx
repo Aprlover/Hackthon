@@ -1,5 +1,6 @@
-import { CheckCircle2, Flame, Play, RotateCcw } from 'lucide-react'
+import { CheckCircle2, EyeOff, Flame, Play, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { recordAchievementEvent } from '../../utils/achievementStore'
 import { gameSfx } from '../../utils/miniGameAudio'
 import { drawCoverBackdrop, setupHiDpiCanvas, useBackdropImage, type MiniGameProps } from './types'
 
@@ -8,18 +9,22 @@ interface LevelSpec {
   title: string
   hint: string
   g: number
-  launchX: number // normalized 0..1
+  launchX: number
   launchY: number
   targetX: number
   targetY: number
   targetR: number
-  wall?: { x: number; topY: number; width: number } // normalized
+  noPreviewLine?: boolean
+  wall?: { x: number; topY: number; width: number }
 }
+
+const WORLD_W = 320
+const WORLD_H = 220
 
 const LEVELS: LevelSpec[] = [
   {
     id: 1,
-    title: '关卡 1/2 · 标准斜抛校准',
+    title: '第 1 关 · 标准斜抛校准',
     hint: '拖动发射器或调滑块设定仰角 θ 与初速 v₀，让熵火能量球击中右侧信标塔。',
     g: 9.8,
     launchX: 0.14,
@@ -30,8 +35,8 @@ const LEVELS: LevelSpec[] = [
   },
   {
     id: 2,
-    title: '关卡 2/2 · 越障高台能量守恒',
-    hint: '中央玄武岩柱阻挡低抛路线，需提高仰角并控制初速，令抛物线越过岩柱落入高台反应芯。',
+    title: '第 2 关 · 越障机械能守恒',
+    hint: '中央玄武岩柱阻挡低抛路线，需合理分配水平与竖直分速度使抛物线越过障碍落入高台反应芯。',
     g: 9.8,
     launchX: 0.13,
     launchY: 0.8,
@@ -39,6 +44,18 @@ const LEVELS: LevelSpec[] = [
     targetY: 0.56,
     targetR: 0.052,
     wall: { x: 0.49, topY: 0.46, width: 0.065 },
+  },
+  {
+    id: 3,
+    title: '第 3 关 · 无虚线盲算精准狙击',
+    hint: '已关闭轨迹预测虚线！根据屏幕给出的 Δx、Δy 与 g=9.8 m/s²，利用抛体方程计算 (θ, v₀) 一击命中！',
+    g: 9.8,
+    launchX: 0.15,
+    launchY: 0.8,
+    targetX: 0.775, // Δx = 0.625 * 320 = 200 m!
+    targetY: 0.8, // Δy = 0 m -> R = v0^2 sin(2θ) / g = 200m (e.g., θ=45°, v0≈44.3 m/s!)
+    targetR: 0.048,
+    noPreviewLine: true,
   },
 ]
 
@@ -55,6 +72,11 @@ interface ProjectileState {
   sparks: Array<{ x: number; y: number; vx: number; vy: number; life: number; color: string }>
 }
 
+/**
+ * Entropy Highlands — Physics Projectile Energy Mini-Game
+ * - Eliminated per-frame `setHudEnergy` React state inside `rAF` (all E_k / E_p gauges drawn cleanly on Canvas!)
+ * - Added Level 3: No-Preview-Line Analytic Calculation Challenge (Δx = 200m, Δy = 0m)
+ */
 export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const backdrop = useBackdropImage('/assets/minigames/entropy.jpg')
@@ -62,10 +84,9 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
   const [levelIdx, setLevelIdx] = useState(0)
   const [clearedLevels, setClearedLevels] = useState<number[]>([])
   const [angleDeg, setAngleDeg] = useState(44)
-  const [speed, setSpeed] = useState(56) // m/s scaled
-  const [statusMsg, setStatusMsg] = useState('拖动画面瞄准或微调下方滑块，点击「发射脉冲」')
+  const [speed, setSpeed] = useState(56)
+  const [statusMsg, setStatusMsg] = useState(LEVELS[0].hint)
   const [statusKind, setStatusKind] = useState<'idle' | 'ok' | 'err'>('idle')
-  const [hudEnergy, setHudEnergy] = useState({ ek: 100, ep: 0, hMax: 0 })
 
   const projRef = useRef<ProjectileState>({
     active: false,
@@ -95,10 +116,8 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
   }, [levelIdx])
 
   const level = LEVELS[levelIdx]
-
-  // Physics scale: 1 normalized width unit = 320m virtual arena
-  const WORLD_W = 320
-  const WORLD_H = 220
+  const deltaX = Math.round((level.targetX - level.launchX) * WORLD_W)
+  const deltaY = Math.round((level.launchY - level.targetY) * WORLD_H)
 
   const fireProjectile = () => {
     const lv = LEVELS[levelIdxRef.current]
@@ -119,7 +138,7 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
       sparks: [],
     }
     setStatusKind('idle')
-    setStatusMsg('能量球已沿抛物线升空，实时监测 E_k + E_p 机械能守恒...')
+    setStatusMsg('能量球已沿抛物线升空，右上角仪表实时监测动能 E_k 与势能 E_p 守恒转换...')
     gameSfx.playLaunch()
   }
 
@@ -159,7 +178,6 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
 
           drawCoverBackdrop(ctx, backdrop, W, H, '#1b0d09', '#090609', 0.28)
 
-          // Floating volcanic embers
           embers.forEach((em) => {
             em.y -= em.vy * dt
             if (em.y < -0.05) {
@@ -172,7 +190,7 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
             ctx.fill()
           })
 
-          // Subtle coordinate measurement grid
+          // Coordinate measurement grid
           ctx.strokeStyle = 'rgba(255, 180, 110, 0.09)'
           ctx.lineWidth = 1
           for (let gx = 1; gx < 8; gx++) {
@@ -188,7 +206,6 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
             ctx.stroke()
           }
 
-          // Floor ledge
           const floorY = H * 0.87
           const floorGrad = ctx.createLinearGradient(0, floorY, 0, H)
           floorGrad.addColorStop(0, 'rgba(234, 88, 12, 0.45)')
@@ -197,16 +214,12 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
           ctx.fillStyle = floorGrad
           ctx.fillRect(0, floorY, W, H - floorY)
 
-          // Optional basalt barrier ridge (Level 2)
+          // Barrier wall (Level 2)
           if (lv.wall) {
             const wx = lv.wall.x * W
             const ww = lv.wall.width * W
             const wy = lv.wall.topY * H
-            const wg = ctx.createLinearGradient(wx, wy, wx + ww, floorY)
-            wg.addColorStop(0, '#4a2b20')
-            wg.addColorStop(0.5, '#271713')
-            wg.addColorStop(1, '#120a09')
-            ctx.fillStyle = wg
+            ctx.fillStyle = '#2c1813'
             ctx.strokeStyle = 'rgba(251, 146, 60, 0.55)'
             ctx.lineWidth = 1.5
             ctx.beginPath()
@@ -230,7 +243,6 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
           ctx.fillRect(tx - 10, ty + tr * 0.6, 20, Math.max(8, floorY - (ty + tr * 0.6)))
           ctx.strokeRect(tx - 10, ty + tr * 0.6, 20, Math.max(8, floorY - (ty + tr * 0.6)))
 
-          // Glowing Target Core
           const tGlow = ctx.createRadialGradient(tx, ty, 2, tx, ty, tr * 1.8)
           tGlow.addColorStop(0, 'rgba(63, 224, 238, 0.95)')
           tGlow.addColorStop(0.45, 'rgba(14, 165, 233, 0.45)')
@@ -250,34 +262,47 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
           ctx.arc(tx, ty, tr * 0.38, 0, Math.PI * 2)
           ctx.fill()
 
-          // Launcher Cannon & Dashed Analytic Preview (first 38% of flight so player still estimates!)
+          // Launcher Cannon & Conditional Partial Preview Arc (hidden in Level 3!)
           const lx = lv.launchX * W
           const ly = lv.launchY * H
           const rad = (angleRef.current * Math.PI) / 180
           const v0 = speedRef.current
-          const barrelLen = 28
-
-          // Dashed partial preview arc
-          ctx.save()
-          ctx.setLineDash([4, 5])
-          ctx.strokeStyle = 'rgba(253, 186, 116, 0.72)'
-          ctx.lineWidth = 2
-          ctx.beginPath()
           const sx0 = lv.launchX * WORLD_W
           const sy0 = (1 - lv.launchY) * WORLD_H
-          for (let i = 0; i <= 18; i++) {
-            const pt = i * 0.16
-            const px = sx0 + v0 * Math.cos(rad) * pt
-            const py = sy0 + v0 * Math.sin(rad) * pt - 0.5 * lv.g * pt * pt
-            const cx = toScreenX(px)
-            const cy = toScreenY(py)
-            if (i === 0) ctx.moveTo(cx, cy)
-            else ctx.lineTo(cx, cy)
-          }
-          ctx.stroke()
-          ctx.restore()
 
-          // Cannon base + rotating barrel
+          if (!lv.noPreviewLine) {
+            ctx.save()
+            ctx.setLineDash([4, 5])
+            ctx.strokeStyle = 'rgba(253, 186, 116, 0.68)'
+            ctx.lineWidth = 2
+            ctx.beginPath()
+            for (let i = 0; i <= 15; i++) {
+              const pt = i * 0.16
+              const px = sx0 + v0 * Math.cos(rad) * pt
+              const py = sy0 + v0 * Math.sin(rad) * pt - 0.5 * lv.g * pt * pt
+              const cx = toScreenX(px)
+              const cy = toScreenY(py)
+              if (i === 0) ctx.moveTo(cx, cy)
+              else ctx.lineTo(cx, cy)
+            }
+            ctx.stroke()
+            ctx.restore()
+          } else {
+            // Dimension ruler for Level 3 blind-calculation challenge
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)'
+            ctx.setLineDash([3, 3])
+            ctx.beginPath()
+            ctx.moveTo(lx, floorY - 6)
+            ctx.lineTo(tx, floorY - 6)
+            ctx.stroke()
+            ctx.setLineDash([])
+            ctx.fillStyle = '#7dd3fc'
+            ctx.font = '700 9.5px ui-monospace, monospace'
+            ctx.textAlign = 'center'
+            ctx.fillText(`Δx = ${Math.round((lv.targetX - lv.launchX) * WORLD_W)} m · Δy = ${Math.round((lv.launchY - lv.targetY) * WORLD_H)} m`, (lx + tx) / 2, floorY - 12)
+          }
+
+          // Cannon
           ctx.fillStyle = '#291a16'
           ctx.strokeStyle = '#fb923c'
           ctx.lineWidth = 2
@@ -285,20 +310,19 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
           ctx.arc(lx, ly + 8, 14, Math.PI, 0)
           ctx.fill()
           ctx.stroke()
-
           ctx.save()
           ctx.translate(lx, ly)
           ctx.rotate(-rad)
-          const barrelGrad = ctx.createLinearGradient(0, -5, barrelLen, 5)
+          const barrelGrad = ctx.createLinearGradient(0, -5, 28, 5)
           barrelGrad.addColorStop(0, '#f97316')
           barrelGrad.addColorStop(1, '#fef08a')
           ctx.fillStyle = barrelGrad
           ctx.beginPath()
-          ctx.roundRect(-4, -5, barrelLen, 10, 4)
+          ctx.roundRect(-4, -5, 28, 10, 4)
           ctx.fill()
           ctx.restore()
 
-          // Simulate active projectile
+          // Simulate Projectile (ZERO setState per frame!)
           const p = projRef.current
           if (p.active) {
             const simDt = dt * 2.1
@@ -317,31 +341,26 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
             p.trail.push({ x: newX, y: newY })
             if (p.trail.length > 90) p.trail.shift()
 
-            setHudEnergy({
-              ek: Math.round(p.ekRatio * 100),
-              ep: Math.round(p.epRatio * 100),
-              hMax: Math.max(0, Math.round(newY - sy0)),
-            })
-
             const scX = toScreenX(p.x)
             const scY = toScreenY(p.y)
-
-            // Check Target Hit
             const dist = Math.hypot(scX - tx, scY - ty)
             if (dist <= tr + 8) {
               p.active = false
               spawnBurst(p.x, p.y, '#3fe0ee', 32)
               gameSfx.playStepClear()
+              if (lv.noPreviewLine) {
+                recordAchievementEvent('phys_blind_calc', 1, 'set')
+              }
               setClearedLevels((prev) => {
                 const next = prev.includes(lv.id) ? prev : [...prev, lv.id]
                 if (next.length >= LEVELS.length) {
                   gameSfx.playVictory()
                   setStatusKind('ok')
-                  setStatusMsg('★ 全部 2 关通关！斜抛轨迹与机械能守恒双校准完成！')
-                  onComplete('完成熵火抛体 2 关能量校准（斜抛射程 + 越障机械能守恒）', 2, 2)
+                  setStatusMsg('★ 全部 3 关通关！含无辅助虚线盲算挑战，斜抛运动与机械能守恒完美校准！')
+                  onComplete('完成熵火抛体 3 关能量校准（含无辅助虚线盲算挑战）', 3, 3)
                 } else {
                   setStatusKind('ok')
-                  setStatusMsg('命中目标信标！点击下方「下一关」挑战越障高台能量守恒。')
+                  setStatusMsg(`命中第 ${lv.id} 关目标信标！点击下方切换第 ${lv.id + 1} 关继续挑战。`)
                 }
                 return next
               })
@@ -356,7 +375,7 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
               spawnBurst(p.x, p.y, '#fb923c', 22)
               gameSfx.playError()
               setStatusKind('err')
-              setStatusMsg('撞上玄武岩柱！请调高仰角 θ（如 55°~68°）让抛物线从上方越过。')
+              setStatusMsg('撞上玄武岩障！抛物线在障碍位置高度不足，需提高竖直分速度 v₀·sinθ 以抬高弹道顶点。')
             } else if (scY >= floorY || scX > W + 15 || scX < -15) {
               p.active = false
               spawnBurst(p.x, Math.max(25, p.y), '#f97316', 18)
@@ -364,13 +383,13 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
               setStatusKind('err')
               setStatusMsg(
                 scX < tx
-                  ? '射程偏短，试试增大初速度 v₀ 或将仰角调向 45° 附近。'
-                  : '飞过目标啦！稍微减小初速度 v₀ 或调大仰角即可精准落靶。',
+                  ? '落点偏近！根据射程公式 R = v₀²·sin(2θ)/g，可增大初速度或调整仰角靠近最远射程角。'
+                  : '飞过目标啦！请适当减小初速度 v₀ 或调整发射仰角。',
               )
             }
           }
 
-          // Render Flight Trail
+          // Flight Trail
           if (p.trail.length > 1) {
             ctx.beginPath()
             p.trail.forEach((pt, idx) => {
@@ -384,7 +403,6 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
             ctx.stroke()
           }
 
-          // Render Active Glowing Plasma Orb
           if (p.active) {
             const cx = toScreenX(p.x)
             const cy = toScreenY(p.y)
@@ -398,15 +416,8 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
             ctx.fill()
           }
 
-          // Render Sparks
           p.sparks = p.sparks
-            .map((s) => ({
-              ...s,
-              x: s.x + s.vx * dt,
-              y: s.y + s.vy * dt,
-              vy: s.vy - 36 * dt,
-              life: s.life - dt * 1.8,
-            }))
+            .map((s) => ({ ...s, x: s.x + s.vx * dt, y: s.y + s.vy * dt, vy: s.vy - 36 * dt, life: s.life - dt * 1.8 }))
             .filter((s) => s.life > 0)
           p.sparks.forEach((s) => {
             ctx.globalAlpha = Math.max(0, s.life)
@@ -417,18 +428,42 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
           })
           ctx.globalAlpha = 1
 
-          // Live Diegetic Formula HUD on Canvas Top-Left
-          ctx.fillStyle = 'rgba(8, 12, 22, 0.68)'
+          // Top-Left Formula HUD on Canvas
+          ctx.fillStyle = 'rgba(8, 12, 22, 0.74)'
           ctx.beginPath()
-          ctx.roundRect(10, 10, 168, 42, 9)
+          ctx.roundRect(10, 10, 174, 42, 9)
           ctx.fill()
           ctx.fillStyle = '#fdba74'
-          ctx.font = '700 10.5px ui-monospace, monospace'
+          ctx.font = '700 10px ui-monospace, monospace'
           ctx.textAlign = 'left'
           ctx.fillText(`θ = ${angleRef.current}°   v₀ = ${speedRef.current} m/s`, 18, 26)
           ctx.fillStyle = '#cbd5e1'
-          ctx.font = '500 10px ui-monospace, monospace'
-          ctx.fillText(`g = ${lv.g} m/s² · 机械能 E 恒定`, 18, 42)
+          ctx.font = '500 9.5px ui-monospace, monospace'
+          ctx.fillText(lv.noPreviewLine ? '盲算模式 · 虚线已关闭' : `g = ${lv.g} m/s² · 机械能守恒`, 18, 42)
+
+          // Top-Right Diegetic E_k / E_p Conservation Bars Drawn Directly on Canvas (Zero 60fps React Re-renders!)
+          const ekPct = Math.round(p.ekRatio * 100)
+          const epPct = Math.round(p.epRatio * 100)
+          const bx = W - 122
+          ctx.fillStyle = 'rgba(8, 12, 22, 0.76)'
+          ctx.beginPath()
+          ctx.roundRect(bx, 10, 112, 48, 9)
+          ctx.fill()
+          ctx.font = '700 9px ui-monospace, monospace'
+          ctx.fillStyle = '#fdba74'
+          ctx.textAlign = 'left'
+          ctx.fillText(`动能 E_k ${ekPct}%`, bx + 8, 23)
+          ctx.fillStyle = 'rgba(255,255,255,0.12)'
+          ctx.fillRect(bx + 8, 26, 96, 4.5)
+          ctx.fillStyle = '#fb923c'
+          ctx.fillRect(bx + 8, 26, (96 * ekPct) / 100, 4.5)
+
+          ctx.fillStyle = '#67e8f9'
+          ctx.fillText(`势能 E_p ${epPct}%`, bx + 8, 42)
+          ctx.fillStyle = 'rgba(255,255,255,0.12)'
+          ctx.fillRect(bx + 8, 45, 96, 4.5)
+          ctx.fillStyle = '#22d3ee'
+          ctx.fillRect(bx + 8, 45, (96 * epPct) / 100, 4.5)
         }
       }
       raf = requestAnimationFrame(loop)
@@ -438,7 +473,6 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
     return () => cancelAnimationFrame(raf)
   }, [backdrop, onComplete])
 
-  // Direct touch/pointer drag on canvas to aim vector intuitively
   const updateAimFromPointer = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -447,18 +481,14 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
     const ly = level.launchY * rect.height
     const dx = Math.max(12, clientX - rect.left - lx)
     const dy = Math.max(8, ly - (clientY - rect.top))
-    const deg = Math.round(Math.max(15, Math.min(78, (Math.atan2(dy, dx) * 180) / Math.PI)))
-    const dist = Math.hypot(dx, dy)
-    const spd = Math.round(Math.max(30, Math.min(82, 26 + dist * 0.34)))
-    setAngleDeg(deg)
-    setSpeed(spd)
+    setAngleDeg(Math.round(Math.max(15, Math.min(78, (Math.atan2(dy, dx) * 180) / Math.PI))))
+    setSpeed(Math.round(Math.max(28, Math.min(82, 26 + Math.hypot(dx, dy) * 0.34))))
   }
 
   return (
     <div className="space-y-3">
-      {/* Level Selector Pills */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {LEVELS.map((lv, idx) => {
             const done = clearedLevels.includes(lv.id)
             const active = levelIdx === idx
@@ -482,7 +512,8 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
                 }}
               >
                 {done && <CheckCircle2 className="w-3 h-3" />}
-                <span>第 {lv.id} 关</span>
+                {lv.noPreviewLine && <EyeOff className="w-3 h-3 text-amber-300" />}
+                <span>第 {lv.id} 关{lv.noPreviewLine ? '·盲算' : ''}</span>
               </button>
             )
           })}
@@ -492,7 +523,6 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
         </span>
       </div>
 
-      {/* Interactive 4:3 High-DPI Canvas Stage */}
       <div className="relative w-full aspect-[4/3] rounded-[16px] overflow-hidden border border-orange-400/35 shadow-xl bg-[#0a0709] touch-none select-none">
         <canvas
           ref={canvasRef}
@@ -509,28 +539,15 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
           }}
           className="w-full h-full block cursor-crosshair"
         />
-
-        {/* Real-time Kinetic / Potential Conservation Bars */}
-        <div className="pointer-events-none absolute top-2.5 right-2.5 bg-black/70 backdrop-blur-sm rounded-[10px] border border-white/12 px-2.5 py-1.5 w-[112px] space-y-1">
-          <div className="flex items-center justify-between text-[9.5px] font-mono">
-            <span className="text-orange-300">动能 E_k</span>
-            <span className="text-white tabular-nums">{hudEnergy.ek}%</span>
-          </div>
-          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div className="h-full bg-orange-400 transition-all duration-75" style={{ width: `${hudEnergy.ek}%` }} />
-          </div>
-          <div className="flex items-center justify-between text-[9.5px] font-mono">
-            <span className="text-cyan-300">势能 E_p</span>
-            <span className="text-white tabular-nums">{hudEnergy.ep}%</span>
-          </div>
-          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-            <div className="h-full bg-cyan-400 transition-all duration-75" style={{ width: `${hudEnergy.ep}%` }} />
-          </div>
-        </div>
       </div>
 
-      {/* Tactile Precision Sliders & Action Bar */}
       <div className="rounded-[14px] bg-white/5 border border-white/10 p-3 space-y-2.5">
+        {level.noPreviewLine && (
+          <div className="rounded-[9px] bg-cyan-500/12 border border-cyan-400/35 px-2.5 py-1.5 text-[11px] font-mono text-cyan-200">
+            已知：水平距 Δx = {deltaX} m，高差 Δy = {deltaY} m，g = 9.8 m/s²（公式 R = v₀²·sin(2θ)/g）
+          </div>
+        )}
+
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1">
             <div className="flex justify-between text-[11px]">
@@ -553,7 +570,7 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
             </div>
             <input
               type="range"
-              min={30}
+              min={28}
               max={82}
               value={speed}
               onChange={(e) => setSpeed(Number(e.target.value))}
@@ -583,8 +600,8 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
             onClick={() => {
               projRef.current.active = false
               projRef.current.trail = []
-              setAngleDeg(levelIdx === 0 ? 44 : 62)
-              setSpeed(levelIdx === 0 ? 56 : 64)
+              setAngleDeg(45)
+              setSpeed(50)
               gameSfx.playTap(420)
             }}
             className="h-9 px-3 rounded-[10px] bg-white/8 hover:bg-white/14 text-xs text-slate-200 flex items-center gap-1 cursor-pointer"
@@ -603,16 +620,15 @@ export function PhysicsProjectileGame({ onComplete }: MiniGameProps) {
             发射熵火脉冲
           </button>
 
-          {clearedLevels.includes(1) && levelIdx === 0 && (
+          {clearedLevels.includes(level.id) && levelIdx < LEVELS.length - 1 && (
             <button
               type="button"
               onClick={() => {
-                setLevelIdx(1)
-                setAngleDeg(60)
-                setSpeed(62)
+                const nextIdx = levelIdx + 1
+                setLevelIdx(nextIdx)
                 projRef.current.trail = []
                 setStatusKind('idle')
-                setStatusMsg(LEVELS[1].hint)
+                setStatusMsg(LEVELS[nextIdx].hint)
                 gameSfx.playTap(640)
               }}
               className="h-9 px-3.5 rounded-[10px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1 cursor-pointer"

@@ -8,13 +8,15 @@ on:
         required: false
         default: ''
         type: string
-  push:
-    branches:
-      - feat/frontend
-      - main
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/build-apk.yml'
+  # [Req 8] 暂缓自动打包 APK：当前 Web 端全功能冲刺期间仅保留手动 workflow_dispatch 触发，
+  # 待全部功能打磨完整后再恢复 push 自动出包。
+  # push:
+  #   branches:
+  #     - feat/frontend
+  #     - main
+  #   paths:
+  #     - 'frontend/**'
+  #     - '.github/workflows/build-apk.yml'
 
 permissions:
   contents: write
