@@ -24,10 +24,10 @@ const CATEGORY_TABS: Array<{ id: 'all' | AchievementCategory; label: string }> =
 ]
 
 const TIER_COLORS: Record<AchievementTier, { label: string; color: string; bg: string }> = {
-  bronze: { label: '青铜', color: '#d97706', bg: 'rgba(217, 119, 6, 0.14)' },
-  silver: { label: '白银', color: '#0284c7', bg: 'rgba(2, 132, 199, 0.14)' },
-  gold: { label: '典金', color: '#b8902f', bg: 'rgba(230, 195, 106, 0.18)' },
-  legendary: { label: '传奇', color: '#9333ea', bg: 'rgba(168, 85, 247, 0.16)' },
+  bronze: { label: '青铜', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.16)' },
+  silver: { label: '白银', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.16)' },
+  gold: { label: '典金', color: '#e6c36a', bg: 'rgba(230, 195, 106, 0.2)' },
+  legendary: { label: '传奇', color: '#c084fc', bg: 'rgba(192, 132, 252, 0.18)' },
 }
 
 export function AchievementWallCard({ versionNonce, onTitleChanged }: Props) {
@@ -88,12 +88,16 @@ export function AchievementWallCard({ versionNonce, onTitleChanged }: Props) {
               key={t.id}
               type="button"
               onClick={() => setCat(t.id)}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap cursor-pointer transition border ${
+              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer transition border ${
                 active
-                  ? 'text-white border-transparent'
+                  ? 'border-transparent'
                   : 'ui-text-secondary border-[var(--border-subtle)] hover:ui-text-primary'
               }`}
-              style={active ? { background: 'var(--accent)' } : { background: 'var(--bg-elevated)' }}
+              style={
+                active
+                  ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                  : { background: 'var(--bg-elevated)' }
+              }
             >
               {t.label}
             </button>

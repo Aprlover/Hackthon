@@ -132,8 +132,8 @@ export function AppUpdateBanner() {
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <div
-              className="w-8 h-8 rounded-[10px] shrink-0 flex items-center justify-center text-white"
-              style={{ background: 'var(--accent)' }}
+              className="w-8 h-8 rounded-[10px] shrink-0 flex items-center justify-center"
+              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
             >
               {checking ? (
                 <RefreshCw className="w-4 h-4 animate-spin" />

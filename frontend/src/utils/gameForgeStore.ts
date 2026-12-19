@@ -104,6 +104,8 @@ export interface ForgedGameItem {
   isOfflineUnmatched?: boolean
   dslSpec: GameDslSpec
   htmlCode?: string
+  /** Optional 16:9 cover image captured from gameplay canvas or uploaded by creator */
+  coverDataUrl?: string
   iterationHistory: string[]
   bestScore?: number
   playCount: number
@@ -343,7 +345,7 @@ function splitAtTopLevelClause(text: string): string {
 const GENERIC_COLON_PREFIX_RE =
   /^(?:python|english|math|physics|chemistry|biology|history|geography|高等数学|微积分|线代|线性代数|概率论|大学物理|分析化学|有机化学|无机化学|物理|化学|数学|生物|英语|历史|地理|建筑学?|通识学科)(?:复习|实验课?|专题|课程|练习|精讲|备考|冲刺|基础|入门)?$/i
 
-export function deriveShortGameTopic(cleanPrompt: string, maxLen = 18): string {
+export function deriveShortGameTopic(cleanPrompt: string, maxLen = 18, subject?: string): string {
   let s = cleanPrompt
     .trim()
     .replace(
@@ -368,6 +370,15 @@ export function deriveShortGameTopic(cleanPrompt: string, maxLen = 18): string {
       s = after
     } else if (Array.from(s).length > maxLen && Array.from(before).length >= 5) {
       s = before
+    }
+  }
+
+  // Strip redundant leading subject prefix (e.g. "Python 中 print()..." -> "print()...") so title never reads "Python · Python 中 ..."
+  if (subject && subject.trim()) {
+    const esc = subject.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const stripped = s.replace(new RegExp(`^${esc}\\s*(?:中|的|里|之)?\\s*`, 'iu'), '').trim()
+    if (Array.from(stripped).length >= 4) {
+      s = stripped
     }
   }
 
@@ -750,7 +761,7 @@ export function compileDeterministicGame(input: {
   const cleanPrompt = input.topicPrompt.trim() || `${subject}核心考点实战演练`
   const speedFactor = input.difficulty === 'beginner' ? 0.8 : input.difficulty === 'master' ? 1.35 : 1.0
 
-  const shortTopic = deriveShortGameTopic(cleanPrompt, 18)
+  const shortTopic = deriveShortGameTopic(cleanPrompt, 18, subject)
   const title = `《${subject} · ${shortTopic || '知识熔炉'}》`
   const lower = cleanPrompt.toLowerCase()
 
@@ -1403,7 +1414,7 @@ export async function compileGameWithAi(input: {
   const subject = input.subject || detected.subject
   const cleanPrompt = input.topicPrompt.trim() || `${subject}核心考点实战演练`
   const speedFactor = input.difficulty === 'beginner' ? 0.8 : input.difficulty === 'master' ? 1.35 : 1.0
-  const shortTopic = deriveShortGameTopic(cleanPrompt, 18)
+  const shortTopic = deriveShortGameTopic(cleanPrompt, 18, subject)
   const defaultTitle = `《${subject} · ${shortTopic || '知识熔炉'}》`
 
   // Tier 1: Backend Teammate B JSON DSL Endpoint

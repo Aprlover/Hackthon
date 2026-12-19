@@ -327,7 +327,7 @@ export function StudyPlanView({
               style={
                 checkIn.checkedToday
                   ? { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
-                  : { background: 'var(--accent)', color: '#ffffff' }
+                  : { background: 'var(--accent)', color: 'var(--accent-fg)' }
               }
             >
               <Flame className="w-3.5 h-3.5" />
@@ -722,7 +722,7 @@ export function StudyPlanView({
                     className="h-7 px-2.5 rounded-[7px] text-[11px] font-semibold cursor-pointer flex items-center gap-1 disabled:opacity-45"
                     style={
                       reds > 0
-                        ? { background: 'var(--accent)', color: '#ffffff' }
+                        ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
                         : { background: 'var(--accent-soft)', color: 'var(--accent)' }
                     }
                   >

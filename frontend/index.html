@@ -1,38 +1,40 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light" class="theme-light">
+<html lang="zh-CN" data-theme="dark" class="theme-dark">
   <head>
     <meta charset="UTF-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#ffffff" />
-    <meta name="color-scheme" content="only light" />
+    <meta name="theme-color" content="#060d17" />
+    <meta name="color-scheme" content="dark" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/assets/hero_calm.png" />
-    <title>数理棋局 · Axiom</title>
+    <title>数理棋局 · 万象裂陆</title>
     <script>
       (function () {
         try {
-          var isDark = localStorage.getItem('axiom_theme_v2') === 'dark';
-          var isLight = !isDark;
+          var saved = localStorage.getItem('axiom_theme_v3');
+          var isLight = saved === 'light';
+          var isDark = !isLight;
           var t = isLight ? 'light' : 'dark';
           var root = document.documentElement;
           root.dataset.theme = t;
           root.classList.toggle('theme-light', isLight);
           root.classList.toggle('theme-dark', isDark);
           root.style.colorScheme = isLight ? 'only light' : 'dark';
-          root.style.backgroundColor = isLight ? '#ffffff' : '#09090b';
+          root.style.backgroundColor = isLight ? '#f4f1ea' : '#060d17';
           var cs = document.querySelector('meta[name="color-scheme"]');
           if (cs) cs.setAttribute('content', isLight ? 'only light' : 'dark');
           var tc = document.querySelector('meta[name="theme-color"]');
-          if (tc) tc.setAttribute('content', isLight ? '#ffffff' : '#09090B');
+          if (tc) tc.setAttribute('content', isLight ? '#f4f1ea' : '#060d17');
         } catch (e) {
-          document.documentElement.dataset.theme = 'light';
+          document.documentElement.dataset.theme = 'dark';
+          document.documentElement.classList.add('theme-dark');
         }
       })();
     </script>

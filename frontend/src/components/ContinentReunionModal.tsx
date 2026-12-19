@@ -1,11 +1,11 @@
 import { Check, Compass, Mail, Sparkles, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import {
   CONTINENT_ENDING_CHOICES,
   PARALLEL_XI_DISPATCHES,
   type ContinentEndingChoice,
 } from '../data/storyScripts'
+import { AnimatedModal } from './AnimatedModal'
 
 interface Props {
   alreadyUnified: boolean
@@ -53,17 +53,16 @@ export function ContinentReunionModal({
   const activeEnding =
     CONTINENT_ENDING_CHOICES.find((e) => e.id === selectedEnding) || CONTINENT_ENDING_CHOICES[0]
 
-  const node = (
-    <div
-      data-no-rubber="true"
-      className="fixed inset-0 z-[98] bg-[#04070e]/92 backdrop-blur-md flex items-center justify-center p-3 md:p-6 safe-top safe-bottom"
-      onClick={onClose}
+  return (
+    <AnimatedModal
+      onClose={onClose}
+      zIndexClass="z-[98]"
+      sheetOnMobile={false}
+      staggerMs={40}
+      panelClassName="force-dark obsidian-glass w-full max-w-lg rounded-[24px] overflow-hidden shadow-2xl flex flex-col max-h-[90dvh] border border-[#e6c36a]/38"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="force-dark obsidian-glass w-full max-w-lg rounded-[22px] overflow-hidden shadow-2xl flex flex-col max-h-[90dvh]"
-        style={{ borderColor: 'rgba(230, 195, 106, 0.38)' }}
-      >
+      {(requestClose) => (
+        <>
         {/* Top Stage Header */}
         <div
           className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2"
@@ -88,7 +87,7 @@ export function ContinentReunionModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
             aria-label="关闭终章演出"
           >
@@ -336,9 +335,8 @@ export function ContinentReunionModal({
             </>
           )}
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
-
-  return typeof document !== 'undefined' ? createPortal(node, document.body) : node
 }

@@ -7,12 +7,15 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
+  Film,
   Flame,
   Gamepad2,
   Heart,
   Image as ImageIcon,
   Play,
   Plus,
+  Scissors,
   Search,
   Sparkles,
   Trash2,
@@ -22,12 +25,22 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from '../api'
 import { recordAchievementEvent } from '../utils/achievementStore'
 import {
+  captureVideoElementFrame,
+  compressCoverImageFile,
+  getDomainBackdropUrl,
+  synthesizeGameCoverCanvas,
+  synthesizeVideoCardCover,
+} from '../utils/coverCapture'
+import {
+  compileDeterministicGame,
   decodeGameForgeCode,
   encodeGameForgeCode,
   loadForgedGames,
+  saveForgedGame,
   type ForgedGameItem,
 } from '../utils/gameForgeStore'
 import { gameSfx } from '../utils/miniGameAudio'
@@ -62,6 +75,8 @@ import {
   loadLocalVideoObjectUrl,
   saveLocalVideoBlob,
 } from '../utils/teahouseVideoDb'
+import { AnimatedModal } from './AnimatedModal'
+import { CanvasDslPlayer } from './gameforge/CanvasDslPlayer'
 import { MathLatex } from './MathLatex'
 import { MicroLecturePlayer } from './MicroLecturePlayer'
 
@@ -72,7 +87,19 @@ interface Props {
   onEngagementChanged?: () => void
 }
 
-export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayForgedGame, onEngagementChanged }: Props) {
+function formatTimeSec(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00'
+  const m = Math.floor(sec / 60)
+  const s = Math.floor(sec % 60)
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
+export function TeaHouseView({
+  versionNonce = 0,
+  onJumpToWorkshopSlot,
+  onPlayForgedGame,
+  onEngagementChanged,
+}: Props) {
   const [posts, setPosts] = useState<TeaHousePost[]>(() => loadTeaHousePosts())
   const [teacherPosts, setTeacherPosts] = useState<TeaHousePost[]>([])
   const [searchQuery, setSearchQuery] = useState('')
@@ -81,6 +108,7 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
 
   const [showCompose, setShowCompose] = useState(false)
   const [showImport, setShowImport] = useState(false)
+  const [detailPost, setDetailPost] = useState<TeaHousePost | null>(null)
   const [lightboxImg, setLightboxImg] = useState<string | null>(null)
   const [expandedVideoId, setExpandedVideoId] = useState<string | null>(null)
   const [localVideoUrls, setLocalVideoUrls] = useState<Record<string, string>>({})
@@ -97,29 +125,110 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
   const [formula, setFormula] = useState('')
   const [videoUrl, setVideoUrl] = useState('')
   const [localVideoFile, setLocalVideoFile] = useState<File | null>(null)
+  const [composeVideoPreviewUrl, setComposeVideoPreviewUrl] = useState<string | null>(null)
+  const [videoDuration, setVideoDuration] = useState(0)
+  const [videoCurrentTime, setVideoCurrentTime] = useState(0)
   const [selectedGameId, setSelectedGameId] = useState<string>('')
+  const [showGameCaptureStage, setShowGameCaptureStage] = useState(false)
+  const [coverDataUrl, setCoverDataUrl] = useState<string | undefined>(undefined)
+  const [coverOrigin, setCoverOrigin] = useState<'none' | 'auto' | 'manual'>('none')
+  const [videoPreviewErr, setVideoPreviewErr] = useState<string | null>(null)
   const [imageDataUrl, setImageDataUrl] = useState<string | undefined>(undefined)
   const [uploadingImg, setUploadingImg] = useState(false)
+  const [uploadingCover, setUploadingCover] = useState(false)
   const [formErr, setFormErr] = useState<string | null>(null)
 
   // Import code state
   const [importCode, setImportCode] = useState('')
   const [importErr, setImportErr] = useState<string | null>(null)
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const videoFileRef = useRef<HTMLInputElement | null>(null)
 
-  const myForgedGames = useMemo(() => loadForgedGames(), [showCompose])
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const coverFileInputRef = useRef<HTMLInputElement | null>(null)
+  const videoFileRef = useRef<HTMLInputElement | null>(null)
+  const captureVideoRef = useRef<HTMLVideoElement | null>(null)
+  const gameCanvasCaptureRef = useRef<(() => string | null) | null>(null)
+  const autoCapturedForFileRef = useRef<string>('')
+  const pendingAutoSeekRef = useRef<boolean>(false)
+  const toastTimerRef = useRef<number | null>(null)
+
+  const [gameLibNonce, setGameLibNonce] = useState(0)
+  const myForgedGames = useMemo(() => {
+    void gameLibNonce
+    return loadForgedGames()
+  }, [showCompose, gameLibNonce])
+  const selectedForgedGame = useMemo(() => {
+    if (myForgedGames.length === 0) return null
+    return myForgedGames.find((g) => g.id === selectedGameId) || myForgedGames[0]
+  }, [myForgedGames, selectedGameId])
 
   const triggerToast = (msg: string) => {
     setToast(msg)
-    window.setTimeout(() => {
-      setToast((cur) => (cur === msg ? null : cur))
-    }, 2400)
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current)
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null
+      setToast(null)
+    }, 2600)
   }
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        window.clearTimeout(toastTimerRef.current)
+      }
+    }
+  }, [])
+
+  // Create & safely revoke temporary preview object URL for the compose modal's local video file
+  useEffect(() => {
+    setVideoPreviewErr(null)
+    pendingAutoSeekRef.current = false
+    if (!localVideoFile) {
+      setComposeVideoPreviewUrl(null)
+      setVideoDuration(0)
+      setVideoCurrentTime(0)
+      autoCapturedForFileRef.current = ''
+      // Clear stale auto-captured thumbnail when the user removes the local video (preserve manual uploads)
+      setCoverOrigin((prevOrigin) => {
+        if (prevOrigin === 'auto') {
+          setCoverDataUrl(undefined)
+          return 'none'
+        }
+        return prevOrigin
+      })
+      return
+    }
+    const url = URL.createObjectURL(localVideoFile)
+    setComposeVideoPreviewUrl(url)
+    setVideoDuration(0)
+    setVideoCurrentTime(0)
+    autoCapturedForFileRef.current = ''
+    setCoverOrigin((prevOrigin) => {
+      if (prevOrigin !== 'manual') {
+        setCoverDataUrl(undefined)
+        return 'none'
+      }
+      return prevOrigin
+    })
+    return () => {
+      URL.revokeObjectURL(url)
+    }
+  }, [localVideoFile])
+
+  // Auto-populate default cover & title when selecting a game in Compose -> Game
+  useEffect(() => {
+    if (!showCompose || composeCategory !== 'game' || !selectedForgedGame) return
+    setComposeWorldId(selectedForgedGame.worldId)
+    setTitle((prev) => (prev.trim() ? prev : selectedForgedGame.title.replace(/^《|》$/g, '')))
+    setCoverDataUrl((prev) =>
+      prev || selectedForgedGame.coverDataUrl || synthesizeGameCoverCanvas(selectedForgedGame),
+    )
+  }, [showCompose, composeCategory, selectedForgedGame])
 
   // Graceful Background Sync:
   // 1) Aggregate existing backend `GET /api/teacher/videos` verified micro-lectures
-  // 2) Sync Teammate B's upcoming `GET /api/teahouse/posts` (falls back silently on 404/offline)
+  // 2) Sync `GET /api/teahouse/posts` (falls back silently on 404/offline)
   useEffect(() => {
     let mounted = true
     void api
@@ -191,7 +300,6 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
   }, [])
 
   const combinedPosts = useMemo(() => {
-    // Merge teacher micro-lectures + local/remote posts, ALWAYS strictly sorted descending by (likes + bookmarks)!
     const seen = new Set(posts.map((p) => p.id))
     const merged = [...posts, ...teacherPosts.filter((tp) => !seen.has(tp.id))]
     return sortTeaHousePostsByHeat(merged)
@@ -214,6 +322,19 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
   }, [combinedPosts, selectedDiscipline, categoryFilter, searchQuery])
 
   const liveFormulaLatex = useMemo(() => formatFormulaToLatex(formula), [formula])
+  const directRemoteVideoPreviewUrl = useMemo(() => {
+    if (composeVideoPreviewUrl) return composeVideoPreviewUrl
+    const safe = sanitizeSafeExternalUrl(videoUrl)
+    return safe && isDirectPlayableVideoUrl(safe) ? safe : null
+  }, [composeVideoPreviewUrl, videoUrl])
+
+  // Clear stale video preview error / duration when the direct video URL changes
+  useEffect(() => {
+    setVideoPreviewErr(null)
+    setVideoDuration(0)
+    setVideoCurrentTime(0)
+    pendingAutoSeekRef.current = false
+  }, [directRemoteVideoPreviewUrl])
 
   const updateLocalPosts = (next: TeaHousePost[]) => {
     const sorted = sortTeaHousePostsByHeat(next)
@@ -239,6 +360,13 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
             : p,
         ),
       )
+    }
+    if (detailPost?.id === post.id) {
+      setDetailPost({
+        ...post,
+        likedByMe: nextLiked,
+        likes: Math.max(0, post.likes + (nextLiked ? 1 : -1)),
+      })
     }
     gameSfx.playTap(nextLiked ? 680 : 460)
     if (post.serverId) {
@@ -270,6 +398,13 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
       bookmarkedCount =
         nextList.filter((p) => p.bookmarkedByMe).length + teacherPosts.filter((p) => p.bookmarkedByMe).length
     }
+    if (detailPost?.id === post.id) {
+      setDetailPost({
+        ...post,
+        bookmarkedByMe: nextBook,
+        bookmarks: Math.max(0, post.bookmarks + (nextBook ? 1 : -1)),
+      })
+    }
     gameSfx.playTap(nextBook ? 740 : 440)
     recordAchievementEvent('teahouse_bookmarked', bookmarkedCount, 'set')
     onEngagementChanged?.()
@@ -294,6 +429,7 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
       void deleteLocalVideoBlob(post.localVideoId)
     }
     updateLocalPosts(posts.filter((p) => p.id !== post.id))
+    if (detailPost?.id === post.id) setDetailPost(null)
     triggerToast('已撤回这条分享')
   }
 
@@ -321,24 +457,113 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
     }
   }
 
+  const handleSelectCoverFile = async (file?: File) => {
+    if (!file) return
+    setUploadingCover(true)
+    setFormErr(null)
+    try {
+      const compressed = await compressCoverImageFile(file)
+      setCoverDataUrl(compressed)
+      setCoverOrigin('manual')
+      gameSfx.playTap(660)
+      triggerToast('✅ 已上传并裁剪 16:9 高清封面！')
+    } catch (e) {
+      setFormErr(e instanceof Error ? e.message : '封面处理失败')
+    } finally {
+      setUploadingCover(false)
+    }
+  }
+
+  const handleCaptureVideoFrameNow = (silent = false): boolean => {
+    const vid = captureVideoRef.current
+    if (!vid) {
+      if (!silent) setFormErr('请先选择一个本地视频或可直连的 MP4 视频链接')
+      return false
+    }
+    try {
+      const shot = captureVideoElementFrame(vid)
+      setCoverDataUrl(shot)
+      setCoverOrigin(silent ? 'auto' : 'manual')
+      setFormErr(null)
+      if (!silent) {
+        gameSfx.playTap(720)
+        triggerToast(`📸 已截取 ${formatTimeSec(vid.currentTime)} 视频画面作为封面！`)
+      }
+      return true
+    } catch (e) {
+      if (!silent) {
+        setFormErr(e instanceof Error ? e.message : '截取视频帧失败')
+      }
+      return false
+    }
+  }
+
+  const handleCaptureGameFrameNow = () => {
+    const liveShot = gameCanvasCaptureRef.current?.()
+    if (liveShot) {
+      setCoverDataUrl(liveShot)
+      setCoverOrigin('manual')
+      setFormErr(null)
+      gameSfx.playTap(720)
+      triggerToast('📸 已截取当前实时游戏画布作为封面！')
+      return
+    }
+    if (selectedForgedGame) {
+      const synthesized = synthesizeGameCoverCanvas(
+        selectedForgedGame,
+        title.trim() || selectedForgedGame.title,
+      )
+      if (synthesized) {
+        setCoverDataUrl(synthesized)
+        setCoverOrigin('manual')
+        setFormErr(null)
+        gameSfx.playTap(640)
+        triggerToast('✨ 已合成游戏实景封面（点击「展开实时试玩取景」可任意截取动态画面）')
+      }
+    }
+  }
+
+  const handleGenerateVideoPoster = () => {
+    const poster = synthesizeVideoCardCover({
+      title: title.trim() || '高分精讲视频',
+      worldId: composeWorldId,
+      videoBvid: extractBilibiliBvid(videoUrl),
+      subtitle: content.trim(),
+    })
+    if (poster) {
+      setCoverDataUrl(poster)
+      setCoverOrigin('manual')
+      setFormErr(null)
+      gameSfx.playTap(640)
+      triggerToast('✨ 已生成 16:9 学科片头封面！')
+    }
+  }
+
   const handleSubmitPost = async () => {
     const cleanTitle = title.trim()
     const cleanContent = content.trim()
     const cleanAuthor = author.trim() || '阿克西姆棋手'
 
     if (!cleanTitle) {
-      setFormErr('请填写简明吸引人的标题')
+      setFormErr(
+        composeCategory === 'video'
+          ? '请填写视频标题'
+          : composeCategory === 'game'
+            ? '请填写游戏标题'
+            : '请填写简明吸引人的标题',
+      )
       return
     }
     if (cleanContent.length < 6) {
-      setFormErr('正文至少写 6 个字，方便同学看懂思路或视频亮点')
+      setFormErr('正文至少写 6 个字，方便同学看懂思路、视频亮点或游戏玩法')
       return
     }
 
     let localVideoId: string | undefined
     const rawVideoUrl = videoUrl.trim()
-    let cleanVideoUrl = sanitizeSafeExternalUrl(rawVideoUrl)
+    const cleanVideoUrl = sanitizeSafeExternalUrl(rawVideoUrl)
     let gameCode: string | undefined
+    let resolvedCover = coverDataUrl
 
     if (composeCategory === 'video') {
       if (rawVideoUrl && !cleanVideoUrl) {
@@ -348,6 +573,24 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
       if (!cleanVideoUrl && !localVideoFile) {
         setFormErr('请粘贴 B 站/公开课视频链接，或选择一个本地短视频文件（≤25MB）')
         return
+      }
+      if (!resolvedCover) {
+        // Attempt last-second video frame capture if preview is loaded, otherwise generate clean cover
+        if (captureVideoRef.current && captureVideoRef.current.readyState >= 2) {
+          try {
+            resolvedCover = captureVideoElementFrame(captureVideoRef.current)
+          } catch {
+            resolvedCover = synthesizeVideoCardCover({
+              title: cleanTitle,
+              worldId: composeWorldId,
+              videoBvid: extractBilibiliBvid(cleanVideoUrl),
+              subtitle: cleanContent,
+            })
+          }
+        } else {
+          setFormErr('请为视频上传自定义封面、从视频画面截取一帧，或点击「生成片头封面」')
+          return
+        }
       }
       if (localVideoFile) {
         try {
@@ -361,12 +604,18 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
     }
 
     if (composeCategory === 'game') {
-      const picked = myForgedGames.find((g) => g.id === selectedGameId) || myForgedGames[0]
+      const picked = selectedForgedGame
       if (!picked) {
         setFormErr('你还没有在「万象游戏工坊」创作游戏，请先去工坊制作一款吧！')
         return
       }
       gameCode = encodeGameForgeCode(picked)
+      if (!resolvedCover) {
+        resolvedCover =
+          gameCanvasCaptureRef.current?.() ||
+          picked.coverDataUrl ||
+          synthesizeGameCoverCanvas(picked, cleanTitle)
+      }
     }
 
     saveTeaHouseNickname(cleanAuthor)
@@ -383,11 +632,15 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
       content: cleanContent.slice(0, 500),
       formula: formula.trim() ? formula.trim().slice(0, 180) : undefined,
       imageDataUrl,
+      coverDataUrl: resolvedCover || undefined,
       videoUrl: cleanVideoUrl,
       videoBvid: extractBilibiliBvid(cleanVideoUrl),
       localVideoId,
       gameCode,
-      tags: [getDisciplineLabel(composeWorldId), composeCategory === 'video' ? '高分视频' : composeCategory === 'game' ? '自制游戏' : '高分秘籍'],
+      tags: [
+        getDisciplineLabel(composeWorldId),
+        composeCategory === 'video' ? '高分视频' : composeCategory === 'game' ? '自制游戏' : '高分秘籍',
+      ],
       likes: 1,
       bookmarks: 1,
       likedByMe: true,
@@ -401,7 +654,7 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
     onEngagementChanged?.()
     gameSfx.playStepClear()
 
-    // Best-effort sync to Teammate B's upcoming backend endpoint & persist returned serverId
+    // Best-effort sync to backend endpoint & persist returned serverId
     void api
       .createTeaHousePost({
         author: newPost.author,
@@ -433,7 +686,11 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
     setFormula('')
     setVideoUrl('')
     setLocalVideoFile(null)
+    setCoverDataUrl(undefined)
+    setCoverOrigin('none')
+    setVideoPreviewErr(null)
     setImageDataUrl(undefined)
+    setShowGameCaptureStage(false)
     setFormErr(null)
     setShowCompose(false)
     triggerToast('✅ 已投递到弈理茶馆！按「点赞+收藏」实时热度排行')
@@ -450,8 +707,9 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
           worldId: g.worldId,
           topic: 'general',
           category: 'game',
-          title: `【导入自制游戏】${g.title}`,
+          title: g.title.replace(/^《|》$/g, ''),
           content: g.dslSpec.objective,
+          coverDataUrl: g.coverDataUrl || synthesizeGameCoverCanvas(g),
           gameCode: importCode.trim(),
           tags: [g.subject, '自制游戏'],
           likes: 1,
@@ -463,7 +721,7 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
         updateLocalPosts([nextPost, ...posts])
         setImportCode('')
         setShowImport(false)
-        triggerToast(`已收入自制学科游戏「${g.title}」，点击即可开玩！`)
+        triggerToast(`已收入自制学科游戏「${g.title}」，点击封面即可开玩！`)
         return
       }
       const imported = decodeTeaHouseCode(importCode)
@@ -490,89 +748,139 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
     }
   }
 
-  return (
-    <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3 pb-2">
-      {toast && (
-        <div
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-3.5 py-2 rounded-full text-xs font-semibold text-white shadow-lg flex items-center gap-1.5 whitespace-nowrap"
-          style={{ background: 'var(--accent)' }}
-        >
-          <Check className="w-3.5 h-3.5" />
-          <span>{toast}</span>
-        </div>
-      )}
+  const getMediaCoverSrc = (post: TeaHousePost): string => {
+    return post.coverDataUrl || post.imageDataUrl || getDomainBackdropUrl(post.worldId)
+  }
 
-      {/* Hero Header Card: Search + 9-Discipline Filter + Category Tabs + Actions */}
-      <div className="ui-surface rounded-[16px] p-3.5 md:p-4 space-y-3">
-        <div className="flex items-start justify-between gap-2.5">
+  const hasOpenModal = showCompose || showImport || Boolean(detailPost) || Boolean(lightboxImg)
+  const toastStartsWithBadge = Boolean(toast && /^[✅📸✨⭐]/.test(toast.trim()))
+  const toastPortalNode = toast ? (
+    <div
+      role="status"
+      aria-live="polite"
+      className={
+        hasOpenModal
+          ? 'fixed top-[calc(8px_+_env(safe-area-inset-top,0px))] md:top-2.5 inset-x-3 md:inset-x-4 z-[115] flex justify-center pointer-events-none'
+          : 'fixed bottom-[calc(86px_+_env(safe-area-inset-bottom,0px))] inset-x-3 md:inset-x-auto md:bottom-5 md:left-5 z-[115] flex justify-center md:justify-start pointer-events-none'
+      }
+    >
+      <div
+        className="pointer-events-auto max-w-full md:max-w-[420px] px-3.5 py-2 rounded-full text-xs font-bold text-[#04161c] shadow-[0_12px_32px_rgba(34,211,238,0.35)] flex items-center gap-1.5 border border-cyan-200/40"
+        style={{ background: 'linear-gradient(135deg, #3fe0ee 0%, #e6c36a 100%)' }}
+      >
+        {!toastStartsWithBadge && <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />}
+        <span className="truncate">{toast}</span>
+      </div>
+    </div>
+  ) : null
+
+  return (
+    <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3.5 pb-3">
+      {toastPortalNode && (typeof document !== 'undefined' ? createPortal(toastPortalNode, document.body) : toastPortalNode)}
+
+      {/* Decluttered Obsidian TeaHouse Control Header */}
+      <div className="codex-page p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2.5 flex-wrap">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <Coffee className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-              <span className="text-sm font-bold ui-text-primary">弈理茶馆 · 全科高分秘籍与视频</span>
+            <div className="flex items-center gap-2">
+              <Coffee className="w-4 h-4 shrink-0 text-[#e6c36a]" />
+              <h2 className="text-[15px] font-bold font-display ui-text-primary">弈理茶馆</h2>
               <span
-                className="px-1.5 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-0.5"
-                style={{ background: 'var(--relic-soft)', color: 'var(--relic)' }}
+                className="px-2 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-0.5 border"
+                style={{
+                  background: 'var(--relic-soft)',
+                  borderColor: 'rgba(230, 195, 106, 0.35)',
+                  color: 'var(--relic)',
+                }}
               >
                 <Flame className="w-2.5 h-2.5" />
-                按点赞+收藏降序
+                热度排行
               </span>
             </div>
-            <p className="text-[11px] ui-text-muted mt-0.5 leading-relaxed">
-              搜索九大学科高分口诀、精选讲解视频与同学自制学习游戏；支持自由上传、点赞与收藏冲榜
+            <p className="text-[11px] ui-text-muted mt-0.5">
+              全科高分口诀、带封面精讲视频与可玩自制学科小游戏
             </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setImportErr(null)
+                setShowImport(true)
+              }}
+              className="h-8 px-2.5 rounded-[10px] ui-elevated border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[11px] font-semibold ui-text-primary flex items-center gap-1 cursor-pointer transition"
+            >
+              <Download className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+              <span>口令导入</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFormErr(null)
+                setShowCompose(true)
+              }}
+              className="h-8 px-3 rounded-[10px] ui-btn-accent text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>发布作品</span>
+            </button>
           </div>
         </div>
 
-        {/* Real-time Keyword Search Bar */}
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 ui-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜索学科、考点或视频，如：链式求导 / 酸碱滴定 / 显微镜 / 3Blue1Brown / 桁架..."
-            className="w-full pl-8 pr-8 py-2 rounded-[11px] ui-input text-[16px] md:text-xs"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="清空搜索"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 ui-text-muted hover:ui-text-primary cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+        {/* Unified Search + Category Bar */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+          <div className="relative md:col-span-5">
+            <Search className="w-3.5 h-3.5 ui-text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              role="searchbox"
+              aria-label="搜学科、考点、视频或游戏"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="搜学科、考点、视频或游戏..."
+              className="w-full pl-8 pr-8 py-1.5 rounded-[10px] ui-input text-[15px] md:text-xs"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="清空搜索"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 ui-text-muted hover:ui-text-primary cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div
+            className="md:col-span-7 p-0.5 rounded-[10px] grid grid-cols-5 border border-[var(--border-subtle)]"
+            style={{ background: 'var(--bg-elevated)' }}
+          >
+            {(
+              [
+                { id: 'all' as const, label: '全部' },
+                { id: 'guide' as const, label: '秘籍' },
+                { id: 'video' as const, label: '视频' },
+                { id: 'game' as const, label: '游戏' },
+                { id: 'bookmarked' as const, label: '收藏' },
+              ] as const
+            ).map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setCategoryFilter(c.id)}
+                className={`py-1.5 rounded-[8px] text-[11px] font-semibold transition cursor-pointer whitespace-nowrap ${
+                  categoryFilter === c.id ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Category Tabs: 全部 / 高分秘籍 / 高分视频 / 自制游戏 / 我的收藏 */}
-        <div
-          className="p-0.5 rounded-[10px] grid grid-cols-5 border border-[var(--border-subtle)]"
-          style={{ background: 'var(--bg-elevated)' }}
-        >
-          {(
-            [
-              { id: 'all' as const, label: '全部' },
-              { id: 'guide' as const, label: '高分秘籍' },
-              { id: 'video' as const, label: '高分视频' },
-              { id: 'game' as const, label: '自制游戏' },
-              { id: 'bookmarked' as const, label: '我的收藏' },
-            ] as const
-          ).map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setCategoryFilter(c.id)}
-              className={`py-1.5 rounded-[8px] text-[10.5px] font-semibold transition cursor-pointer whitespace-nowrap ${
-                categoryFilter === c.id ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
-              }`}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-
-        {/* 9-Discipline Filter Chips */}
+        {/* Clean 9-Discipline Filter Strip */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {TEAHOUSE_DISCIPLINES.map((d) => {
             const active = selectedDiscipline === d.id
@@ -582,7 +890,9 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
                 type="button"
                 onClick={() => setSelectedDiscipline(d.id)}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer transition border ${
-                  active ? 'text-white border-transparent' : 'ui-text-secondary border-[var(--border-subtle)] hover:ui-text-primary'
+                  active
+                    ? 'text-white border-transparent shadow-sm'
+                    : 'ui-text-secondary border-[var(--border-subtle)] hover:ui-text-primary'
                 }`}
                 style={active ? { background: d.accent } : { background: 'var(--bg-elevated)' }}
               >
@@ -591,47 +901,18 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
             )
           })}
         </div>
-
-        {/* Upload & Import Actions */}
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setFormErr(null)
-              setShowCompose(true)
-            }}
-            className="py-2 px-3 rounded-[11px] text-xs font-semibold text-white flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition shadow-xs"
-            style={{ background: 'var(--accent)' }}
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>上传秘籍 / 视频 / 游戏</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setImportErr(null)
-              setShowImport(true)
-            }}
-            className="py-2 px-3 rounded-[11px] text-xs font-semibold ui-text-primary border border-[var(--border-subtle)] flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition"
-            style={{ background: 'var(--bg-elevated)' }}
-          >
-            <Download className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-            <span>口令导入（秘籍/游戏）</span>
-          </button>
-        </div>
       </div>
 
-      {/* Sorted Heat-Ranked Feed (strictly descending by likes + bookmarks!) */}
+      {/* Sorted Heat-Ranked Feed */}
       {filteredPosts.length === 0 ? (
-        <div className="ui-surface rounded-[16px] p-6 text-center space-y-2">
-          <div className="text-xs font-semibold ui-text-primary">
-            {categoryFilter === 'bookmarked' ? '你的收藏夹还是空的' : '未搜到匹配的高分秘籍或视频'}
+        <div className="ui-surface rounded-[16px] p-8 text-center space-y-2.5">
+          <div className="text-sm font-bold font-display ui-text-primary">
+            {categoryFilter === 'bookmarked' ? '你的收藏夹还是空的' : '未搜到匹配的高分秘籍、视频或游戏'}
           </div>
-          <div className="text-[11px] ui-text-muted">
+          <div className="text-xs ui-text-muted">
             {categoryFilter === 'bookmarked'
-              ? '给好用的秘籍或视频点「收藏」，随时在这里一键速查'
-              : '换个关键词试试，或亲自上传一条分享给全班！'}
+              ? '给好用的秘籍、视频或自制游戏点「收藏」，随时在这里一键速查'
+              : '换个关键词试试，或亲自上传一条带封面的视频/游戏作品！'}
           </div>
           <button
             type="button"
@@ -639,253 +920,416 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
               if (categoryFilter === 'bookmarked') setCategoryFilter('all')
               else setShowCompose(true)
             }}
-            className="mt-1 px-3.5 py-1.5 rounded-full text-xs font-semibold text-white cursor-pointer"
-            style={{ background: 'var(--accent)' }}
+            className="mt-1 px-4 py-2 rounded-full text-xs font-bold ui-btn-accent cursor-pointer"
           >
-            {categoryFilter === 'bookmarked' ? '浏览全部热度榜' : '+ 上传首条分享'}
+            {categoryFilter === 'bookmarked' ? '浏览全部热度榜' : '+ 上传首条作品'}
           </button>
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
           {filteredPosts.map((post, rankIdx) => {
             const latex = formatFormulaToLatex(post.formula)
             const heat = getTeaHouseHeatScore(post)
             const discColor = getDisciplineAccent(post.worldId)
             const isVideoExpanded = expandedVideoId === post.id
             const localVidUrl = post.localVideoId ? localVideoUrls[post.localVideoId] : undefined
+            const isMediaPost = post.category === 'video' || post.category === 'game'
+            const mediaCover = getMediaCoverSrc(post)
 
             return (
-              <article key={post.id} className="ui-surface rounded-[15px] p-3.5 space-y-2.5">
-                {/* Meta Row + Live Heat Score Badge */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                    {rankIdx < 3 && !searchQuery && (
+              <article
+                key={post.id}
+                className={`ui-surface rounded-[18px] overflow-hidden transition hover:border-[var(--border-strong)] ${
+                  isVideoExpanded ? 'md:col-span-2' : ''
+                }`}
+              >
+                {/* True Uncropped 16:9 Cover Hero for Video & Game Posts */}
+                {isMediaPost && !isVideoExpanded && (
+                  <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#040912] group">
+                    <img
+                      src={mediaCover}
+                      alt={post.title}
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                    <div
+                      className="absolute inset-0"
+                      style={{
+                        background:
+                          'linear-gradient(180deg, rgba(4,9,18,0.48) 0%, rgba(4,9,18,0.16) 40%, rgba(6,13,23,0.94) 100%)',
+                      }}
+                    />
+
+                    {/* Top-Left Clean Pill Cluster */}
+                    <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap">
+                      {rankIdx < 3 && !searchQuery && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums bg-[#e6c36a] text-[#111318] shadow">
+                          TOP {rankIdx + 1}
+                        </span>
+                      )}
                       <span
-                        className="px-1.5 py-0.5 rounded text-[9.5px] font-black tabular-nums shrink-0"
-                        style={{ background: 'var(--relic-soft)', color: 'var(--relic)' }}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow-sm"
+                        style={{ background: discColor }}
                       >
-                        TOP {rankIdx + 1}
+                        {getDisciplineLabel(post.worldId)}
                       </span>
-                    )}
-                    <span
-                      className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shrink-0"
-                      style={{ background: discColor }}
-                    >
-                      {getDisciplineLabel(post.worldId)}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold ui-elevated ui-text-secondary shrink-0">
-                      {post.category === 'video' ? '高分视频' : post.category === 'game' ? '自制游戏' : '高分秘籍'}
-                    </span>
-                    {post.verifiedTeacher && (
-                      <span
-                        className="px-1.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 inline-flex items-center gap-0.5"
-                        style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
-                      >
-                        <CheckCircle2 className="w-2.5 h-2.5" />
-                        教师核验
-                      </span>
-                    )}
-                    {post.featured && !post.verifiedTeacher && (
-                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-300 shrink-0 inline-flex items-center gap-0.5">
-                        <Sparkles className="w-2.5 h-2.5" />
-                        精选
-                      </span>
-                    )}
-                    <span className="text-[11px] font-medium ui-text-secondary truncate">{post.author}</span>
-                  </div>
-
-                  {/* Explicit Heat Formula Pill: 赞 X · 藏 Y · 热度 X+Y */}
-                  <span
-                    className="px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0"
-                    style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-                  >
-                    赞 {post.likes} · 藏 {post.bookmarks} · 热度 {heat}
-                  </span>
-                </div>
-
-                {/* Title & Body */}
-                <div className="space-y-1">
-                  <h3 className="text-[13px] font-bold ui-text-primary leading-snug">{post.title}</h3>
-                  <p className="text-xs ui-text-secondary leading-relaxed whitespace-pre-wrap">{post.content}</p>
-                </div>
-
-                {/* KaTeX Formula Box */}
-                {latex && (
-                  <div
-                    className="rounded-[10px] px-3 py-2 border border-[var(--border-subtle)] overflow-x-auto no-scrollbar"
-                    style={{ background: 'var(--bg-elevated)' }}
-                  >
-                    <MathLatex latex={latex} className="text-xs ui-text-primary" />
-                  </div>
-                )}
-
-                {/* Video Card Dual-Safe Preview (Bilibili BV Embed + External Open / Local IndexedDB / Teacher Lecture) */}
-                {post.category === 'video' && (
-                  <div
-                    className="rounded-[12px] p-2.5 border border-[var(--border-subtle)] space-y-2"
-                    style={{ background: 'var(--bg-elevated)' }}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold ui-text-primary flex items-center gap-1.5">
-                        <Video className="w-3.5 h-3.5" style={{ color: discColor }} />
-                        {post.videoBvid
-                          ? `B 站精选视频 · ${post.videoBvid}`
-                          : post.localVideoId
-                            ? '本地上传高分短视频'
-                            : post.teacherLecture
-                              ? '课程核验微课视频'
-                              : '高分外部精讲视频'}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {(post.videoBvid || post.localVideoId || post.teacherLecture || isDirectPlayableVideoUrl(post.videoUrl)) && (
-                          <button
-                            type="button"
-                            onClick={() => setExpandedVideoId(isVideoExpanded ? null : post.id)}
-                            className="h-7 px-2.5 rounded-[8px] ui-btn-accent text-[10.5px] font-bold flex items-center gap-1 cursor-pointer"
-                          >
-                            <Play className="w-3 h-3" />
-                            {isVideoExpanded ? '收起预览' : '站内预览'}
-                          </button>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-black/65 backdrop-blur-md text-slate-100 border border-white/15 inline-flex items-center gap-1">
+                        {post.category === 'video' ? (
+                          <>
+                            <Video className="w-3 h-3 text-[#3fe0ee]" />
+                            高分视频
+                          </>
+                        ) : (
+                          <>
+                            <Gamepad2 className="w-3 h-3 text-[#e6c36a]" />
+                            自制游戏
+                          </>
                         )}
-                        {sanitizeSafeExternalUrl(post.videoUrl) && (
-                          <a
-                            href={sanitizeSafeExternalUrl(post.videoUrl)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="h-7 px-2.5 rounded-[8px] ui-surface border border-[var(--border-subtle)] text-[10.5px] font-semibold ui-text-primary flex items-center gap-1"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                            外部打开
-                          </a>
-                        )}
-                      </div>
+                      </span>
+                      {post.verifiedTeacher && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 inline-flex items-center gap-0.5">
+                          <CheckCircle2 className="w-2.5 h-2.5" />
+                          教师核验
+                        </span>
+                      )}
                     </div>
 
-                    {isVideoExpanded && post.videoBvid && (
-                      <div className="w-full aspect-video rounded-[10px] overflow-hidden bg-black border border-white/10">
-                        <iframe
-                          title={post.title}
-                          src={`https://player.bilibili.com/player.html?bvid=${encodeURIComponent(post.videoBvid)}&high_quality=1&danmaku=0`}
-                          allowFullScreen
-                          className="w-full h-full border-0 block"
-                        />
-                      </div>
-                    )}
-
-                    {isVideoExpanded && post.localVideoId && (
-                      localVidUrl === 'MISSING' ? (
-                        <div className="text-[11px] ui-text-muted py-2">
-                          本地视频缓存已清理或不可用，可删除本帖后重新上传。
-                        </div>
-                      ) : localVidUrl ? (
-                        <video
-                          src={localVidUrl}
-                          controls
-                          playsInline
-                          className="w-full max-h-60 rounded-[10px] bg-black"
-                        />
-                      ) : (
-                        <div className="text-[11px] ui-text-muted py-2">正在从本机 IndexedDB 载入视频流...</div>
-                      )
-                    )}
-
-                    {isVideoExpanded && !post.videoBvid && !post.localVideoId && !post.teacherLecture && isDirectPlayableVideoUrl(post.videoUrl) && (
-                      <video
-                        src={sanitizeSafeExternalUrl(post.videoUrl)}
-                        controls
-                        playsInline
-                        className="w-full max-h-60 rounded-[10px] bg-black"
-                      />
-                    )}
-
-                    {isVideoExpanded && post.teacherLecture && (
-                      <MicroLecturePlayer lecture={post.teacherLecture} />
-                    )}
-                  </div>
-                )}
-
-                {/* Playable Student-Forged Game Card */}
-                {post.category === 'game' && post.gameCode && (
-                  <button
-                    type="button"
-                    onClick={() => handleLaunchGameFromPost(post)}
-                    className="w-full py-2.5 px-3 rounded-[11px] order-cta font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Gamepad2 className="w-4 h-4" />
-                    <span>立即在「万象游戏工坊」试玩该自制学习游戏 →</span>
-                  </button>
-                )}
-
-                {/* Handwritten Note Photo Thumbnail */}
-                {post.imageDataUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setLightboxImg(post.imageDataUrl || null)}
-                    className="group relative block w-full max-w-[240px] rounded-[10px] overflow-hidden border border-[var(--border-subtle)] cursor-pointer"
-                  >
-                    <img
-                      src={post.imageDataUrl}
-                      alt={`${post.title} 笔记配图`}
-                      className="w-full max-h-36 object-cover group-hover:scale-[1.02] transition"
-                    />
-                    <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/65 text-[10px] text-white inline-flex items-center gap-1">
-                      <ImageIcon className="w-2.5 h-2.5" />
-                      查看大图
+                    {/* Top-Right Heat Score Pill */}
+                    <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-black/65 backdrop-blur-md border border-[#e6c36a]/35 text-[#fef08a]">
+                      热度 {heat}
                     </span>
-                  </button>
-                )}
 
-                {/* Action Footer: Like + Bookmark + Share Code */}
-                <div className="flex items-center justify-between pt-1.5 border-t border-[var(--border-subtle)] gap-2">
-                  <div className="flex items-center gap-1.5">
+                    {/* Center Play / Launch Button */}
                     <button
                       type="button"
-                      onClick={() => handleToggleLike(post)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
-                        post.likedByMe
-                          ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
-                          : 'ui-elevated ui-text-secondary hover:ui-text-primary'
-                      }`}
+                      onClick={() => {
+                        if (post.category === 'game' && post.gameCode) {
+                          handleLaunchGameFromPost(post)
+                        } else if (
+                          post.videoBvid ||
+                          post.localVideoId ||
+                          post.teacherLecture ||
+                          isDirectPlayableVideoUrl(post.videoUrl)
+                        ) {
+                          setExpandedVideoId(post.id)
+                        } else if (sanitizeSafeExternalUrl(post.videoUrl)) {
+                          window.open(sanitizeSafeExternalUrl(post.videoUrl), '_blank', 'noopener,noreferrer')
+                        } else {
+                          setDetailPost(post)
+                        }
+                      }}
+                      className="absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 w-13 h-13 rounded-full flex items-center justify-center border-2 border-[#e6c36a]/80 bg-[#060d17]/75 backdrop-blur-md text-[#fef08a] shadow-[0_0_28px_rgba(34,211,238,0.4)] hover:scale-110 active:scale-95 transition cursor-pointer"
+                      aria-label={post.category === 'game' ? `试玩 ${post.title}` : `播放 ${post.title}`}
                     >
-                      <Heart className={`w-3.5 h-3.5 ${post.likedByMe ? 'fill-current' : ''}`} />
-                      <span className="tabular-nums">点赞 {post.likes}</span>
+                      {post.category === 'game' ? (
+                        <Gamepad2 className="w-6 h-6 text-[#3fe0ee]" />
+                      ) : (
+                        <Play className="w-6 h-6 ml-0.5 fill-current" />
+                      )}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleToggleBookmark(post)}
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition ${
-                        post.bookmarkedByMe
-                          ? 'bg-amber-500/18 text-amber-600 dark:text-amber-300'
-                          : 'ui-elevated ui-text-secondary hover:ui-text-primary'
-                      }`}
-                    >
-                      <Bookmark className={`w-3.5 h-3.5 ${post.bookmarkedByMe ? 'fill-current' : ''}`} />
-                      <span className="tabular-nums">收藏 {post.bookmarks}</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyShareCode(post)}
-                      className="px-2.5 py-1 rounded-full text-[11px] font-medium ui-text-secondary hover:ui-text-primary inline-flex items-center gap-1 cursor-pointer transition"
-                      style={{ background: 'var(--bg-elevated)' }}
-                    >
-                      <Copy className="w-3 h-3" />
-                      <span>分享口令</span>
-                    </button>
-
-                    {post.isMine && (
+                    {/* Bottom Cover Title & Author Overlay */}
+                    <div className="absolute inset-x-0 bottom-0 px-4 pb-3 pt-6 flex items-end justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-[15px] font-bold font-display text-white leading-snug line-clamp-1 drop-shadow">
+                          {post.title}
+                        </h3>
+                        <div className="text-[10.5px] text-slate-300 mt-0.5 flex items-center gap-1.5">
+                          <span>{post.author}</span>
+                          <span>·</span>
+                          <span>{post.createdAt}</span>
+                        </div>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => handleDelete(post)}
-                        className="p-1.5 rounded-full ui-text-muted hover:text-rose-500 cursor-pointer transition"
-                        aria-label="撤回分享"
+                        onClick={() => setDetailPost(post)}
+                        className="h-7 px-2.5 rounded-full bg-white/12 hover:bg-white/22 backdrop-blur-md border border-white/15 text-[10.5px] font-semibold text-white flex items-center gap-1 shrink-0 cursor-pointer transition"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Eye className="w-3 h-3 text-[#3fe0ee]" />
+                        详情
                       </button>
-                    )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Card Body */}
+                <div className="p-3.5 md:p-4 space-y-2.5">
+                  {/* Standard Meta Row (for text Guides or expanded Videos) */}
+                  {(!isMediaPost || isVideoExpanded) && (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                        {rankIdx < 3 && !searchQuery && (
+                          <span
+                            className="px-1.5 py-0.5 rounded text-[9.5px] font-black tabular-nums shrink-0"
+                            style={{ background: 'var(--relic-soft)', color: 'var(--relic)' }}
+                          >
+                            TOP {rankIdx + 1}
+                          </span>
+                        )}
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shrink-0"
+                          style={{ background: discColor }}
+                        >
+                          {getDisciplineLabel(post.worldId)}
+                        </span>
+                        <span className="text-[11px] font-medium ui-text-muted truncate">
+                          {post.author} · {post.createdAt}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums"
+                          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          热度 {heat}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setDetailPost(post)}
+                          className="px-2 py-0.5 rounded-full text-[10px] font-semibold ui-elevated ui-text-secondary hover:ui-text-primary cursor-pointer transition"
+                        >
+                          详情
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Guide Title & Body OR Concise Media Description */}
+                  {!isMediaPost || isVideoExpanded ? (
+                    <div className="space-y-1">
+                      <h3 className="text-[14px] font-bold font-display ui-text-primary leading-snug">
+                        {post.title}
+                      </h3>
+                      <p className="text-xs ui-text-secondary leading-relaxed whitespace-pre-wrap">
+                        {post.content}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-xs ui-text-secondary leading-relaxed line-clamp-2">{post.content}</p>
+                  )}
+
+                  {/* KaTeX Formula Stage */}
+                  {latex && (
+                    <div className="formula-stage rounded-[11px] px-3 py-2 overflow-x-auto no-scrollbar">
+                      <MathLatex latex={latex} className="text-xs ui-text-primary" />
+                    </div>
+                  )}
+
+                  {/* Expanded Inline Video Player */}
+                  {post.category === 'video' && isVideoExpanded && (
+                    <div
+                      className="rounded-[13px] p-2.5 border border-[var(--border-subtle)] space-y-2"
+                      style={{ background: 'var(--bg-elevated)' }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold ui-text-primary flex items-center gap-1.5">
+                          <Video className="w-3.5 h-3.5" style={{ color: discColor }} />
+                          {post.videoBvid
+                            ? `B 站精选视频 · ${post.videoBvid}`
+                            : post.localVideoId
+                              ? '本地上传高分短视频'
+                              : post.teacherLecture
+                                ? '课程核验微课视频'
+                                : '高分精讲视频'}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedVideoId(null)}
+                            className="h-7 px-2.5 rounded-[8px] ui-surface border border-[var(--border-subtle)] text-[10.5px] font-semibold ui-text-secondary hover:ui-text-primary cursor-pointer"
+                          >
+                            收起播放器
+                          </button>
+                          {sanitizeSafeExternalUrl(post.videoUrl) && (
+                            <a
+                              href={sanitizeSafeExternalUrl(post.videoUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="h-7 px-2.5 rounded-[8px] ui-surface border border-[var(--border-subtle)] text-[10.5px] font-semibold ui-text-primary flex items-center gap-1"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              外部打开
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      {post.videoBvid && (
+                        <div className="w-full aspect-video rounded-[10px] overflow-hidden bg-black border border-white/10">
+                          <iframe
+                            title={post.title}
+                            src={`https://player.bilibili.com/player.html?bvid=${encodeURIComponent(post.videoBvid)}&high_quality=1&danmaku=0`}
+                            allowFullScreen
+                            className="w-full h-full border-0 block"
+                          />
+                        </div>
+                      )}
+
+                      {post.localVideoId &&
+                        (localVidUrl === 'MISSING' ? (
+                          <div className="text-[11px] ui-text-muted py-2">
+                            本地视频缓存已清理或不可用，可删除本帖后重新上传。
+                          </div>
+                        ) : localVidUrl ? (
+                          <video
+                            src={localVidUrl}
+                            poster={post.coverDataUrl}
+                            controls
+                            playsInline
+                            className="w-full max-h-64 rounded-[10px] bg-black"
+                          />
+                        ) : (
+                          <div className="text-[11px] ui-text-muted py-2">正在从本机 IndexedDB 载入视频流...</div>
+                        ))}
+
+                      {!post.videoBvid &&
+                        !post.localVideoId &&
+                        !post.teacherLecture &&
+                        isDirectPlayableVideoUrl(post.videoUrl) && (
+                          <video
+                            src={sanitizeSafeExternalUrl(post.videoUrl)}
+                            poster={post.coverDataUrl}
+                            controls
+                            playsInline
+                            className="w-full max-h-64 rounded-[10px] bg-black"
+                          />
+                        )}
+
+                      {post.teacherLecture && <MicroLecturePlayer lecture={post.teacherLecture} />}
+                    </div>
+                  )}
+
+                  {/* Quick Action Strip for Video / Game */}
+                  {post.category === 'video' && !isVideoExpanded && (
+                    <div className="flex items-center gap-2">
+                      {(post.videoBvid ||
+                        post.localVideoId ||
+                        post.teacherLecture ||
+                        isDirectPlayableVideoUrl(post.videoUrl)) && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedVideoId(post.id)}
+                          className="h-8 px-3 rounded-[9px] ui-btn-accent text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          站内播放视频
+                        </button>
+                      )}
+                      {sanitizeSafeExternalUrl(post.videoUrl) && (
+                        <a
+                          href={sanitizeSafeExternalUrl(post.videoUrl)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="h-8 px-3 rounded-[9px] ui-elevated border border-[var(--border-subtle)] text-[11px] font-semibold ui-text-primary flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3 h-3" style={{ color: 'var(--accent)' }} />
+                          原站打开
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {post.category === 'game' && post.gameCode && (
+                    <button
+                      type="button"
+                      onClick={() => handleLaunchGameFromPost(post)}
+                      className="w-full py-2.5 px-3 rounded-[11px] order-cta font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Gamepad2 className="w-4 h-4 shrink-0" />
+                      <span className="truncate">在工坊试玩《{post.title}》</span>
+                      <span className="shrink-0">→</span>
+                    </button>
+                  )}
+
+                  {/* Handwritten Note Photo Thumbnail (Guides only) */}
+                  {post.category === 'guide' && post.imageDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setLightboxImg(post.imageDataUrl || null)}
+                      className="group relative block w-full max-w-[260px] rounded-[11px] overflow-hidden border border-[var(--border-subtle)] cursor-pointer"
+                    >
+                      <img
+                        src={post.imageDataUrl}
+                        alt={`${post.title} 笔记配图`}
+                        className="w-full max-h-36 object-cover group-hover:scale-[1.03] transition"
+                      />
+                      <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[10px] text-white inline-flex items-center gap-1">
+                        <ImageIcon className="w-2.5 h-2.5" />
+                        查看大图
+                      </span>
+                    </button>
+                  )}
+
+                  {/* Clean Action Footer: Like + Bookmark + Share Code */}
+                  <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleLike(post)}
+                        className="px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition border"
+                        style={
+                          post.likedByMe
+                            ? {
+                                background: 'var(--semantic-err-soft)',
+                                borderColor: 'rgba(251, 113, 133, 0.35)',
+                                color: 'var(--semantic-err)',
+                              }
+                            : {
+                                background: 'var(--bg-elevated)',
+                                borderColor: 'transparent',
+                                color: 'var(--text-secondary)',
+                              }
+                        }
+                      >
+                        <Heart className={`w-3.5 h-3.5 ${post.likedByMe ? 'fill-current' : ''}`} />
+                        <span className="tabular-nums">{post.likes}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleBookmark(post)}
+                        className="px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition border"
+                        style={
+                          post.bookmarkedByMe
+                            ? {
+                                background: 'var(--relic-soft)',
+                                borderColor: 'rgba(230, 195, 106, 0.4)',
+                                color: 'var(--relic)',
+                              }
+                            : {
+                                background: 'var(--bg-elevated)',
+                                borderColor: 'transparent',
+                                color: 'var(--text-secondary)',
+                              }
+                        }
+                      >
+                        <Bookmark className={`w-3.5 h-3.5 ${post.bookmarkedByMe ? 'fill-current' : ''}`} />
+                        <span className="tabular-nums">{post.bookmarks}</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyShareCode(post)}
+                        className="px-2.5 py-1 rounded-full text-[11px] font-medium ui-text-secondary hover:ui-text-primary inline-flex items-center gap-1 cursor-pointer transition"
+                        style={{ background: 'var(--bg-elevated)' }}
+                      >
+                        <Copy className="w-3 h-3" />
+                        <span>分享口令</span>
+                      </button>
+
+                      {post.isMine && (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(post)}
+                          className="p-1.5 rounded-full ui-text-muted hover:text-rose-400 cursor-pointer transition"
+                          aria-label="撤回分享"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </article>
@@ -894,21 +1338,22 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
         </div>
       )}
 
-      {/* Live Game Forge Entry Card (Upgraded from static "Coming Soon"!) */}
-      <div
-        className="rounded-[15px] p-3.5 border border-[var(--border-strong)] flex items-center justify-between gap-3"
-        style={{ background: 'var(--bg-elevated)' }}
-      >
-        <div className="flex items-center gap-2.5 min-w-0">
+      {/* Game Forge Banner */}
+      <div className="ui-hero-surface rounded-[16px] p-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <div
-            className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
-            style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+            className="w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0 border"
+            style={{
+              background: 'var(--accent-soft)',
+              borderColor: 'rgba(34, 211, 238, 0.35)',
+              color: 'var(--accent)',
+            }}
           >
             <Wrench className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold ui-text-primary">万象游戏工坊 · 已开放共创</span>
+              <span className="text-xs font-bold font-display ui-text-primary">万象游戏工坊 · 共创频道</span>
               <span
                 className="px-1.5 py-0.5 rounded-full text-[9px] font-bold"
                 style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
@@ -917,7 +1362,7 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
               </span>
             </div>
             <p className="text-[11px] ui-text-muted truncate mt-0.5">
-              一句话定制学科小游戏，支持自然语言微调与一键发布到茶馆互玩！
+              一句话定制学科小游戏，支持截取游戏画面作封面一键发布茶馆！
             </p>
           </div>
         </div>
@@ -925,356 +1370,913 @@ export function TeaHouseView({ versionNonce = 0, onJumpToWorkshopSlot, onPlayFor
           <button
             type="button"
             onClick={onJumpToWorkshopSlot}
-            className="px-3 py-1.5 rounded-full text-[11px] font-bold shrink-0 cursor-pointer ui-btn-accent"
+            className="px-3.5 py-1.5 rounded-full text-[11px] font-bold shrink-0 cursor-pointer ui-btn-accent"
           >
             去创作游戏
           </button>
         )}
       </div>
 
-      {/* ================= Upload Modal (Guide / Video / Forged Game) ================= */}
-      {showCompose && (
-        <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setShowCompose(false)}
+      {/* ================= Anime.js Post Detail Modal ================= */}
+      {detailPost && (
+        <AnimatedModal
+          onClose={() => setDetailPost(null)}
+          zIndexClass="z-[90]"
+          staggerMs={42}
+          panelClassName="force-dark obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/32 overflow-hidden shadow-[0_30px_90px_rgba(0,0,0,0.88)] max-h-[86dvh] flex flex-col"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-[20px] sm:rounded-[20px] ui-surface p-4 md:p-5 max-h-[88vh] overflow-y-auto no-scrollbar space-y-3 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Coffee className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                <h3 className="text-sm font-bold ui-text-primary">上传高分秘籍 / 视频 / 自制游戏</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCompose(false)}
-                className="p-1.5 rounded-full ui-text-muted hover:ui-text-primary cursor-pointer"
-                aria-label="关闭窗口"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {formErr && (
-              <div className="rounded-[10px] px-3 py-2 text-xs bg-rose-500/12 text-rose-600 dark:text-rose-300 border border-rose-500/25">
-                {formErr}
-              </div>
-            )}
-
-            {/* Category Selector */}
-            <div
-              className="p-0.5 rounded-[10px] grid grid-cols-3 border border-[var(--border-subtle)]"
-              style={{ background: 'var(--bg-elevated)' }}
-            >
-              {(
-                [
-                  { id: 'guide' as const, label: '高分秘籍' },
-                  { id: 'video' as const, label: '高分视频' },
-                  { id: 'game' as const, label: '自制游戏' },
-                ] as const
-              ).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setComposeCategory(c.id)}
-                  className={`py-1.5 rounded-[8px] text-xs font-semibold cursor-pointer ${
-                    composeCategory === c.id ? 'ui-pill-active' : 'ui-text-secondary'
-                  }`}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold ui-text-secondary">昵称</label>
-              <input
-                type="text"
-                value={author}
-                onChange={(e) => setAuthor(e.target.value)}
-                maxLength={18}
-                placeholder="例如：计科23·阿白"
-                className="w-full rounded-[10px] px-3 py-2 text-xs ui-input"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold ui-text-secondary">所属学科</label>
-              <div className="flex flex-wrap gap-1.5">
-                {TEAHOUSE_DISCIPLINES.filter((d) => d.id !== 'all').map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => setComposeWorldId(d.id)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer border ${
-                      composeWorldId === d.id
-                        ? 'text-white border-transparent'
-                        : 'ui-text-secondary border-[var(--border-subtle)]'
-                    }`}
-                    style={composeWorldId === d.id ? { background: d.accent } : { background: 'var(--bg-elevated)' }}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {composeWorldId === 'axiom' && composeCategory === 'guide' && (
-              <div className="flex flex-wrap gap-1">
-                {TEAHOUSE_TOPICS.filter((t) => t.id !== 'all').map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTopic(t.id as Exclude<TeaHouseTopic, 'all'>)}
-                    className={`px-2 py-0.5 rounded-full text-[10.5px] font-medium cursor-pointer border ${
-                      topic === t.id ? 'text-white border-transparent' : 'ui-text-muted border-[var(--border-subtle)]'
-                    }`}
-                    style={topic === t.id ? { background: 'var(--accent)' } : { background: 'var(--bg-elevated)' }}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold ui-text-secondary">标题 *</label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                maxLength={50}
-                placeholder="一句话点出核心口诀、视频亮点或游戏玩法"
-                className="w-full rounded-[10px] px-3 py-2 text-xs ui-input"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold ui-text-secondary">正文说明 *</label>
-              <textarea
-                value={content}
-                onChange={(e) => setContent(e.target.value)}
-                rows={3}
-                maxLength={500}
-                placeholder="写下你的避坑口诀、讲解推荐理由或攻略心得..."
-                className="w-full rounded-[10px] px-3 py-2 text-xs ui-input resize-none"
-              />
-            </div>
-
-            {composeCategory === 'video' && (
-              <div className="space-y-2 rounded-[12px] ui-elevated p-3 border border-[var(--border-subtle)]">
-                <label className="block space-y-1">
-                  <span className="text-[11px] font-semibold ui-text-secondary">
-                    B 站 / 公开课视频链接（含 BV 号自动开启站内预览）
-                  </span>
-                  <input
-                    type="url"
-                    value={videoUrl}
-                    onChange={(e) => setVideoUrl(e.target.value)}
-                    placeholder="例如 https://www.bilibili.com/video/BV1qW411N7FU"
-                    className="w-full rounded-[9px] px-2.5 py-1.5 text-xs font-mono ui-input"
-                  />
-                </label>
-
-                <div className="text-[10.5px] ui-text-muted text-center">—— 或上传本地讲解短视频（≤25MB，存本机 IndexedDB） ——</div>
-                <input
-                  ref={videoFileRef}
-                  type="file"
-                  accept="video/mp4,video/webm,video/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    setLocalVideoFile(e.target.files?.[0] || null)
-                    e.target.value = ''
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => videoFileRef.current?.click()}
-                  className="w-full py-2 px-3 rounded-[9px] border border-dashed border-[var(--border-strong)] text-xs ui-text-primary flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                  <span className="truncate">
-                    {localVideoFile
-                      ? `已选：${localVideoFile.name} (${(localVideoFile.size / 1024 / 1024).toFixed(1)} MB)`
-                      : '选择本地 MP4 / WebM 短视频'}
-                  </span>
-                </button>
-              </div>
-            )}
-
-            {composeCategory === 'game' && (
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold ui-text-secondary">选择我创作的工坊游戏</label>
-                {myForgedGames.length === 0 ? (
-                  <div className="rounded-[10px] ui-elevated p-3 text-[11px] ui-text-muted">
-                    暂无自制游戏，请先在顶部「工坊」制作一款学科小游戏后再投递！
-                  </div>
-                ) : (
-                  <select
-                    value={selectedGameId || myForgedGames[0].id}
-                    onChange={(e) => setSelectedGameId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-[10px] ui-input text-xs"
-                  >
-                    {myForgedGames.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        [{g.subject}] {g.title}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            )}
-
-            {composeCategory === 'guide' && (
+          {(requestClose) => {
+            const detailLatex = formatFormulaToLatex(detailPost.formula)
+            const detailCover = getMediaCoverSrc(detailPost)
+            const discAccent = getDisciplineAccent(detailPost.worldId)
+            return (
               <>
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold ui-text-secondary">
-                    核心公式（可选 · 支持 2xcos(x^2) 或 LaTeX）
-                  </label>
-                  <input
-                    type="text"
-                    value={formula}
-                    onChange={(e) => setFormula(e.target.value)}
-                    maxLength={180}
-                    placeholder="如：c = c_0 * (V_2 - V_1) / V"
-                    className="w-full rounded-[10px] px-3 py-2 text-xs font-mono ui-input"
-                  />
-                  {liveFormulaLatex && (
-                    <div className="rounded-[10px] px-3 py-2 ui-elevated overflow-x-auto no-scrollbar">
-                      <MathLatex latex={liveFormulaLatex} className="text-xs ui-text-primary" />
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-semibold ui-text-secondary">笔记配图（可选）</label>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      void handleSelectImage(e.target.files?.[0])
-                      e.target.value = ''
+                <div className="relative aspect-[16/9] max-h-[296px] shrink-0 overflow-hidden border-b border-white/10">
+                  <img src={detailCover} alt={detailPost.title} className="w-full h-full object-cover" />
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(4,9,18,0.35) 0%, rgba(6,13,23,0.96) 100%)',
                     }}
                   />
-                  {imageDataUrl ? (
-                    <div className="relative inline-block rounded-[10px] overflow-hidden border border-[var(--border-subtle)]">
-                      <img src={imageDataUrl} alt="笔记预览" className="max-h-28 object-cover" />
+                  <button
+                    type="button"
+                    onClick={requestClose}
+                    aria-label="关闭作品详情"
+                    className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/60 hover:bg-black/85 border border-white/15 flex items-center justify-center text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                  <div className="absolute bottom-3 left-4 right-4 space-y-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white"
+                        style={{ background: discAccent }}
+                      >
+                        {getDisciplineLabel(detailPost.worldId)}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-black/60 border border-white/15 text-slate-200">
+                        {detailPost.category === 'video'
+                          ? '高分视频'
+                          : detailPost.category === 'game'
+                            ? '自制游戏'
+                            : '高分秘籍'}
+                      </span>
+                      <span className="text-[10.5px] text-slate-300 ml-auto tabular-nums">
+                        热度 {getTeaHouseHeatScore(detailPost)}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-bold font-display text-white leading-snug">
+                      {detailPost.title}
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3 text-xs">
+                  <div data-anime-stagger className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>作者：{detailPost.author}</span>
+                    <span>发布：{detailPost.createdAt}</span>
+                  </div>
+
+                  <p data-anime-stagger className="text-slate-200 leading-relaxed whitespace-pre-wrap">
+                    {detailPost.content}
+                  </p>
+
+                  {detailLatex && (
+                    <div data-anime-stagger className="formula-stage rounded-[12px] p-3 overflow-x-auto no-scrollbar">
+                      <MathLatex latex={detailLatex} displayMode className="text-sm text-white" />
+                    </div>
+                  )}
+
+                  {detailPost.tags && detailPost.tags.length > 0 && (
+                    <div data-anime-stagger className="flex flex-wrap gap-1.5">
+                      {detailPost.tags.map((tg) => (
+                        <span
+                          key={tg}
+                          className="px-2 py-0.5 rounded-full text-[10px] bg-white/8 border border-white/10 text-slate-300"
+                        >
+                          #{tg}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div data-anime-stagger className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+                    {detailPost.category === 'game' && detailPost.gameCode && (
                       <button
                         type="button"
-                        onClick={() => setImageDataUrl(undefined)}
-                        className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white cursor-pointer"
+                        onClick={() => {
+                          requestClose()
+                          handleLaunchGameFromPost(detailPost)
+                        }}
+                        className="flex-1 h-10 px-4 rounded-[11px] order-cta font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                       >
-                        <X className="w-3 h-3" />
+                        <Gamepad2 className="w-4 h-4" />
+                        立即试玩该游戏
                       </button>
-                    </div>
-                  ) : (
+                    )}
+                    {detailPost.category === 'video' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpandedVideoId(detailPost.id)
+                          requestClose()
+                        }}
+                        className="flex-1 h-10 px-4 rounded-[11px] order-cta font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Play className="w-4 h-4 fill-current" />
+                        展开站内视频播放器
+                      </button>
+                    )}
                     <button
                       type="button"
-                      disabled={uploadingImg}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="w-full py-2 px-3 rounded-[10px] border border-dashed border-[var(--border-subtle)] text-xs ui-text-secondary flex items-center justify-center gap-1.5 cursor-pointer"
+                      onClick={() => handleToggleLike(detailPost)}
+                      className="h-10 px-3 rounded-[11px] bg-white/8 border border-white/12 text-xs font-semibold text-slate-100 flex items-center gap-1 cursor-pointer"
                     >
-                      <Camera className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                      <span>{uploadingImg ? '正在压缩...' : '添加手写笔记配图'}</span>
+                      <Heart className={`w-3.5 h-3.5 ${detailPost.likedByMe ? 'fill-rose-400 text-rose-400' : ''}`} />
+                      {detailPost.likes}
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleBookmark(detailPost)}
+                      className="h-10 px-3 rounded-[11px] bg-white/8 border border-white/12 text-xs font-semibold text-slate-100 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Bookmark className={`w-3.5 h-3.5 ${detailPost.bookmarkedByMe ? 'fill-amber-300 text-amber-300' : ''}`} />
+                      {detailPost.bookmarks}
+                    </button>
+                  </div>
                 </div>
               </>
-            )}
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowCompose(false)}
-                className="px-3.5 py-2 rounded-[10px] text-xs font-medium ui-text-secondary border border-[var(--border-subtle)] cursor-pointer"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSubmitPost()}
-                className="px-4 py-2 rounded-[10px] text-xs font-semibold text-white cursor-pointer shadow-xs"
-                style={{ background: 'var(--accent)' }}
-              >
-                发布到弈理茶馆
-              </button>
-            </div>
-          </div>
-        </div>
+            )
+          }}
+        </AnimatedModal>
       )}
 
-      {/* ================= Import Share-Code Modal (AXIOM-TEA / AXIOM-GAME) ================= */}
-      {showImport && (
-        <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setShowImport(false)}
+      {/* ================= Anime.js Upload Modal (Guide / Video with Cover Capture / Game with Live Cover Capture) ================= */}
+      {showCompose && (
+        <AnimatedModal
+          onClose={() => {
+            setShowCompose(false)
+            setShowGameCaptureStage(false)
+            setFormErr(null)
+          }}
+          zIndexClass="z-[90]"
+          staggerMs={30}
+          panelClassName="force-dark obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/30 max-h-[88dvh] sm:max-h-[86dvh] flex flex-col overflow-hidden shadow-[0_30px_90px_rgba(0,0,0,0.88)]"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md rounded-t-[20px] sm:rounded-[20px] ui-surface p-4 md:p-5 space-y-3 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold ui-text-primary">粘贴茶馆口令或自制游戏口令</h3>
+          {(requestClose) => (
+            <>
+              <div className="shrink-0 px-4 py-3.5 border-b border-white/10 flex items-center justify-between bg-gradient-to-r from-[#0a1c2d] via-[#0b1525] to-[#1d180e]">
+                <div className="flex items-center gap-2">
+                  <Coffee className="w-4 h-4 text-[#e6c36a]" />
+                  <h3 className="text-sm font-bold font-display text-white">发布秘籍 / 视频 / 自制游戏</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className="w-8 h-8 rounded-[9px] bg-white/8 hover:bg-white/16 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
+                  aria-label="关闭窗口"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5 text-xs">
+                {formErr && (
+                  <div className="rounded-[10px] px-3 py-2 text-xs bg-rose-500/15 text-rose-200 border border-rose-400/35">
+                    {formErr}
+                  </div>
+                )}
+
+                {/* Category Selector */}
+                <div
+                  data-anime-stagger
+                  className="p-0.5 rounded-[10px] grid grid-cols-3 border border-white/12 bg-white/5"
+                >
+                  {(
+                    [
+                      { id: 'guide' as const, label: '高分秘籍' },
+                      { id: 'video' as const, label: '高分视频' },
+                      { id: 'game' as const, label: '自制游戏' },
+                    ] as const
+                  ).map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        if (composeCategory === c.id) return
+                        setComposeCategory(c.id)
+                        setTitle('')
+                        setContent('')
+                        setFormula('')
+                        setVideoUrl('')
+                        setLocalVideoFile(null)
+                        setImageDataUrl(undefined)
+                        setCoverDataUrl(undefined)
+                        setCoverOrigin('none')
+                        setVideoPreviewErr(null)
+                        setShowGameCaptureStage(false)
+                        setFormErr(null)
+                      }}
+                      className={`py-1.5 rounded-[8px] text-xs font-semibold cursor-pointer transition ${
+                        composeCategory === c.id ? 'ui-pill-active' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div data-anime-stagger className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-300">创作者昵称</label>
+                    <input
+                      type="text"
+                      value={author}
+                      onChange={(e) => setAuthor(e.target.value)}
+                      maxLength={18}
+                      placeholder="例如：计科23·阿白"
+                      className="w-full rounded-[10px] px-3 py-2 text-xs ui-input"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-semibold text-slate-300">
+                      {composeCategory === 'video'
+                        ? '视频标题 *'
+                        : composeCategory === 'game'
+                          ? '游戏标题 *'
+                          : '秘籍标题 *'}
+                    </label>
+                    <input
+                      type="text"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      maxLength={50}
+                      placeholder={
+                        composeCategory === 'video'
+                          ? '如：5分钟讲透链式法则易错点'
+                          : composeCategory === 'game'
+                            ? '如：Python print 终端实操大闯关'
+                            : '一句话点出核心口诀'
+                      }
+                      className="w-full rounded-[10px] px-3 py-2 text-xs ui-input"
+                    />
+                  </div>
+                </div>
+
+                {/* Discipline Chips */}
+                <div data-anime-stagger className="space-y-1.5">
+                  <label className="text-[11px] font-semibold text-slate-300">所属大陆 / 学科</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TEAHOUSE_DISCIPLINES.filter((d) => d.id !== 'all').map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setComposeWorldId(d.id)}
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer border transition ${
+                          composeWorldId === d.id
+                            ? 'text-white border-transparent'
+                            : 'text-slate-300 border-white/12 bg-white/5 hover:border-white/30'
+                        }`}
+                        style={composeWorldId === d.id ? { background: d.accent } : undefined}
+                      >
+                        {d.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {composeWorldId === 'axiom' && composeCategory === 'guide' && (
+                  <div className="flex flex-wrap gap-1">
+                    {TEAHOUSE_TOPICS.filter((t) => t.id !== 'all').map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setTopic(t.id as Exclude<TeaHouseTopic, 'all'>)}
+                        className={`px-2 py-0.5 rounded-full text-[10.5px] font-medium cursor-pointer border ${
+                          topic === t.id
+                            ? 'text-[#04161c] border-transparent font-bold'
+                            : 'text-slate-400 border-white/12 bg-white/5'
+                        }`}
+                        style={topic === t.id ? { background: 'var(--accent)' } : undefined}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* VIDEO SOURCE + INTERACTIVE FRAME CAPTURE STUDIO */}
+                {composeCategory === 'video' && (
+                  <div
+                    data-anime-stagger
+                    className="space-y-3 rounded-[14px] bg-[#071322] p-3.5 border border-cyan-400/22"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-[#3fe0ee] flex items-center gap-1.5">
+                        <Film className="w-3.5 h-3.5" />
+                        视频来源与封面截取台
+                      </span>
+                      <span className="text-[10px] text-slate-400">支持自定义封面或截取视频帧</span>
+                    </div>
+
+                    <div className="space-y-2">
+                      <input
+                        type="url"
+                        value={videoUrl}
+                        onChange={(e) => setVideoUrl(e.target.value)}
+                        placeholder="粘贴 B 站链接（BV...）或 MP4 直链"
+                        className="w-full rounded-[9px] px-2.5 py-2 text-xs font-mono ui-input"
+                      />
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          ref={videoFileRef}
+                          type="file"
+                          accept="video/mp4,video/webm,video/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null
+                            setLocalVideoFile(f)
+                            if (f && !title.trim()) {
+                              setTitle(f.name.replace(/\.[^/.]+$/, '').slice(0, 42))
+                            }
+                            e.target.value = ''
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => videoFileRef.current?.click()}
+                          className="flex-1 py-2 px-3 rounded-[9px] border border-dashed border-cyan-400/40 bg-cyan-500/8 hover:bg-cyan-500/14 text-xs text-cyan-100 flex items-center justify-center gap-1.5 cursor-pointer transition"
+                        >
+                          <Upload className="w-3.5 h-3.5 text-[#3fe0ee] shrink-0" />
+                          <span className="truncate">
+                            {localVideoFile
+                              ? `已选：${localVideoFile.name} (${(localVideoFile.size / 1024 / 1024).toFixed(1)} MB)`
+                              : '选择本地 MP4 / WebM 视频（支持逐帧截封面）'}
+                          </span>
+                        </button>
+                        {localVideoFile && (
+                          <button
+                            type="button"
+                            onClick={() => setLocalVideoFile(null)}
+                            className="h-9 px-2.5 rounded-[9px] bg-white/8 text-slate-300 hover:text-white cursor-pointer"
+                            title="移除本地视频"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Live HTML5 Video Frame Scrubber & Snapshot Capture */}
+                    {directRemoteVideoPreviewUrl && (
+                      <div className="rounded-[12px] p-2.5 bg-black/50 border border-white/12 space-y-2">
+                        <div className="flex items-center justify-between text-[10.5px] text-slate-300">
+                          <span className="font-semibold text-[#e6c36a]">拖动进度条挑选最清晰的一帧：</span>
+                          <span className="font-mono tabular-nums">
+                            {formatTimeSec(videoCurrentTime)} / {formatTimeSec(videoDuration)}
+                          </span>
+                        </div>
+                        <video
+                          ref={captureVideoRef}
+                          src={directRemoteVideoPreviewUrl}
+                          crossOrigin={composeVideoPreviewUrl ? undefined : 'anonymous'}
+                          controls
+                          muted
+                          playsInline
+                          preload="auto"
+                          onLoadedMetadata={(e) => {
+                            const v = e.currentTarget
+                            setVideoPreviewErr(null)
+                            const finiteDur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0
+                            setVideoDuration(finiteDur)
+                            const targetT = finiteDur > 0 ? Math.min(1.0, finiteDur * 0.15) : 0
+                            if (targetT > 0.05) {
+                              pendingAutoSeekRef.current = true
+                              v.currentTime = targetT
+                            } else {
+                              pendingAutoSeekRef.current = false
+                            }
+                          }}
+                          onDurationChange={(e) => {
+                            const v = e.currentTarget
+                            if (Number.isFinite(v.duration) && v.duration > 0) {
+                              setVideoDuration(v.duration)
+                            }
+                          }}
+                          onSeeked={(e) => {
+                            const v = e.currentTarget
+                            setVideoCurrentTime(v.currentTime)
+                            pendingAutoSeekRef.current = false
+                            const fileKey = localVideoFile
+                              ? `${localVideoFile.name}-${localVideoFile.size}`
+                              : directRemoteVideoPreviewUrl
+                            if (coverOrigin !== 'manual' && autoCapturedForFileRef.current !== fileKey) {
+                              if (handleCaptureVideoFrameNow(true)) {
+                                autoCapturedForFileRef.current = fileKey
+                              }
+                            }
+                          }}
+                          onLoadedData={() => {
+                            if (pendingAutoSeekRef.current) return
+                            const fileKey = localVideoFile
+                              ? `${localVideoFile.name}-${localVideoFile.size}`
+                              : directRemoteVideoPreviewUrl
+                            if (coverOrigin !== 'manual' && autoCapturedForFileRef.current !== fileKey) {
+                              if (handleCaptureVideoFrameNow(true)) {
+                                autoCapturedForFileRef.current = fileKey
+                              }
+                            }
+                          }}
+                          onError={() => {
+                            setVideoPreviewErr(
+                              '该外部视频因跨域或格式限制无法加载预览帧，请直接点击下方「上传自定义封面」或「生成片头封面」',
+                            )
+                          }}
+                          onTimeUpdate={(e) => setVideoCurrentTime(e.currentTarget.currentTime)}
+                          className="w-full max-h-44 rounded-[9px] bg-black"
+                        />
+                        {videoPreviewErr && (
+                          <div className="rounded-[9px] px-2.5 py-2 bg-amber-500/15 border border-amber-400/35 text-[10.5px] text-amber-200 flex items-center justify-between gap-2">
+                            <span>{videoPreviewErr}</span>
+                            <button
+                              type="button"
+                              onClick={handleGenerateVideoPoster}
+                              className="px-2 py-1 rounded bg-amber-400 text-slate-950 font-bold shrink-0 cursor-pointer"
+                            >
+                              生成片头封面
+                            </button>
+                          </div>
+                        )}
+                        {Number.isFinite(videoDuration) && videoDuration > 0 ? (
+                          <div className="space-y-1.5">
+                            <input
+                              type="range"
+                              min={0}
+                              max={videoDuration}
+                              step={0.1}
+                              value={Math.min(videoCurrentTime, videoDuration)}
+                              onChange={(e) => {
+                                const nextT = Number(e.target.value)
+                                if (!Number.isFinite(nextT)) return
+                                setVideoCurrentTime(nextT)
+                                if (captureVideoRef.current) captureVideoRef.current.currentTime = nextT
+                              }}
+                              className="w-full accent-[#22d3ee] cursor-pointer"
+                            />
+                            <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                              <div className="flex items-center gap-1">
+                                {[
+                                  { label: '开头', ratio: 0.05 },
+                                  { label: '25%', ratio: 0.25 },
+                                  { label: '50%', ratio: 0.5 },
+                                  { label: '75%', ratio: 0.75 },
+                                ].map((pt) => (
+                                  <button
+                                    key={pt.label}
+                                    type="button"
+                                    onClick={() => {
+                                      const nextT = videoDuration * pt.ratio
+                                      if (!Number.isFinite(nextT)) return
+                                      setVideoCurrentTime(nextT)
+                                      if (captureVideoRef.current) captureVideoRef.current.currentTime = nextT
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-white/8 hover:bg-white/15 text-[10px] text-slate-300 cursor-pointer"
+                                  >
+                                    {pt.label}
+                                  </button>
+                                ))}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleCaptureVideoFrameNow(false)}
+                                className="h-8 px-3 rounded-[9px] ui-btn-accent text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                              >
+                                <Scissors className="w-3.5 h-3.5" />
+                                截取当前帧为封面
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                            <span className="text-[10px] text-slate-400">
+                              播放或暂停在理想画面后点击右侧快门：
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleCaptureVideoFrameNow(false)}
+                              className="h-8 px-3 rounded-[9px] ui-btn-accent text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                            >
+                              <Scissors className="w-3.5 h-3.5" />
+                              截取当前帧为封面
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* GAME SOURCE + LIVE CANVAS SCREEN CAPTURE STUDIO */}
+                {composeCategory === 'game' && (
+                  <div
+                    data-anime-stagger
+                    className="space-y-2.5 rounded-[14px] bg-[#071322] p-3.5 border border-[#e6c36a]/28"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-bold text-[#e6c36a] flex items-center gap-1.5">
+                        <Gamepad2 className="w-3.5 h-3.5" />
+                        选择自制工坊游戏与画面取景
+                      </label>
+                      {selectedForgedGame && (
+                        <button
+                          type="button"
+                          onClick={() => setShowGameCaptureStage((v) => !v)}
+                          className="text-[10.5px] font-semibold text-[#3fe0ee] underline cursor-pointer"
+                        >
+                          {showGameCaptureStage ? '收起实时取景器' : '展开实时游戏画面取景'}
+                        </button>
+                      )}
+                    </div>
+
+                    {myForgedGames.length === 0 ? (
+                      <div className="rounded-[10px] bg-white/5 p-3 text-[11px] text-slate-300 space-y-2">
+                        <div>暂无自制游戏，可去「万象游戏工坊」创作，或直接载入内置学科游戏体验截取封面：</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const sample = compileDeterministicGame({
+                                topicPrompt: 'print() 打印格式实战',
+                                worldId: 'cybermatrix',
+                                subject: 'Python',
+                                templateId: 'terminal_lab',
+                                artStyle: 'cyber_neon',
+                                difficulty: 'standard',
+                              })
+                              saveForgedGame(sample)
+                              setGameLibNonce((n) => n + 1)
+                              setSelectedGameId(sample.id)
+                              setComposeWorldId(sample.worldId)
+                              setTitle(sample.title.replace(/^《|》$/g, ''))
+                              setContent('把 Python print() 的 sep 分隔符、end 结尾与 f-string 做成了终端实操闯关小游戏，欢迎试玩！')
+                              setCoverDataUrl(synthesizeGameCoverCanvas(sample))
+                              setShowGameCaptureStage(true)
+                              triggerToast('✨ 已生成可玩示例游戏并展开实时画面取景器！')
+                            }}
+                            className="px-2.5 py-1.5 rounded-[8px] ui-btn-accent text-[10.5px] font-bold cursor-pointer"
+                          >
+                            一键载入示例学科游戏并取景
+                          </button>
+                          {onJumpToWorkshopSlot && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                requestClose()
+                                onJumpToWorkshopSlot()
+                              }}
+                              className="px-2.5 py-1.5 rounded-[8px] bg-white/10 hover:bg-white/16 border border-white/15 text-[10.5px] font-semibold text-white cursor-pointer"
+                            >
+                              前往游戏工坊创作 →
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <select
+                          value={selectedForgedGame?.id || ''}
+                          onChange={(e) => {
+                            const nextId = e.target.value
+                            setSelectedGameId(nextId)
+                            const picked = myForgedGames.find((g) => g.id === nextId)
+                            if (picked) {
+                              setTitle(picked.title.replace(/^《|》$/g, ''))
+                              setComposeWorldId(picked.worldId)
+                              setCoverDataUrl(picked.coverDataUrl || synthesizeGameCoverCanvas(picked))
+                            }
+                          }}
+                          className="w-full px-3 py-2 rounded-[10px] ui-input text-xs"
+                        >
+                          {myForgedGames.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              [{g.subject}] {g.title}
+                            </option>
+                          ))}
+                        </select>
+
+                        {/* Live Embedded Game Canvas Capture Stage */}
+                        {showGameCaptureStage && selectedForgedGame && (
+                          <div className="rounded-[12px] p-2.5 bg-black/55 border border-cyan-400/25 space-y-2">
+                            <div className="flex items-center justify-between text-[10.5px]">
+                              <span className="text-slate-300">可试玩到精彩画面后点击右侧快门：</span>
+                              <button
+                                type="button"
+                                onClick={handleCaptureGameFrameNow}
+                                className="h-8 px-3 rounded-[9px] ui-btn-accent text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                              >
+                                <Camera className="w-3.5 h-3.5" />
+                                截取当前游戏画面
+                              </button>
+                            </div>
+                            <CanvasDslPlayer
+                              game={selectedForgedGame}
+                              onCaptureReady={(fn) => {
+                                gameCanvasCaptureRef.current = fn
+                              }}
+                            />
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {/* SHARED COVER PICKER PANEL (Required for Videos & Games!) */}
+                {(composeCategory === 'video' || composeCategory === 'game') && (
+                  <div
+                    data-anime-stagger
+                    className="space-y-2 rounded-[14px] p-3 border border-[#e6c36a]/30 bg-[#0b1626]"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-bold text-white flex items-center gap-1.5">
+                        <ImageIcon className="w-3.5 h-3.5 text-[#e6c36a]" />
+                        作品封面 (16:9) *
+                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <input
+                          ref={coverFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            void handleSelectCoverFile(e.target.files?.[0])
+                            e.target.value = ''
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={uploadingCover}
+                          onClick={() => coverFileInputRef.current?.click()}
+                          className="h-7 px-2.5 rounded-[8px] bg-white/10 hover:bg-white/16 border border-white/15 text-[10.5px] font-semibold text-white flex items-center gap-1 cursor-pointer"
+                        >
+                          <Upload className="w-3 h-3 text-[#e6c36a]" />
+                          {uploadingCover ? '裁剪中...' : '上传自定义封面'}
+                        </button>
+
+                        {composeCategory === 'video' ? (
+                          directRemoteVideoPreviewUrl ? (
+                            <button
+                              type="button"
+                              onClick={() => handleCaptureVideoFrameNow(false)}
+                              className="h-7 px-2.5 rounded-[8px] bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-[10.5px] font-bold text-cyan-100 flex items-center gap-1 cursor-pointer"
+                            >
+                              <Scissors className="w-3 h-3" />
+                              截取视频帧
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleGenerateVideoPoster}
+                              className="h-7 px-2.5 rounded-[8px] bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-[10.5px] font-bold text-cyan-100 flex items-center gap-1 cursor-pointer"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              生成片头封面
+                            </button>
+                          )
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!selectedForgedGame}
+                            onClick={() => {
+                              if (!showGameCaptureStage && selectedForgedGame) {
+                                setShowGameCaptureStage(true)
+                              } else {
+                                handleCaptureGameFrameNow()
+                              }
+                            }}
+                            className="h-7 px-2.5 rounded-[8px] bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-[10.5px] font-bold text-cyan-100 flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                          >
+                            <Camera className="w-3 h-3" />
+                            {showGameCaptureStage ? '快门截取画面' : '从游戏画面截取'}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {coverDataUrl ? (
+                      <div className="relative w-full aspect-video rounded-[11px] overflow-hidden border border-[#e6c36a]/40 bg-black">
+                        <img src={coverDataUrl} alt="封面预览" className="w-full h-full object-cover" />
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 py-2 flex items-end justify-between gap-2">
+                          <span className="text-xs font-bold font-display text-white truncate">
+                            {title.trim() || '预览标题将显示在这里'}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-black/70 text-[9.5px] text-[#e6c36a] shrink-0">
+                            16:9 封面就绪
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCoverDataUrl(undefined)
+                            setCoverOrigin('none')
+                          }}
+                          className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center cursor-pointer"
+                          title="清除封面"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="rounded-[10px] border border-dashed border-white/18 bg-white/[0.03] py-5 text-center text-[11px] text-slate-400">
+                        {composeCategory === 'video'
+                          ? '选择本地视频后将自动截取首帧，或点击上方上传自定义封面 / 生成片头封面'
+                          : '点击上方「从游戏画面截取」或「上传自定义封面」为你的游戏配上高颜值封面'}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div data-anime-stagger className="space-y-1">
+                  <label className="text-[11px] font-semibold text-slate-300">正文说明 *</label>
+                  <textarea
+                    value={content}
+                    onChange={(e) => setContent(e.target.value)}
+                    rows={3}
+                    maxLength={500}
+                    placeholder="写下你的避坑口诀、视频核心亮点或自制游戏玩法说明..."
+                    className="w-full rounded-[10px] px-3 py-2 text-xs ui-input resize-none"
+                  />
+                </div>
+
+                {composeCategory === 'guide' && (
+                  <>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-semibold text-slate-300">
+                        核心公式（可选 · 支持 2xcos(x^2) 或 LaTeX）
+                      </label>
+                      <input
+                        type="text"
+                        value={formula}
+                        onChange={(e) => setFormula(e.target.value)}
+                        maxLength={180}
+                        placeholder="如：c = c_0 * (V_2 - V_1) / V"
+                        className="w-full rounded-[10px] px-3 py-2 text-xs font-mono ui-input"
+                      />
+                      {liveFormulaLatex && (
+                        <div className="formula-stage rounded-[10px] px-3 py-2 overflow-x-auto no-scrollbar">
+                          <MathLatex latex={liveFormulaLatex} className="text-xs text-white" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-semibold text-slate-300">笔记配图（可选）</label>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleSelectImage(e.target.files?.[0])
+                          e.target.value = ''
+                        }}
+                      />
+                      {imageDataUrl ? (
+                        <div className="relative inline-block rounded-[10px] overflow-hidden border border-white/15">
+                          <img src={imageDataUrl} alt="笔记预览" className="max-h-28 object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => setImageDataUrl(undefined)}
+                            className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={uploadingImg}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="w-full py-2 px-3 rounded-[10px] border border-dashed border-white/20 text-xs text-slate-300 flex items-center justify-center gap-1.5 cursor-pointer hover:border-cyan-400/45"
+                        >
+                          <Camera className="w-3.5 h-3.5 text-[#3fe0ee]" />
+                          <span>{uploadingImg ? '正在压缩...' : '添加手写笔记配图'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={requestClose}
+                    className="px-3.5 py-2 rounded-[10px] text-xs font-medium text-slate-300 border border-white/15 bg-white/5 cursor-pointer"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSubmitPost()}
+                    className="px-4 py-2 rounded-[10px] text-xs font-bold order-cta cursor-pointer"
+                  >
+                    发布到弈理茶馆
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+        </AnimatedModal>
+      )}
+
+      {/* ================= Anime.js Import Share-Code Modal ================= */}
+      {showImport && (
+        <AnimatedModal
+          onClose={() => setShowImport(false)}
+          zIndexClass="z-[90]"
+          staggerMs={38}
+          panelClassName="force-dark obsidian-glass w-full sm:max-w-md rounded-t-[22px] sm:rounded-[22px] border border-[#e6c36a]/28 p-5 space-y-3 shadow-2xl"
+        >
+          {(requestClose) => (
+            <>
+              <div data-anime-stagger className="flex items-center justify-between">
+                <h3 className="text-sm font-bold font-display text-white">粘贴茶馆口令或自制游戏口令</h3>
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className="p-1.5 rounded-full text-slate-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p data-anime-stagger className="text-[11px] text-slate-400">
+                支持以 <code className="font-mono text-[#3fe0ee]">AXIOM-TEA:</code>（秘籍/视频）或{' '}
+                <code className="font-mono text-[#e6c36a]">AXIOM-GAME:</code>（自制游戏）开头的口令。
+              </p>
+              {importErr && (
+                <div className="rounded-[10px] px-3 py-2 text-xs bg-rose-500/15 text-rose-200 border border-rose-400/35">
+                  {importErr}
+                </div>
+              )}
+              <textarea
+                data-anime-stagger
+                value={importCode}
+                onChange={(e) => setImportCode(e.target.value)}
+                rows={3}
+                placeholder="在此粘贴 AXIOM-TEA:... 或 AXIOM-GAME:..."
+                className="w-full rounded-[10px] px-3 py-2 text-xs font-mono ui-input resize-none"
+              />
+              <div data-anime-stagger className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className="px-3.5 py-2 rounded-[10px] text-xs font-medium text-slate-300 border border-white/15 bg-white/5 cursor-pointer"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={handleImportSubmit}
+                  className="px-4 py-2 rounded-[10px] text-xs font-bold order-cta cursor-pointer"
+                >
+                  立即导入茶馆
+                </button>
+              </div>
+            </>
+          )}
+        </AnimatedModal>
+      )}
+
+      {/* Anime.js Image Lightbox */}
+      {lightboxImg && (
+        <AnimatedModal
+          onClose={() => setLightboxImg(null)}
+          zIndexClass="z-[95]"
+          sheetOnMobile={false}
+          panelClassName="max-w-[92vw] max-h-[88vh]"
+        >
+          {(requestClose) => (
+            <div className="relative">
+              <img
+                src={lightboxImg}
+                alt="笔记大图"
+                onClick={requestClose}
+                className="max-w-full max-h-[85vh] rounded-[14px] shadow-2xl object-contain border border-white/15 cursor-pointer"
+              />
               <button
                 type="button"
-                onClick={() => setShowImport(false)}
-                className="p-1.5 rounded-full ui-text-muted hover:ui-text-primary cursor-pointer"
+                onClick={requestClose}
+                className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-[#091221] border border-white/25 text-white flex items-center justify-center shadow-lg cursor-pointer"
+                aria-label="关闭大图"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[11px] ui-text-muted">
-              支持以 <code className="font-mono">AXIOM-TEA:</code>（高分秘籍/视频）或 <code className="font-mono">AXIOM-GAME:</code>（自制游戏）开头的口令。
-            </p>
-            {importErr && (
-              <div className="rounded-[10px] px-3 py-2 text-xs bg-rose-500/12 text-rose-600 dark:text-rose-300 border border-rose-500/25">
-                {importErr}
-              </div>
-            )}
-            <textarea
-              value={importCode}
-              onChange={(e) => setImportCode(e.target.value)}
-              rows={3}
-              placeholder="在此粘贴 AXIOM-TEA:... 或 AXIOM-GAME:..."
-              className="w-full rounded-[10px] px-3 py-2 text-xs font-mono ui-input resize-none"
-            />
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowImport(false)}
-                className="px-3.5 py-2 rounded-[10px] text-xs font-medium ui-text-secondary border border-[var(--border-subtle)] cursor-pointer"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={handleImportSubmit}
-                className="px-4 py-2 rounded-[10px] text-xs font-semibold text-white cursor-pointer"
-                style={{ background: 'var(--accent)' }}
-              >
-                立即导入茶馆
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Image Lightbox */}
-      {lightboxImg && (
-        <div
-          className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4"
-          onClick={() => setLightboxImg(null)}
-        >
-          <img
-            src={lightboxImg}
-            alt="笔记大图"
-            className="max-w-full max-h-[85vh] rounded-[12px] shadow-2xl object-contain"
-          />
-        </div>
+          )}
+        </AnimatedModal>
       )}
     </div>
   )

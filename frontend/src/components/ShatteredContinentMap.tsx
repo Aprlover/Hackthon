@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AXIOMVERSE_DOMAINS, type AxiomverseDomain } from '../data/axiomverseDomains'
 import { UNCHARTED_FRONTIER_SPOTS, type UnchartedFrontierSpot } from '../data/storyScripts'
 import type { CustomFrontierDraft } from '../utils/v5LearningStore'
+import { AnimatedModal } from './AnimatedModal'
 
 interface Props {
   focusedWorldId: string
@@ -681,51 +682,56 @@ export function ShatteredContinentMap({
           PDF Page 7 Easter Egg: 「第一张测试桌」(Back of the Codex Map)
          ===================================================================== */}
       {showBackEasterEgg && (
-        <div
-          onClick={() => setShowBackEasterEgg(false)}
-          className="absolute inset-0 z-40 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+        <AnimatedModal
+          onClose={() => setShowBackEasterEgg(false)}
+          zIndexClass="z-[90]"
+          sheetOnMobile={false}
+          staggerMs={44}
+          panelClassName="force-dark w-full max-w-sm rounded-[22px] overflow-hidden border border-[#e6c36a]/45 bg-[#0b111d] text-slate-100 shadow-2xl"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-[20px] overflow-hidden border border-[#e6c36a]/45 bg-[#0b111d] text-slate-100 shadow-2xl"
-          >
-            <div className="relative h-44 overflow-hidden">
-              <img
-                src="/assets/codex_cover_diorama.jpg"
-                alt="第一张测试桌"
-                className="w-full h-full object-cover brightness-90"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0b111d] via-transparent to-black/35" />
-              <button
-                type="button"
-                onClick={() => setShowBackEasterEgg(false)}
-                className="absolute top-3 right-3 w-7 h-7 rounded-full bg-black/65 text-slate-200 flex items-center justify-center cursor-pointer"
-                aria-label="关闭彩蛋"
-              >
-                <X className="w-4 h-4" />
-              </button>
-              <div className="absolute bottom-2.5 left-4">
-                <span className="text-[10px] tracking-[0.26em] text-[#e6c36a] font-bold uppercase">
-                  CREATORS&apos; EASTER EGG
-                </span>
-                <h3 className="text-base font-bold font-display text-white">典籍背面 · 《第一张测试桌》</h3>
-              </div>
-            </div>
-
-            <div className="p-4 space-y-2.5 text-xs leading-relaxed text-slate-300">
-              <p>
-                翻开古老地图的背面，能看见最早的手绘裂陆草图、三把并排的椅子、一只磨损的白色国际象棋子，以及被反复涂改过的桥头线路。
-              </p>
-              <div className="rounded-[12px] p-3 bg-white/5 border border-white/10 space-y-1 text-[11px]">
-                <div className="font-bold text-[#e6c36a]">制作组署名 · 浙理 AI 校园黑客大赛</div>
-                <div className="text-slate-300">前端与世界观交互 · 后端与符号引擎 · 剧情与测试策划</div>
-                <div className="text-slate-400 italic pt-1">
-                  「知识不是用来把所有空格涂成绿色的。真正的理解让我们知道什么可以确认、什么还需等待。」
+          {(requestClose) => (
+            <>
+              <div className="relative h-44 overflow-hidden">
+                <img
+                  src="/assets/codex_cover_diorama.jpg"
+                  alt="第一张测试桌"
+                  className="w-full h-full object-cover brightness-90"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0b111d] via-transparent to-black/35" />
+                <button
+                  type="button"
+                  onClick={requestClose}
+                  className="absolute top-3 right-3 w-7 h-7 rounded-full bg-black/65 text-slate-200 flex items-center justify-center cursor-pointer"
+                  aria-label="关闭彩蛋"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+                <div className="absolute bottom-2.5 left-4">
+                  <span className="text-[10px] tracking-[0.26em] text-[#e6c36a] font-bold uppercase">
+                    CREATORS&apos; EASTER EGG
+                  </span>
+                  <h3 className="text-base font-bold font-display text-white">典籍背面 · 《第一张测试桌》</h3>
                 </div>
               </div>
-            </div>
-          </div>
-        </div>
+
+              <div className="p-4 space-y-2.5 text-xs leading-relaxed text-slate-300">
+                <p data-anime-stagger>
+                  翻开古老地图的背面，能看见最早的手绘裂陆草图、三把并排的椅子、一只磨损的白色国际象棋子，以及被反复涂改过的桥头线路。
+                </p>
+                <div
+                  data-anime-stagger
+                  className="rounded-[12px] p-3 bg-white/5 border border-white/10 space-y-1 text-[11px]"
+                >
+                  <div className="font-bold text-[#e6c36a]">制作组署名 · 浙理 AI 校园黑客大赛</div>
+                  <div className="text-slate-300">前端与世界观交互 · 后端与符号引擎 · 剧情与测试策划</div>
+                  <div className="text-slate-400 italic pt-1">
+                    「知识不是用来把所有空格涂成绿色的。真正的理解让我们知道什么可以确认、什么还需等待。」
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </AnimatedModal>
       )}
     </div>
   )

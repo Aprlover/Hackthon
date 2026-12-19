@@ -1,103 +1,101 @@
 @import "tailwindcss";
 
 :root,
-:root[data-theme="light"],
-html.theme-light {
-  color-scheme: only light;
-  --sat: env(safe-area-inset-top, 0px);
-  --sab: env(safe-area-inset-bottom, 0px);
-
-  /* Crisp Pure-White Minimalist Light Mode (Default) */
-  --bg-canvas: #ffffff;
-  --bg-surface: #ffffff;
-  --bg-surface-hover: #fafafa;
-  --bg-elevated: #f5f5f7;
-  --bg-input: #ffffff;
-  --bg-nav: rgba(255, 255, 255, 0.96);
-
-  --border-subtle: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.18);
-
-  --text-primary: #111318;
-  --text-secondary: #525866;
-  --text-muted: #868c98;
-
-  /* 「公理典籍」双极色：秩序青（正确/修复）· 熔岩红（侵蚀/错误）· 典金（荣誉） */
-  --accent: #0a8a9c;
-  --accent-hover: #087787;
-  --accent-soft: rgba(10, 138, 156, 0.09);
-  --accent-fg: #ffffff;
-  --order: #0fb5c8;
-  --order-glow: rgba(15, 181, 200, 0.35);
-  --corrupt: #d9443a;
-  --corrupt-soft: rgba(217, 68, 58, 0.1);
-  --relic: #b8902f;
-  --relic-soft: rgba(201, 162, 74, 0.14);
-  --codex-line: rgba(20, 22, 28, 0.1);
-
-  /* Apple / Linear Elevated Segmented Pill (Crisp white floating card on soft tray, zero harsh black blocks!) */
-  --pill-active-bg: #ffffff;
-  --pill-active-fg: #111318;
-  --pill-active-shadow: 0 1px 3px rgba(15, 23, 42, 0.09), 0 0 0 1px rgba(15, 23, 42, 0.06);
-
-  --semantic-ok: #15803d;
-  --semantic-ok-soft: rgba(22, 163, 74, 0.1);
-  --semantic-warn: #b45309;
-  --semantic-warn-soft: rgba(217, 119, 6, 0.11);
-  --semantic-err: #be123c;
-  --semantic-err-soft: rgba(225, 29, 72, 0.1);
-
-  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.035);
-  --hero-gradient: #ffffff;
-}
-
 :root[data-theme="dark"],
 html.theme-dark {
   color-scheme: dark;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
 
-  /* Refined Neutral Charcoal Dark Mode (De-noised Bento SaaS aesthetic) */
-  --bg-canvas: #09090b;
-  --bg-surface: #131317;
-  --bg-surface-hover: #191920;
-  --bg-elevated: #1c1c23;
-  --bg-input: #0e0e13;
-  --bg-nav: rgba(12, 12, 16, 0.94);
+  /* Unified Abyssal Celestial Obsidian Theme (Default across all 4 tabs: 裂陆 / 典籍 / 茶馆 / 档案) */
+  --bg-canvas: #060d17;
+  --bg-surface: rgba(11, 21, 35, 0.86);
+  --bg-surface-hover: rgba(16, 30, 49, 0.94);
+  --bg-elevated: rgba(16, 31, 50, 0.74);
+  --bg-input: rgba(5, 11, 20, 0.9);
+  --bg-nav: rgba(6, 13, 23, 0.94);
 
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-subtle: rgba(148, 179, 209, 0.14);
+  --border-strong: rgba(230, 195, 106, 0.34);
 
-  --text-primary: #fafafa;
-  --text-secondary: #b4b4be;
-  --text-muted: #82828e;
+  --text-primary: #f1f5f9;
+  --text-secondary: #a2b5cc;
+  --text-muted: #6e859e;
 
-  /* Single disciplined Electric Indigo Accent + Tinted Dark Elevated Pill (zero blinding white blocks!) */
-  --accent: #22c7d9;
-  --accent-hover: #4fdbe9;
-  --accent-soft: rgba(34, 199, 217, 0.15);
-  --accent-fg: #04161a;
+  /* 「万象裂陆」双极秩序色：秩序青 (#22d3ee) · 典金 (#e6c36a) · 侵蚀红 (#ff5a4e) */
+  --accent: #22d3ee;
+  --accent-hover: #53e2f5;
+  --accent-soft: rgba(34, 211, 238, 0.15);
+  --accent-fg: #04161c;
   --order: #3fe0ee;
-  --order-glow: rgba(63, 224, 238, 0.4);
+  --order-glow: rgba(63, 224, 238, 0.38);
   --corrupt: #ff5a4e;
-  --corrupt-soft: rgba(255, 90, 78, 0.15);
+  --corrupt-soft: rgba(255, 90, 78, 0.16);
   --relic: #e6c36a;
-  --relic-soft: rgba(230, 195, 106, 0.15);
-  --codex-line: rgba(255, 255, 255, 0.1);
+  --relic-soft: rgba(230, 195, 106, 0.16);
+  --codex-line: rgba(230, 195, 106, 0.22);
 
-  --pill-active-bg: #272732;
-  --pill-active-fg: #ffffff;
-  --pill-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --pill-active-bg: linear-gradient(135deg, rgba(34, 211, 238, 0.22) 0%, rgba(230, 195, 106, 0.16) 100%);
+  --pill-active-fg: #f8fafc;
+  --pill-active-shadow: 0 0 0 1px rgba(63, 224, 238, 0.38), 0 4px 16px rgba(15, 181, 200, 0.18);
 
-  --semantic-ok: #22c55e;
-  --semantic-ok-soft: rgba(34, 197, 94, 0.14);
-  --semantic-warn: #f59e0b;
-  --semantic-warn-soft: rgba(245, 158, 11, 0.14);
-  --semantic-err: #f43f5e;
-  --semantic-err-soft: rgba(244, 63, 94, 0.14);
+  --semantic-ok: #34d399;
+  --semantic-ok-soft: rgba(52, 211, 153, 0.15);
+  --semantic-warn: #f5c04e;
+  --semantic-warn-soft: rgba(245, 192, 78, 0.15);
+  --semantic-err: #fb7185;
+  --semantic-err-soft: rgba(251, 113, 133, 0.16);
 
-  --card-shadow: none;
-  --hero-gradient: linear-gradient(180deg, rgba(34, 199, 217, 0.07) 0%, #131317 65%);
+  --card-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --hero-gradient: linear-gradient(145deg, rgba(16, 36, 56, 0.92) 0%, rgba(9, 18, 32, 0.95) 60%, rgba(28, 24, 14, 0.85) 100%);
+}
+
+:root[data-theme="light"],
+html.theme-light {
+  color-scheme: only light;
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+
+  /* Warm Codex Parchment Optional Daylight Mode */
+  --bg-canvas: #f4f1ea;
+  --bg-surface: #fbf9f4;
+  --bg-surface-hover: #f7f3ea;
+  --bg-elevated: #ede8dc;
+  --bg-input: #ffffff;
+  --bg-nav: rgba(251, 249, 244, 0.95);
+
+  --border-subtle: rgba(20, 28, 42, 0.11);
+  --border-strong: rgba(168, 130, 42, 0.36);
+
+  --text-primary: #141923;
+  --text-secondary: #4a5568;
+  --text-muted: #768294;
+
+  --accent: #0a8a9c;
+  --accent-hover: #087787;
+  --accent-soft: rgba(10, 138, 156, 0.11);
+  --accent-fg: #ffffff;
+  --order: #0fb5c8;
+  --order-glow: rgba(15, 181, 200, 0.3);
+  --corrupt: #d9443a;
+  --corrupt-soft: rgba(217, 68, 58, 0.11);
+  --relic: #a67f22;
+  --relic-soft: rgba(184, 144, 47, 0.15);
+  --codex-line: rgba(166, 127, 34, 0.24);
+
+  --pill-active-bg: #ffffff;
+  --pill-active-fg: #141923;
+  --pill-active-shadow: 0 2px 6px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(10, 138, 156, 0.22);
+
+  --semantic-ok: #15803d;
+  --semantic-ok-soft: rgba(22, 163, 74, 0.11);
+  --semantic-warn: #b45309;
+  --semantic-warn-soft: rgba(217, 119, 6, 0.12);
+  --semantic-err: #be123c;
+  --semantic-err-soft: rgba(225, 29, 72, 0.11);
+
+  --card-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 10px 24px rgba(15, 23, 42, 0.04);
+  --hero-gradient: linear-gradient(145deg, #ffffff 0%, #f8f4ea 100%);
 }
 
 html,
@@ -111,7 +109,16 @@ body,
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
   font-family: 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
-  transition: background-color 180ms ease, color 180ms ease;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+html.theme-dark body,
+:root[data-theme="dark"] body {
+  background-image:
+    radial-gradient(90% 45% at 50% 0%, rgba(34, 211, 238, 0.09) 0%, transparent 62%),
+    radial-gradient(60% 45% at 92% 18%, rgba(230, 195, 106, 0.06) 0%, transparent 55%),
+    radial-gradient(65% 50% at 10% 85%, rgba(15, 181, 200, 0.05) 0%, transparent 60%);
+  background-attachment: fixed;
 }
 
 .tabular-nums {
@@ -192,13 +199,17 @@ body,
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--card-shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 .ui-surface-interactive {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--card-shadow);
-  transition: background-color 150ms ease, border-color 150ms ease, transform 120ms ease;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: background-color 160ms ease, border-color 160ms ease, transform 140ms ease, box-shadow 180ms ease;
 }
 
 .ui-surface-interactive:hover {
@@ -215,11 +226,12 @@ body,
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
-  transition: border-color 150ms ease;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .ui-input:focus {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14);
   outline: none;
 }
 
@@ -231,6 +243,8 @@ body,
   background: var(--hero-gradient);
   border: 1px solid var(--codex-line);
   box-shadow: var(--card-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
 .ui-pill-active {
@@ -246,14 +260,20 @@ body,
 }
 
 .ui-btn-accent {
-  background: var(--accent);
-  color: var(--accent-fg);
-  box-shadow: 0 4px 16px var(--order-glow);
-  transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
+  background: linear-gradient(135deg, #0ea5b8 0%, #077285 100%);
+  color: #f8fafc;
+  border: 1px solid rgba(94, 234, 245, 0.28);
+  box-shadow: 0 2px 10px rgba(14, 165, 184, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: filter 150ms ease, transform 120ms ease, opacity 150ms ease, box-shadow 160ms ease;
 }
 
 .ui-btn-accent:hover:not(:disabled) {
-  background: var(--accent-hover);
+  filter: brightness(1.08);
+  box-shadow: 0 4px 14px rgba(14, 165, 184, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.ui-btn-accent:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .ui-btn-accent:disabled {
@@ -261,44 +281,105 @@ body,
   color: var(--accent);
   box-shadow: none;
   border: 1px dashed var(--accent);
-  opacity: 0.62;
+  opacity: 0.55;
 }
 
-/* ===== 「公理典籍 Codex」排版工具 ===== */
+/* ===== 「公理典籍 Codex」排版与星盘装饰 ===== */
 .font-display {
   font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', STSong, 'SimSun', serif;
   letter-spacing: 0.02em;
 }
 
-/* 纯白书页：细墨线描边 + 四角角饰，取代白卡片阴影 */
 .codex-page {
   position: relative;
   background: var(--bg-surface);
   border: 1px solid var(--codex-line);
-  border-radius: 14px;
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 .codex-page::before,
 .codex-page::after {
   content: '';
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
   pointer-events: none;
-  border-color: var(--order);
+  border-color: var(--relic);
   border-style: solid;
-  opacity: 0.75;
+  opacity: 0.72;
 }
 .codex-page::before {
-  top: 5px;
-  left: 5px;
+  top: 6px;
+  left: 6px;
   border-width: 1.5px 0 0 1.5px;
   border-top-left-radius: 4px;
 }
 .codex-page::after {
-  bottom: 5px;
-  right: 5px;
+  bottom: 6px;
+  right: 6px;
   border-width: 0 1.5px 1.5px 0;
   border-bottom-right-radius: 4px;
+}
+
+/* Homework scanning laser animation */
+@keyframes scanLaserSweep {
+  0% {
+    top: 4%;
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    top: 94%;
+    opacity: 0.25;
+  }
+}
+
+.scan-laser-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, #3fe0ee 30%, #fef08a 50%, #3fe0ee 70%, transparent 100%);
+  box-shadow: 0 0 16px #3fe0ee, 0 0 6px #fef08a;
+  animation: scanLaserSweep 1.65s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+/* Subtle recessed math formula grid stage */
+.formula-stage {
+  background:
+    linear-gradient(rgba(63, 224, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(63, 224, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(5, 11, 20, 0.92) 0%, rgba(9, 18, 30, 0.96) 100%);
+  background-size: 20px 20px, 20px 20px, 100% 100%;
+  border: 1px solid rgba(230, 195, 106, 0.22);
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+
+html.theme-light .formula-stage {
+  background:
+    linear-gradient(rgba(10, 138, 156, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(10, 138, 156, 0.05) 1px, transparent 1px),
+    linear-gradient(180deg, #faf7f0 0%, #f3eee2 100%);
+  background-size: 20px 20px, 20px 20px, 100% 100%;
+  border: 1px solid rgba(166, 127, 34, 0.26);
+  box-shadow: inset 0 1px 4px rgba(15, 23, 42, 0.05);
+}
+
+/* Keep .formula-stage strictly obsidian-dark inside .force-dark views (BattleArena, Homework, TeaHouse modals) even when Light Mode is active! */
+html.theme-light .force-dark .formula-stage,
+.force-dark .formula-stage {
+  background:
+    linear-gradient(rgba(63, 224, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(63, 224, 238, 0.04) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(5, 11, 20, 0.92) 0%, rgba(9, 18, 30, 0.96) 100%);
+  background-size: 20px 20px, 20px 20px, 100% 100%;
+  border: 1px solid rgba(230, 195, 106, 0.22);
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.45);
 }
 
 /* 沉浸场景（棋盘/对峙/处决）强制暗色作用域：不跟随浅色模式 */

@@ -5,12 +5,15 @@ import {
   type DslTerminalOption,
   type ForgedGameItem,
 } from '../../utils/gameForgeStore'
+import { captureCanvasElementCover } from '../../utils/coverCapture'
 import { gameSfx } from '../../utils/miniGameAudio'
 import { setupHiDpiCanvas } from '../minigames/types'
 
 interface Props {
   game: ForgedGameItem
   onFinish?: (score: number, maxScore: number, summary: string) => void
+  /** Exposes a live 16:9 JPEG canvas frame capture callback for TeaHouse cover picking */
+  onCaptureReady?: (captureFn: (() => string | null) | null) => void
 }
 
 interface BurstParticle {
@@ -33,8 +36,16 @@ interface BurstParticle {
  *   4) forensics_scan: draggable magnifying scanner revealing neutral clues (zero spoilers!)
  *   5) sop_sim: step-by-step experimental SOP workbench with real out-of-order consequences
  */
-export function CanvasDslPlayer({ game, onFinish }: Props) {
+export function CanvasDslPlayer({ game, onFinish, onCaptureReady }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  useEffect(() => {
+    if (!onCaptureReady) return
+    onCaptureReady(() => captureCanvasElementCover(canvasRef.current))
+    return () => {
+      onCaptureReady(null)
+    }
+  }, [onCaptureReady, game.id, game.templateId, game.artStyle])
   const styleMeta =
     GAME_ART_STYLE_META.find((s) => s.id === game.artStyle) || GAME_ART_STYLE_META[0]
 

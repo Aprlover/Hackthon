@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
+import { getDomainById } from '../data/axiomverseDomains'
 import { AXIOM_CAMPAIGN_ACTS, buildActCutscene, buildWorldBossCutscene, type CutsceneScript } from '../data/storyScripts'
 import type {
   AnimationEvent,
@@ -29,6 +30,8 @@ import type {
   StoryPack,
   TangentPreview,
 } from '../types'
+import { animateFeedbackPop, animateProblemCardTransition } from '../utils/animeMotion'
+import { getDomainBackdropUrl } from '../utils/coverCapture'
 import { formatHumanMathText, normalizeHumanInputToSympy, sympyToHumanLatex } from '../utils/mathFormat'
 import {
   markActSeen,
@@ -37,6 +40,7 @@ import {
   saveBattleHistory,
 } from '../utils/v5LearningStore'
 import type { HeroMood, InGameDialogueData, RivalMood } from './AnimeDialogueBox'
+import { AnimatedModal } from './AnimatedModal'
 import { AxiomBoard3D } from './AxiomBoard3D'
 import { ExecutionFinisher } from './ExecutionFinisher'
 import { FailureComicModal } from './FailureComicModal'
@@ -136,9 +140,23 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
   const submitLockRef = useRef(false)
   const timeoutInFlightRef = useRef(false)
   const comicPreparedRef = useRef(false)
+  const problemCardRef = useRef<HTMLDivElement | null>(null)
+  const feedbackDesktopRef = useRef<HTMLDivElement | null>(null)
 
   const currentProb = battle.problems[battle.currentIndex] || battle.problems[battle.problems.length - 1]
   const [timeLeft, setTimeLeft] = useState<number>(currentProb?.timeLimitSec || 300)
+  const activeRegionId = story?.worldId || 'axiom'
+  const arenaDomain = getDomainById(activeRegionId)
+  const arenaBackdropUrl = getDomainBackdropUrl(activeRegionId)
+
+  useEffect(() => {
+    return animateProblemCardTransition(problemCardRef.current)
+  }, [currentProb?.problemId])
+
+  useEffect(() => {
+    if (!feedbackBanner) return
+    return animateFeedbackPop(feedbackDesktopRef.current, feedbackBanner.kind)
+  }, [feedbackBanner])
 
   // Async Story Director + early Failure Comic pre-warming for Challenge Mode
   useEffect(() => {
@@ -507,10 +525,43 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                 : '计算下方定积分的精确值'
     : ''
 
+  const problemTypeBadge = currentProb
+    ? currentProb.problemType === 'derivative'
+      ? { label: '一阶求导', color: '#22d3ee' }
+      : currentProb.problemType === 'higher_derivative'
+        ? { label: '高阶导数', color: '#38bdf8' }
+        : currentProb.problemType === 'extrema'
+          ? { label: '单调极值', color: '#e6c36a' }
+          : currentProb.problemType === 'inflection'
+            ? { label: '凹凸拐点', color: '#f59e0b' }
+            : currentProb.problemType === 'indefinite_integral'
+              ? { label: '不定积分', color: '#c084fc' }
+              : currentProb.problemType === 'limit'
+                ? { label: '极限计算', color: '#34d399' }
+                : { label: '定积分', color: '#a855f7' }
+    : { label: '微积分', color: '#22d3ee' }
+
   return (
     <RubberBandViewport>
+      <div className="force-dark relative min-h-full w-full overflow-x-hidden">
+        {/* Continent-Matched Atmospheric Backdrop Layer */}
+        <img
+          src={arenaBackdropUrl}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none select-none fixed inset-0 w-full h-full object-cover opacity-60 scale-[1.02] transition-opacity duration-500"
+          style={{ filter: 'saturate(1.1) brightness(0.86) contrast(1.05)' }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0"
+          style={{
+            background: `radial-gradient(88% 58% at 50% 22%, ${arenaDomain.accent}1c 0%, rgba(5, 10, 19, 0.28) 46%, rgba(4, 8, 15, 0.62) 100%), linear-gradient(180deg, rgba(4, 9, 18, 0.20) 0%, rgba(4, 9, 18, 0.36) 55%, rgba(4, 8, 15, 0.68) 100%)`,
+          }}
+        />
+
       <div
-        className={`force-dark h-full md:h-auto w-full max-w-full min-w-0 overflow-x-hidden ${
+        className={`relative z-10 h-full md:h-auto w-full max-w-full min-w-0 overflow-x-hidden ${
           theaterMode ? 'md:max-w-7xl' : 'md:max-w-5xl'
         } mx-auto px-2.5 md:px-5 pt-1.5 pb-1 md:py-4 flex flex-col md:block gap-2 md:space-y-3.5 transition-all duration-300 safe-top safe-bottom`}
       >
@@ -704,12 +755,15 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
 
         {/* Active Problem Incantation Deck OR Streamlined Settlement Screen */}
         {!settlement && currentProb ? (
-          <div className="shrink-0 obsidian-glass rounded-[16px] p-3 md:p-4 space-y-2 md:space-y-3">
-            {/* Boss Nameplate + Remaining Segment HP Strip + Codex Bookmark Helpers */}
+          <div
+            ref={problemCardRef}
+            className="shrink-0 codex-page rounded-[18px] p-3 md:p-4 space-y-2.5 md:space-y-3"
+          >
+            {/* Boss Nameplate + Diamond Problem Stepper + Codex Bookmark Helpers */}
             <div className="flex items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-1.5 min-w-0 tabular-nums">
+              <div className="flex items-center gap-1.5 min-w-0 tabular-nums flex-wrap">
                 <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] font-bold font-display text-[11px] md:text-xs truncate"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[7px] font-bold font-display text-[11px] md:text-xs truncate"
                   style={{
                     background: 'rgba(255,90,78,0.14)',
                     color: '#ffd1cc',
@@ -719,30 +773,58 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                   <span className="text-[#ff5a4e]">♚</span>
                   <span className="truncate">{currentProb.pieceName}</span>
                 </span>
-                {/* Segmented Enemy HP Bar */}
+
+                <span
+                  className="px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0"
+                  style={{
+                    background: `${problemTypeBadge.color}1e`,
+                    borderColor: `${problemTypeBadge.color}55`,
+                    color: problemTypeBadge.color,
+                  }}
+                >
+                  {problemTypeBadge.label}
+                </span>
+
+                {battle.sourceType === 'photo_homework' && (
+                  <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#e6c36a]/16 border border-[#e6c36a]/40 text-[#fef08a] shrink-0">
+                    {arenaDomain.name} · 拍照题卷
+                  </span>
+                )}
+
+                {/* Diamond Progress Stepper */}
                 <div
-                  className="flex items-center gap-[3px] shrink-0"
-                  title={`剩余敌棋 ${Math.max(1, battle.totalProblems - battle.currentIndex)}/${battle.totalProblems}`}
+                  className="flex items-center gap-1.5 shrink-0 pl-0.5"
+                  title={`当前第 ${battle.currentIndex + 1} / ${battle.totalProblems} 题`}
                 >
                   {Array.from({ length: Math.min(8, battle.totalProblems) }).map((_, i) => {
-                    const remaining = battle.totalProblems - battle.currentIndex
-                    const alive = i < remaining
+                    const isClearedNode = i < battle.currentIndex
+                    const isCurrentNode = i === battle.currentIndex
                     return (
                       <span
                         key={i}
-                        className="block h-[5px] rounded-full transition-all duration-300"
-                        style={{
-                          width: battle.totalProblems > 5 ? '9px' : '13px',
-                          background: alive
-                            ? 'linear-gradient(90deg, #ff5a4e, #ff857a)'
-                            : 'rgba(63,224,238,0.3)',
-                          boxShadow: alive ? '0 0 6px rgba(255,90,78,0.55)' : 'none',
-                        }}
+                        className="block w-2 h-2 rotate-45 rounded-[2px] transition-all duration-300"
+                        style={
+                          isClearedNode
+                            ? {
+                                background: '#e6c36a',
+                                boxShadow: '0 0 6px rgba(230,195,106,0.65)',
+                              }
+                            : isCurrentNode
+                              ? {
+                                  background: '#3fe0ee',
+                                  boxShadow: '0 0 9px rgba(63,224,238,0.85)',
+                                  transform: 'scale(1.25)',
+                                }
+                              : {
+                                  background: 'rgba(148,179,209,0.25)',
+                                  border: '1px solid rgba(148,179,209,0.35)',
+                                }
+                        }
                       />
                     )
                   })}
-                  <span className="text-[10px] font-mono text-slate-400 ml-0.5">
-                    {Math.max(1, battle.totalProblems - battle.currentIndex)}/{battle.totalProblems}
+                  <span className="text-[10px] font-mono text-slate-300 ml-0.5">
+                    {battle.currentIndex + 1}/{battle.totalProblems}
                   </span>
                 </div>
                 {animatingAdvance && (
@@ -824,15 +906,20 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               </div>
             </div>
 
-            {/* Crisp HTML + KaTeX Problem Statement (Zero duplicated formula on mobile!) */}
+            {/* Elevated Problem Folio Stage (Clear Directive + Recessed Grid KaTeX Plate) */}
             <div className="space-y-1.5 md:space-y-2">
-              <div className="text-xs font-medium ui-text-secondary md:hidden">
-                {compactInstruction}
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-[#e6c36a] md:hidden">
+                  {compactInstruction}
+                </div>
+                <div className="hidden md:block text-[15px] font-bold font-display ui-text-primary leading-snug">
+                  {formatHumanMathText(currentProb.stem)}
+                </div>
+                <span className="hidden md:inline-block text-[10.5px] font-medium text-[#e6c36a] shrink-0">
+                  {compactInstruction}
+                </span>
               </div>
-              <div className="hidden md:block text-base font-semibold ui-text-primary leading-snug">
-                {formatHumanMathText(currentProb.stem)}
-              </div>
-              <div className="px-3 py-2 md:px-4 md:py-2.5 rounded-[10px] ui-elevated overflow-x-auto overflow-y-hidden no-scrollbar ui-text-primary text-sm md:text-base">
+              <div className="relative formula-stage px-3.5 py-2.5 md:px-5 md:py-3.5 rounded-[12px] overflow-x-auto overflow-y-hidden no-scrollbar ui-text-primary text-sm md:text-lg">
                 <MathLatex latex={displayFormulaLatex} displayMode />
               </div>
             </div>
@@ -886,13 +973,26 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             {/* Desktop Full Feedback Banner */}
             {feedbackBanner && (
               <div
-                className="hidden md:block p-3 rounded-[10px] text-xs space-y-1.5"
+                ref={feedbackDesktopRef}
+                className="hidden md:block p-3.5 rounded-[12px] text-xs space-y-1.5 border"
                 style={
                   feedbackBanner.kind === 'ok'
-                    ? { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
+                    ? {
+                        background: 'var(--semantic-ok-soft)',
+                        borderColor: 'rgba(52, 211, 153, 0.35)',
+                        color: 'var(--semantic-ok)',
+                      }
                     : feedbackBanner.kind === 'err'
-                      ? { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
-                      : { background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }
+                      ? {
+                          background: 'var(--semantic-err-soft)',
+                          borderColor: 'rgba(251, 113, 133, 0.38)',
+                          color: 'var(--semantic-err)',
+                        }
+                      : {
+                          background: 'var(--semantic-warn-soft)',
+                          borderColor: 'rgba(245, 192, 78, 0.35)',
+                          color: 'var(--semantic-warn)',
+                        }
                 }
               >
                 <div className="font-semibold">{feedbackBanner.title}</div>
@@ -1104,39 +1204,38 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
           )
         )}
 
-        {/* Mobile Floating Sheet: Tangent Calibrator OR Hints / Mistake Diagnosis / Reveal */}
+        {/* Mobile Floating Sheet (Anime.js Powered): Tangent Calibrator OR Hints / Mistake Diagnosis */}
         {mobileSheet && currentProb && (
-          <div
-            data-no-rubber="true"
-            className="md:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end"
-            onClick={() => setMobileSheet(null)}
+          <AnimatedModal
+            onClose={() => setMobileSheet(null)}
+            zIndexClass="z-50 md:hidden"
+            sheetOnMobile
+            panelClassName="force-dark obsidian-glass w-full max-h-[82dvh] rounded-t-[24px] p-4 flex flex-col gap-3 safe-bottom overflow-y-auto shadow-2xl border-t border-[#e6c36a]/30"
           >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="force-dark obsidian-glass w-full max-h-[80dvh] rounded-t-2xl p-4 flex flex-col gap-3 safe-bottom overflow-y-auto shadow-2xl"
-            >
-              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
-                <span className="text-xs font-semibold ui-text-primary flex items-center gap-1.5">
-                  {mobileSheet === 'tangent' ? (
-                    <>
-                      <Activity className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                      变化塔 · 切线校准器
-                    </>
-                  ) : (
-                    <>
-                      <HelpCircle className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                      错因反馈 · 提示与解析
-                    </>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setMobileSheet(null)}
-                  className="w-7 h-7 rounded-[8px] ui-elevated flex items-center justify-center ui-text-secondary cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+            {(requestClose) => (
+              <>
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
+                  <span className="text-xs font-semibold ui-text-primary flex items-center gap-1.5">
+                    {mobileSheet === 'tangent' ? (
+                      <>
+                        <Activity className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                        变化塔 · 切线校准器
+                      </>
+                    ) : (
+                      <>
+                        <HelpCircle className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                        错因反馈 · 提示与解析
+                      </>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={requestClose}
+                    className="w-7 h-7 rounded-[8px] ui-elevated flex items-center justify-center ui-text-secondary cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
 
               {mobileSheet === 'tangent' && currentProb.tangentData ? (
                 <TangentCalibrator data={currentProb.tangentData} preview={tangentPreview} />
@@ -1246,8 +1345,9 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                   )}
                 </div>
               )}
-            </div>
-          </div>
+              </>
+            )}
+          </AnimatedModal>
         )}
 
         {/* Skippable Opening Cutscene (World Boss Raid & 7-Act Axiom Campaign) */}
@@ -1321,6 +1421,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             onClose={() => setShowTextbook(false)}
           />
         )}
+      </div>
       </div>
     </RubberBandViewport>
   )

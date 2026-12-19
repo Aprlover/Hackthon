@@ -1,7 +1,7 @@
 import { Activity, CheckCircle2, Sparkles, Volume2, VolumeX, X } from 'lucide-react'
 import { useCallback, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { ARCADE_META } from '../data/arcadeMeta'
+import { AnimatedModal } from './AnimatedModal'
 import { gameSfx } from '../utils/miniGameAudio'
 import { saveCrossSubjectLab, type MiniGameWorldId } from '../utils/v5LearningStore'
 import { ArchitectureTrussGame } from './minigames/ArchitectureTrussGame'
@@ -50,16 +50,15 @@ export function DisciplineArcadeModal({ worldId, onClose, onCompleted, onSwitchT
     [worldId, meta.subject, meta.gameTitle, onCompleted],
   )
 
-  const modal = (
-    <div
-      data-no-rubber="true"
-      onClick={onClose}
-      className="fixed inset-0 z-[94] bg-[#030712]/82 backdrop-blur-md flex items-end md:items-center justify-center p-0 md:p-4"
+  return (
+    <AnimatedModal
+      onClose={onClose}
+      zIndexClass="z-[94]"
+      staggerMs={35}
+      panelClassName="force-dark w-full md:max-w-xl max-h-[94dvh] rounded-t-[24px] md:rounded-[24px] bg-[#09111f] text-slate-100 border border-[#e6c36a]/28 flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.85)] safe-bottom"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-xl max-h-[94dvh] rounded-t-[24px] md:rounded-[24px] bg-[#09111f] text-slate-100 border border-white/12 flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.8)] safe-bottom"
-      >
+      {(requestClose) => (
+        <>
         {/* Header */}
         <div
           className="shrink-0 px-4 py-3 border-b border-white/10 flex items-center justify-between gap-2"
@@ -115,7 +114,7 @@ export function DisciplineArcadeModal({ worldId, onClose, onCompleted, onSwitchT
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="关闭小游戏"
               className="w-8 h-8 rounded-[9px] bg-white/8 hover:bg-white/15 flex items-center justify-center text-slate-200 cursor-pointer"
             >
@@ -155,9 +154,8 @@ export function DisciplineArcadeModal({ worldId, onClose, onCompleted, onSwitchT
             </div>
           )}
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
-
-  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal
 }

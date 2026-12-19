@@ -137,7 +137,7 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
                   y1={y}
                   x2="356"
                   y2={y}
-                  stroke={isWarn ? '#e11d48' : 'rgba(128,136,152,0.22)'}
+                  stroke={isWarn ? 'var(--semantic-err)' : 'rgba(148,179,209,0.2)'}
                   strokeWidth={isWarn ? '1.2' : '1'}
                   strokeDasharray={isWarn ? '4 3' : undefined}
                 />
@@ -145,7 +145,7 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
                   x="31"
                   y={y + 3}
                   textAnchor="end"
-                  fill={isWarn ? '#e11d48' : 'var(--text-muted)'}
+                  fill={isWarn ? 'var(--semantic-err)' : 'var(--text-muted)'}
                   fontSize="9"
                   fontFamily="monospace"
                 >
@@ -156,7 +156,7 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
           })}
 
           {/* 60% Threshold Callout */}
-          <text x="354" y={thresholdY - 5} textAnchor="end" fill="#e11d48" fontSize="9.5" fontWeight="700">
+          <text x="354" y={thresholdY - 5} textAnchor="end" fill="var(--semantic-err)" fontSize="9.5" fontWeight="700">
             60% 遗忘警戒线
           </text>
 
@@ -187,12 +187,12 @@ export function EbbinghausCurveCard({ items, selectedEntryId, onSelectEntry }: P
           <path
             d={reinforcedPath}
             fill="none"
-            stroke="#c9a24a"
+            stroke="var(--relic)"
             strokeWidth="1.8"
             strokeDasharray="4 3"
             strokeLinecap="round"
           />
-          <text x="354" y={yForPct(92)} textAnchor="end" fill="#b8902f" fontSize="9.5" fontWeight="700">
+          <text x="354" y={yForPct(92)} textAnchor="end" fill="var(--relic)" fontSize="9.5" fontWeight="700">
             重燃 1 次可拉升至 80%+
           </text>
 

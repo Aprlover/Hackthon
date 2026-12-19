@@ -1,12 +1,12 @@
 import { Check, Compass, Plus, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import { AXIOMVERSE_DOMAINS } from '../data/axiomverseDomains'
 import {
   ALL_DISCIPLINE_WORLD_IDS,
   DEFAULT_SELECTED_WORLD_IDS,
   type SubjectSelectionPrefs,
 } from '../utils/v5LearningStore'
+import { AnimatedModal } from './AnimatedModal'
 
 interface Props {
   mode: 'onboarding' | 'edit'
@@ -60,16 +60,17 @@ export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }
     })
   }
 
-  const modal = (
-    <div
-      data-no-rubber="true"
-      onClick={mode === 'edit' ? onClose : undefined}
-      className="fixed inset-0 z-[96] bg-[#040812]/84 backdrop-blur-md flex items-end md:items-center justify-center p-0 md:p-4"
+  return (
+    <AnimatedModal
+      onClose={mode === 'edit' ? onClose : undefined}
+      closeOnBackdrop={mode === 'edit'}
+      closeOnEscape={mode === 'edit'}
+      zIndexClass="z-[96]"
+      staggerMs={26}
+      panelClassName="force-dark w-full md:max-w-lg max-h-[92dvh] rounded-t-[24px] md:rounded-[24px] border border-[#e6c36a]/35 bg-[#091120] text-slate-100 flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.75)] safe-bottom"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-lg max-h-[92dvh] rounded-t-[24px] md:rounded-[24px] border border-[#e6c36a]/35 bg-[#091120] text-slate-100 flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.75)] safe-bottom"
-      >
+      {(requestClose) => (
+        <>
         {/* Header */}
         <div
           className="shrink-0 px-4 pt-4 pb-3 border-b border-white/10"
@@ -94,7 +95,7 @@ export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }
             {mode === 'edit' && onClose && (
               <button
                 type="button"
-                onClick={onClose}
+                onClick={requestClose}
                 className="w-8 h-8 rounded-[10px] bg-white/8 hover:bg-white/15 flex items-center justify-center text-slate-300 cursor-pointer shrink-0"
                 aria-label="关闭学科设置"
               >
@@ -140,6 +141,7 @@ export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }
               return (
                 <button
                   key={d.worldId}
+                  data-anime-stagger
                   type="button"
                   onClick={() => toggleWorld(d.worldId)}
                   className="relative rounded-[14px] p-2.5 text-left border transition-all cursor-pointer active:scale-[0.97]"
@@ -311,9 +313,8 @@ export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }
             </span>
           </button>
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
-
-  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal
 }

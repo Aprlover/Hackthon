@@ -12,8 +12,9 @@ import {
   X,
 } from 'lucide-react'
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useAppTheme } from '../utils/theme'
 import { saveCrossSubjectLab } from '../utils/v5LearningStore'
+import { AnimatedModal } from './AnimatedModal'
 
 interface Props {
   worldId: 'elementia' | 'cybermatrix'
@@ -229,21 +230,30 @@ export function CrossSubjectLabModal({ worldId, onClose, onCompleted }: Props) {
     onCompleted?.()
   }
 
+  const { theme } = useAppTheme()
+  const isDark = theme === 'dark'
   const allPassed = isChem ? chemStep1Done && chemStep2Done : pyStep1Done && pyStep2Done
   const accent = isChem ? '#9333ea' : '#0891b2'
+  const accentText = isChem
+    ? isDark
+      ? '#c084fc'
+      : '#7e22ce'
+    : isDark
+      ? '#22d3ee'
+      : '#0e7490'
 
-  const modal = (
-    <div
-      data-no-rubber="true"
-      onClick={onClose}
-      className="fixed inset-0 z-[92] bg-black/72 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4"
+  return (
+    <AnimatedModal
+      onClose={onClose}
+      zIndexClass="z-[92]"
+      staggerMs={35}
+      panelClassName="w-full md:max-w-2xl max-h-[92dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--codex-line)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-2xl max-h-[92dvh] ui-surface rounded-t-2xl md:rounded-2xl flex flex-col overflow-hidden shadow-2xl safe-bottom"
-      >
+      {(requestClose) => (
+        <>
         {/* Header */}
         <div
+          data-anime-stagger
           className="shrink-0 px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2"
           style={{
             background: isChem
@@ -265,7 +275,7 @@ export function CrossSubjectLabModal({ worldId, onClose, onCompleted }: Props) {
                 </h2>
                 <span
                   className="px-1.5 py-0.5 rounded text-[10px] font-bold"
-                  style={{ background: `${accent}20`, color: accent }}
+                  style={{ background: `${accent}24`, color: accentText }}
                 >
                   跨学科统一协议原型
                 </span>
@@ -279,7 +289,8 @@ export function CrossSubjectLabModal({ worldId, onClose, onCompleted }: Props) {
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
+            aria-label="关闭跨学科微实验"
             className="w-8 h-8 rounded-[9px] ui-elevated flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
@@ -290,7 +301,7 @@ export function CrossSubjectLabModal({ worldId, onClose, onCompleted }: Props) {
         <div className="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
           {/* Lore Banner */}
           <div className="rounded-[12px] ui-elevated p-3 border border-[var(--border-subtle)] flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: accent }} />
+            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" style={{ color: accentText }} />
             <div className="space-y-0.5 leading-relaxed ui-text-secondary">
               <div className="font-bold ui-text-primary">
                 {isChem
@@ -343,7 +354,7 @@ export function CrossSubjectLabModal({ worldId, onClose, onCompleted }: Props) {
                           >
                             <Minus className="w-3 h-3" />
                           </button>
-                          <span className="w-6 text-center tabular-nums" style={{ color: accent }}>
+                          <span className="w-6 text-center tabular-nums font-bold" style={{ color: accentText }}>
                             {coef[item.k]}
                           </span>
                           <button
@@ -638,9 +649,9 @@ export function CrossSubjectLabModal({ worldId, onClose, onCompleted }: Props) {
               </div>
               <button
                 type="button"
-                onClick={onClose}
-                className="h-8 px-3.5 rounded-[9px] text-white font-semibold text-xs shrink-0 cursor-pointer"
-                style={{ background: 'var(--semantic-ok)' }}
+                onClick={requestClose}
+                className="h-8 px-3.5 rounded-[9px] font-semibold text-xs shrink-0 cursor-pointer"
+                style={{ background: 'var(--semantic-ok)', color: 'var(--accent-fg)' }}
               >
                 返回大陆
               </button>
@@ -651,9 +662,8 @@ export function CrossSubjectLabModal({ worldId, onClose, onCompleted }: Props) {
             说明：本模块采用纯确定性规则/断言引擎在本地实时校验（零大模型幻觉），用于验证《万象裂陆》多学科统一实证教学协议。
           </div>
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
-
-  return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal
 }

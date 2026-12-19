@@ -18,8 +18,8 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { api } from '../../api'
+import { AnimatedModal } from '../AnimatedModal'
 import { AXIOMVERSE_DOMAINS } from '../../data/axiomverseDomains'
 import { recordAchievementEvent } from '../../utils/achievementStore'
 import { parseCoursewareFile, type ParsedCoursewareResult } from '../../utils/coursewareParser'
@@ -247,19 +247,18 @@ export function CoursewareStudioModal({
       .catch(() => undefined)
   }
 
-  const node = (
-    <div
-      data-no-rubber="true"
-      className="fixed inset-0 z-[95] bg-black/70 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
-      onClick={() => {
+  return (
+    <AnimatedModal
+      onClose={() => {
         stopPodcast()
         onClose()
       }}
+      zIndexClass="z-[95]"
+      staggerMs={35}
+      panelClassName="w-full md:max-w-2xl max-h-[92dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--border-strong)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-2xl max-h-[92dvh] ui-surface rounded-t-[22px] md:rounded-[22px] flex flex-col overflow-hidden shadow-2xl safe-bottom"
-      >
+      {(requestClose) => (
+        <>
         {/* Header */}
         <div className="shrink-0 px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -280,10 +279,7 @@ export function CoursewareStudioModal({
           </div>
           <button
             type="button"
-            onClick={() => {
-              stopPodcast()
-              onClose()
-            }}
+            onClick={requestClose}
             aria-label="关闭课件精讲台"
             className="w-8 h-8 rounded-[9px] ui-elevated flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer shrink-0"
           >
@@ -626,8 +622,8 @@ export function CoursewareStudioModal({
                     >
                       <div className="font-bold text-[13px] ui-text-primary flex items-center gap-1.5">
                         <span
-                          className="w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 text-white"
-                          style={{ background: 'var(--accent)' }}
+                          className="w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shrink-0"
+                          style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
                         >
                           {idx + 1}
                         </span>
@@ -888,9 +884,8 @@ export function CoursewareStudioModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
-
-  return typeof document !== 'undefined' ? createPortal(node, document.body) : node
 }

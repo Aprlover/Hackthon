@@ -2,39 +2,41 @@ import { useCallback, useEffect, useState } from 'react'
 
 export type AppTheme = 'dark' | 'light'
 
-const THEME_KEY = 'axiom_theme_v2'
+/**
+ * v3 unified theme key: defaults to 'dark' (Abyssal Celestial Obsidian) so all 4 tabs
+ * (裂陆 / 典籍 / 茶馆 / 档案) share one seamless nocturnal starlight-gold visual world.
+ */
+const THEME_KEY = 'axiom_theme_v3'
 const THEME_EVENT = 'axiom-theme-change'
 
-function readStoredTheme(): AppTheme {
-  if (typeof window === 'undefined') return 'light'
-  const attr = document.documentElement.dataset.theme
+export function readStoredTheme(): AppTheme {
+  if (typeof window === 'undefined') return 'dark'
+  const attr = typeof document !== 'undefined' ? document.documentElement?.dataset?.theme : undefined
   if (attr === 'light' || attr === 'dark') return attr
   try {
-    return window.localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'
+    return window.localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
   } catch {
-    return 'light'
+    return 'dark'
   }
 }
 
 export function applyThemeToDom(next: AppTheme): void {
   if (typeof document === 'undefined') return
   const isLight = next === 'light'
-  const bg = isLight ? '#ffffff' : '#09090b'
-  const fg = isLight ? '#111318' : '#fafafa'
+  const bg = isLight ? '#f4f1ea' : '#060d17'
+  const fg = isLight ? '#141923' : '#f1f5f9'
   const root = document.documentElement
 
   root.dataset.theme = next
   root.classList.toggle('theme-light', isLight)
   root.classList.toggle('theme-dark', !isLight)
 
-  // "only light" explicitly opts out of mobile browser Auto-Dark forced color inversion!
   root.style.colorScheme = isLight ? 'only light' : 'dark'
   root.style.backgroundColor = bg
   root.style.color = fg
 
   if (document.body) {
     document.body.style.backgroundColor = bg
-    document.body.style.backgroundImage = 'none'
     document.body.style.color = fg
   }
 

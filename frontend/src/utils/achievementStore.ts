@@ -262,12 +262,21 @@ export const ACHIEVEMENT_CATALOG: AchievementDef[] = [
 ]
 
 type UnlockListener = (badge: AchievementDef) => void
+type ResetListener = () => void
 const listeners = new Set<UnlockListener>()
+const resetListeners = new Set<ResetListener>()
 
 export function subscribeAchievementUnlocks(fn: UnlockListener): () => void {
   listeners.add(fn)
   return () => {
     listeners.delete(fn)
+  }
+}
+
+export function subscribeAchievementReset(fn: ResetListener): () => void {
+  resetListeners.add(fn)
+  return () => {
+    resetListeners.delete(fn)
   }
 }
 
@@ -408,8 +417,13 @@ export interface AchievementSnapshotInput {
 
 /**
  * Synchronizes computed progress metrics from profile / local stores into achievements.
+ * Pass `{ silent: true }` during initial onboarding/reset sync so historical backend stats
+ * persist to the medal wall without spamming celebration toasts over onboarding or first map view.
  */
-export function syncComputedAchievements(snap: AchievementSnapshotInput): AchievementDef[] {
+export function syncComputedAchievements(
+  snap: AchievementSnapshotInput,
+  options?: { silent?: boolean },
+): AchievementDef[] {
   const state = loadAchievementState()
   const newlyUnlocked: AchievementDef[] = []
   const check = (id: string, val: number) => {
@@ -434,7 +448,9 @@ export function syncComputedAchievements(snap: AchievementSnapshotInput): Achiev
   check('teahouse_collector', snap.bookmarkedPostsCount)
 
   saveAchievementState(state)
-  newlyUnlocked.forEach(emitUnlock)
+  if (!options?.silent) {
+    newlyUnlocked.forEach(emitUnlock)
+  }
   return newlyUnlocked
 }
 
@@ -465,10 +481,18 @@ export function getUnlockedAchievements(state?: AchievementState): Array<Achieve
 }
 
 export function clearAchievementStore(): void {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.removeItem(STORAGE_KEY)
-  } catch {
-    // ignore
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY)
+    } catch {
+      // ignore
+    }
   }
+  resetListeners.forEach((fn) => {
+    try {
+      fn()
+    } catch {
+      // isolate listener errors
+    }
+  })
 }

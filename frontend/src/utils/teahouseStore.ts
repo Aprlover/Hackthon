@@ -56,6 +56,8 @@ export interface TeaHousePost {
   content: string
   formula?: string
   imageDataUrl?: string
+  /** 16:9 cover thumbnail for videos & forged games (uploaded or captured from video/game frame) */
+  coverDataUrl?: string
   /** External video URL (Bilibili BV/search/MP4) or backend stream */
   videoUrl?: string
   /** Extracted Bilibili BVID for inline embed preview */
@@ -154,6 +156,7 @@ const SEED_POSTS: TeaHousePost[] = [
       '如果你一直背公式却不懂为什么链式法则要相乘、为什么积分是面积，这期可视化动画 15 分钟彻底打通任督二脉！支持站内预览或一键跳转 B 站。',
     videoUrl: 'https://www.bilibili.com/video/BV1qW411N7FU',
     videoBvid: 'BV1qW411N7FU',
+    coverDataUrl: '/assets/bg_axiom_city.jpg',
     tags: ['3Blue1Brown', '可视化', '导数直觉'],
     likes: 92,
     bookmarks: 85,
@@ -202,6 +205,7 @@ const SEED_POSTS: TeaHousePost[] = [
     content:
       '写业务代码和刷机试题千万别用 if not x 判断空值，真零值 0 会被误杀！搭配视频里的分治排序可视化动画，一次搞懂复杂度差异。',
     videoUrl: 'https://search.bilibili.com/all?keyword=Python+%E7%AE%97%E6%B3%95+%E6%97%B6%E9%97%B4%E5%A4%8D%E6%9D%82%E5%BA%A6&order=stow',
+    coverDataUrl: '/assets/minigames/cybermatrix.jpg',
     tags: ['Python', 'is None', '时间复杂度'],
     likes: 47,
     bookmarks: 39,
@@ -247,6 +251,7 @@ const SEED_POSTS: TeaHousePost[] = [
       '四六级和考研阅读碰到 5 行长难句不要慌，先划出括号里的 that/which 修饰从句，剩下的主谓宾主干瞬间清晰！',
     videoUrl: 'https://www.bilibili.com/video/BV1XY411J7aG',
     videoBvid: 'BV1XY411J7aG',
+    coverDataUrl: '/assets/minigames/babel.jpg',
     tags: ['英语兔', '长难句', '定语从句'],
     likes: 56,
     bookmarks: 48,
@@ -310,6 +315,7 @@ function normalizePost(raw: Partial<TeaHousePost>): TeaHousePost {
     content: raw.content || '',
     formula: raw.formula,
     imageDataUrl: raw.imageDataUrl,
+    coverDataUrl: raw.coverDataUrl,
     videoUrl,
     videoBvid: raw.videoBvid || extractBilibiliBvid(videoUrl),
     localVideoId: raw.localVideoId,
@@ -383,7 +389,9 @@ export function saveTeaHousePosts(posts: TeaHousePost[]): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(persistable))
   } catch {
     try {
-      const compact = persistable.map((p, idx) => (idx > 6 ? { ...p, imageDataUrl: undefined } : p))
+      const compact = persistable.map((p, idx) =>
+        idx > 8 ? { ...p, imageDataUrl: undefined, coverDataUrl: p.coverDataUrl?.startsWith('data:') ? undefined : p.coverDataUrl } : p,
+      )
       localStorage.setItem(STORAGE_KEY, JSON.stringify(compact))
     } catch {
       // ignore

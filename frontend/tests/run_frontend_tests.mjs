@@ -483,6 +483,30 @@ await runTest('Achievements: >= 20 unique badges, single unlock emit, title equi
 
   achievements.clearAchievementStore()
   assert.equal(achievements.getUnlockedAchievements().length, 0)
+
+  // Silent sync persists historical metrics without emitting disruptive onboarding toasts
+  const silentEmitted = []
+  const unsubSilent = achievements.subscribeAchievementUnlocks((b) => silentEmitted.push(b.id))
+  const silentUnlocked = achievements.syncComputedAchievements(
+    {
+      solvedProblems: 12,
+      repairedMathActs: 2,
+      clearedMistakes: 3,
+      clearedCrossWorlds: 0,
+      physicsLabCount: 0,
+      continentUnified: false,
+      examGoalCount: 0,
+      checkInStreak: 0,
+      forgedGameCount: 0,
+      bookmarkedPostsCount: 0,
+    },
+    { silent: true },
+  )
+  unsubSilent()
+  assert.ok(silentUnlocked.length >= 2, 'Silent sync should still unlock qualifying historical badges')
+  assert.deepEqual(silentEmitted, [], 'Silent sync must NOT emit unlock toast events during onboarding/reset')
+  assert.ok(achievements.getUnlockedAchievements().length >= 2, 'Silent sync badges must persist in achievement store')
+  achievements.clearAchievementStore()
 })
 
 // 7. Courseware Summarizer + Real JSZip PPTX/DOCX XML structure validation
@@ -795,6 +819,342 @@ await runTest('Integration: archived courseware summary is immediately retrievab
   assert.equal(achievements.getUnlockedAchievements().length, 0)
   assert.equal(gameForge.loadForgedGames().length, 0)
   assert.equal(examGoals.getCheckInSummary().totalDays, 0)
+})
+
+// 9. Unified Abyssal Celestial Obsidian Theme, Anime.js Modals, TeaHouse Cover Capture & 9-Continent Backdrops
+const themeMod = await loadTsModule('utils/theme.ts')
+const coverMod = await loadTsModule('utils/coverCapture.ts')
+const domainsMod = await loadTsModule('data/axiomverseDomains.ts')
+
+await runTest('Unified Theme: defaults to Abyssal Obsidian dark across all 4 tabs & respects explicit light override', () => {
+  localStorage.clear()
+  assert.equal(themeMod.readStoredTheme(), 'dark', 'Default theme MUST be dark to eliminate black-to-white tab flash')
+  localStorage.setItem('axiom_theme_v3', 'light')
+  assert.equal(themeMod.readStoredTheme(), 'light', 'Explicit light preference must be respected')
+  localStorage.clear()
+
+  const html = fs.readFileSync(path.join(FRONTEND_ROOT, 'index.html'), 'utf8')
+  assert.ok(html.includes('data-theme="dark"'), 'index.html must boot in dark theme')
+  assert.ok(html.includes('#060d17'), 'index.html theme-color must match unified obsidian canvas')
+})
+
+await runTest('Continent Backdrops: all 9 disciplines map to real existing image assets on disk + safe fallback', () => {
+  const publicRoot = path.join(FRONTEND_ROOT, 'public')
+  for (const d of domainsMod.AXIOMVERSE_DOMAINS) {
+    const url = coverMod.getDomainBackdropUrl(d.worldId)
+    assert.ok(url.startsWith('/assets/'), `Invalid backdrop path for ${d.worldId}: ${url}`)
+    const diskPath = path.join(publicRoot, url.replace(/^\//, ''))
+    assert.ok(fs.existsSync(diskPath), `Missing continent backdrop image on disk for ${d.worldId}: ${diskPath}`)
+  }
+  assert.equal(coverMod.getDomainBackdropUrl('nonexistent_world'), coverMod.DOMAIN_BACKDROP_URLS.axiom)
+})
+
+await runTest('Cover Capture Guards: rejects unready <video> cleanly & returns null on empty canvas', () => {
+  assert.throws(
+    () => coverMod.captureVideoElementFrame({ readyState: 1, videoWidth: 0, videoHeight: 0 }),
+    /视频画面尚未加载就绪/,
+  )
+  assert.equal(coverMod.captureCanvasElementCover(null), null)
+  assert.equal(coverMod.captureCanvasElementCover({ width: 0, height: 0 }), null)
+})
+
+await runTest('TeaHouse Covers: seed videos ship with existing covers & user coverDataUrl persists cleanly', () => {
+  teahouse.clearTeaHouseUserCache()
+  const seeds = teahouse.loadTeaHousePosts()
+  const seedVideos = seeds.filter((p) => p.category === 'video')
+  assert.ok(seedVideos.length >= 3, 'Expected curated seed video posts')
+  const publicRoot = path.join(FRONTEND_ROOT, 'public')
+  for (const v of seedVideos) {
+    assert.ok(v.coverDataUrl, `Seed video ${v.id} must have a coverDataUrl`)
+    if (v.coverDataUrl.startsWith('/assets/')) {
+      assert.ok(fs.existsSync(path.join(publicRoot, v.coverDataUrl.replace(/^\//, ''))), `Missing seed cover ${v.coverDataUrl}`)
+    }
+  }
+
+  const customPost = {
+    id: 'cover-test-1',
+    author: '测试创作者',
+    worldId: 'cybermatrix',
+    topic: 'general',
+    category: 'game',
+    title: 'Python 终端实操封面测试',
+    content: '验证自制游戏标题与截取封面持久保存。',
+    coverDataUrl: 'data:image/jpeg;base64,TESTCOVER123',
+    likes: 500,
+    bookmarks: 500,
+    createdAt: '刚刚',
+    isMine: true,
+  }
+  teahouse.saveTeaHousePosts([customPost, ...seeds])
+  const reloaded = teahouse.loadTeaHousePosts()
+  assert.equal(reloaded[0].id, 'cover-test-1')
+  assert.equal(reloaded[0].coverDataUrl, 'data:image/jpeg;base64,TESTCOVER123')
+  teahouse.clearTeaHouseUserCache()
+})
+
+await runTest('Anime.js & Feature Wiring Audit: Anime.js modals, TeaHouse video/game frame capture, Continent homework & Prologue invite', () => {
+  const animeSrc = fs.readFileSync(path.join(SRC_ROOT, 'utils/animeMotion.ts'), 'utf8')
+  assert.ok(animeSrc.includes("from 'animejs'"), 'animeMotion.ts must import from animejs')
+  assert.ok(animeSrc.includes('spring(') && animeSrc.includes('stagger(') && animeSrc.includes('svg.createDrawable'))
+
+  const detailSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/DomainModals.tsx'), 'utf8')
+  assert.ok(detailSrc.includes('AnimatedModal') && detailSrc.includes('data-anime-draw') && detailSrc.includes('data-anime-crest') && detailSrc.includes('data-anime-stagger'))
+
+  const hwSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/HomeworkUploadModal.tsx'), 'utf8')
+  assert.ok(hwSrc.includes('getDomainBackdropUrl') && hwSrc.includes('AnimatedModal') && hwSrc.includes('formula-stage'))
+
+  const battleSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/BattleArenaView.tsx'), 'utf8')
+  assert.ok(battleSrc.includes('getDomainBackdropUrl') && battleSrc.includes('animateProblemCardTransition') && battleSrc.includes('formula-stage'))
+
+  const teaSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/TeaHouseView.tsx'), 'utf8')
+  assert.ok(teaSrc.includes('captureVideoElementFrame') && teaSrc.includes('compressCoverImageFile') && teaSrc.includes('CanvasDslPlayer'))
+
+  const wmSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/WorldMapView.tsx'), 'utf8')
+  assert.ok(wmSrc.includes('PrologueInvitationModal') && wmSrc.includes('animateTabEntrance'))
+})
+
+await runTest('Regression Guards: Modal Stack LIFO Escape, SVG Dash Preservation, Canvas Redraw, No Pure-White Modals, WCAG Contrast', () => {
+  const modalSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/AnimatedModal.tsx'), 'utf8')
+  assert.ok(modalSrc.includes('escapeStack') && modalSrc.includes('cancelCloseRef'), 'AnimatedModal must guard nested Escape & unmount close races')
+
+  const animeSrc = fs.readFileSync(path.join(SRC_ROOT, 'utils/animeMotion.ts'), 'utf8')
+  assert.ok(animeSrc.includes('dashedEls') && animeSrc.includes("getAttribute('stroke-dasharray')"), 'animeMotion must preserve dashed SVG strokes')
+
+  for (const modalFile of ['QrProjectionModal.tsx', 'MicroTextbookModal.tsx', 'CrossSubjectLabModal.tsx', 'MotionCalculusLabModal.tsx']) {
+    const src = fs.readFileSync(path.join(SRC_ROOT, 'components', modalFile), 'utf8')
+    assert.ok(src.includes('AnimatedModal'), `${modalFile} must use AnimatedModal`)
+  }
+  const qrSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/QrProjectionModal.tsx'), 'utf8')
+  assert.ok(!qrSrc.includes('rounded-2xl bg-white text-slate-900'), 'QrProjectionModal shell must use Celestial Obsidian, not pure white')
+
+  const hwSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/HomeworkUploadModal.tsx'), 'utf8')
+  assert.ok(hwSrc.includes('[imgSrc, redrawNonce, step]'), 'HomeworkUploadModal canvas useEffect must include step so 返回重拍 redraws photo')
+  assert.ok(!hwSrc.includes('capture="environment"'), 'HomeworkUploadModal file input must allow both camera and gallery selection')
+  assert.ok(hwSrc.includes('[1, 2, 3, 4, 5].map'), 'HomeworkUploadModal must render 5 difficulty stars')
+
+  const battleSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/BattleArenaView.tsx'), 'utf8')
+  assert.ok(!battleSrc.includes("transform: 'rotate(45deg) scale(1.22)'"), 'BattleArenaView active stepper must not double-rotate 45deg + 45deg = 90deg')
+
+  const dslSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/gameforge/CanvasDslPlayer.tsx'), 'utf8')
+  assert.ok(dslSrc.includes('onCaptureReady(null)'), 'CanvasDslPlayer must clear capture callback on unmount')
+
+  for (const file of ['StudyPlanView.tsx', 'TeacherDashboardModal.tsx', 'WorldMapView.tsx']) {
+    const src = fs.readFileSync(path.join(SRC_ROOT, 'components', file), 'utf8')
+    assert.ok(!src.includes("background: 'var(--accent)', color: '#ffffff'"), `${file} must use var(--accent-fg) instead of low-contrast white on cyan`)
+  }
+})
+
+await runTest('Cover Capture & Poster Safe-Zone: full-HUD contain framing + zero canvas text in bottom HTML overlay zone', () => {
+  // 1) Pure geometric math checks across 16:10, 4:3, 16:9, and narrow mobile canvases
+  for (const [sw, sh] of [
+    [640, 400], // 16:10 CanvasDslPlayer
+    [400, 300], // 4:3 taller canvas
+    [320, 200], // narrow mobile 16:10
+    [640, 360], // native 16:9
+  ]) {
+    const r = coverMod.computeContainFrameRect(sw, sh, 640, 360, 4)
+    assert.ok(r.dx >= 4 && r.dx + r.dw <= 636, `Horizontal bounds violated for ${sw}x${sh}: ${JSON.stringify(r)}`)
+    assert.ok(r.dy >= 4 && r.dy + r.dh <= 356, `Vertical bounds violated for ${sw}x${sh}: ${JSON.stringify(r)}`)
+    const srcRatio = sw / sh
+    const dstRatio = r.dw / r.dh
+    assert.ok(Math.abs(srcRatio - dstRatio) < 0.02, `Aspect distortion for ${sw}x${sh}: ${srcRatio} vs ${dstRatio}`)
+  }
+
+  // 2) Instrument mock 2D canvas to execute synthesizeGameCoverCanvas, synthesizeVideoCardCover & captureCanvasElementCover
+  const prevDocument = globalThis.document
+  const recordedFillTexts = []
+  const recordedDrawImages = []
+  const makeMockCtx = () => {
+    const ctx = {
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      font: '',
+      textAlign: 'left',
+      globalAlpha: 1,
+      save: () => {},
+      restore: () => {},
+      fillRect: () => {},
+      strokeRect: () => {},
+      beginPath: () => {},
+      closePath: () => {},
+      moveTo: () => {},
+      lineTo: () => {},
+      arc: () => {},
+      roundRect: () => {},
+      fill: () => {},
+      stroke: () => {},
+      setLineDash: () => {},
+      createLinearGradient: () => ({ addColorStop: () => {} }),
+      createRadialGradient: () => ({ addColorStop: () => {} }),
+      measureText: (txt) => {
+        const s = String(txt)
+        const fontSizeMatch = String(ctx.font).match(/(\d+(?:\.\d+)?)px/)
+        const px = fontSizeMatch ? Number(fontSizeMatch[1]) : 12
+        let w = 0
+        for (const ch of Array.from(s)) {
+          w += /[\u4e00-\u9fa5\u3000-\u303f\uff00-\uffef]/.test(ch) ? px : px * 0.58
+        }
+        return { width: w }
+      },
+      fillText: (text, x, y) => {
+        const w = ctx.measureText(text).width
+        const left = ctx.textAlign === 'center' ? x - w / 2 : x
+        recordedFillTexts.push({ text: String(text), x: left, right: left + w, y })
+      },
+      drawImage: (...args) => recordedDrawImages.push(args),
+    }
+    return ctx
+  }
+  globalThis.document = {
+    createElement: (tag) => {
+      assert.equal(tag, 'canvas')
+      return {
+        width: 0,
+        height: 0,
+        getContext: () => makeMockCtx(),
+        toDataURL: () => 'data:image/jpeg;base64,MOCKCOVER',
+      }
+    },
+  }
+
+  try {
+    // Live game canvas capture (16:10 -> 16:9) MUST draw full uncropped 0..400 height
+    const mockGameCanvas = { width: 640, height: 400 }
+    const shot = coverMod.captureCanvasElementCover(mockGameCanvas, 640, 360)
+    assert.equal(shot, 'data:image/jpeg;base64,MOCKCOVER')
+    const fullHudDraw = recordedDrawImages.find(
+      (args) => args[0] === mockGameCanvas && args[1] === 0 && args[2] === 0 && args[3] === 640 && args[4] === 400,
+    )
+    assert.ok(fullHudDraw, 'captureCanvasElementCover must draw full uncropped 0..400 height so top HUD is never cropped')
+
+    const centerBox = coverMod.POSTER_CENTER_BUTTON_SAFE_BOX
+    const assertClearOfSafeZones = (label, calls) => {
+      for (const call of calls) {
+        assert.ok(
+          call.y < coverMod.POSTER_BOTTOM_SAFE_ZONE_Y,
+          `${label} drew text "${call.text}" at y=${call.y} inside bottom safe zone >= ${coverMod.POSTER_BOTTOM_SAFE_ZONE_Y}`,
+        )
+        const hitsCenterX = call.right > centerBox.xMin && call.x < centerBox.xMax
+        const hitsCenterY = call.y > centerBox.yMin && call.y - 16 < centerBox.yMax
+        assert.ok(
+          !(hitsCenterX && hitsCenterY),
+          `${label} drew text "${call.text}" (${Math.round(call.x)}..${Math.round(call.right)}, y=${call.y}) inside center Play-button safe box ${JSON.stringify(centerBox)}`,
+        )
+      }
+    }
+
+    // Synthesized game posters across all 3 schematic branches MUST keep clear of BOTH bottom overlay & center launch button
+    for (const templateId of ['terminal_lab', 'param_balance', 'order_duel']) {
+      recordedFillTexts.length = 0
+      const sample = gameForge.compileDeterministicGame({
+        topicPrompt: 'Python print() 打印格式实战长标题测试',
+        worldId: 'cybermatrix',
+        subject: 'Python',
+        templateId,
+        artStyle: 'cyber_neon',
+        difficulty: 'standard',
+      })
+      const out = coverMod.synthesizeGameCoverCanvas(sample)
+      assert.equal(out, 'data:image/jpeg;base64,MOCKCOVER')
+      assert.ok(recordedFillTexts.length > 0)
+      assertClearOfSafeZones(`Game cover (${templateId})`, recordedFillTexts)
+      for (const call of recordedFillTexts) {
+        assert.ok(!call.text.includes('弈理茶馆可玩作品'), 'Legacy colliding bottom footer text must be removed')
+      }
+    }
+
+    // Synthesized video poster with long title + long subtitle MUST keep clear of BOTH bottom overlay & center Play button
+    recordedFillTexts.length = 0
+    const vidOut = coverMod.synthesizeVideoCardCover({
+      title: '微积分链式求导与隐函数求导核心防漏乘精讲视频教程',
+      worldId: 'axiom',
+      videoBvid: 'BV1qW411N7FU',
+      subtitle: '这是用来测试多行副标题绝对不会延伸到下方 HTML 封面预览标题遮罩层或中间播放按钮的边界测试文案',
+    })
+    assert.equal(vidOut, 'data:image/jpeg;base64,MOCKCOVER')
+    assert.ok(recordedFillTexts.length > 0)
+    assertClearOfSafeZones('Video cover', recordedFillTexts)
+    for (const call of recordedFillTexts) {
+      assert.ok(!call.text.includes('高分精讲视频封面'), 'Legacy colliding bottom footer text must be removed')
+    }
+  } finally {
+    if (prevDocument === undefined) delete globalThis.document
+    else globalThis.document = prevDocument
+  }
+})
+
+await runTest('Round 2 Visual & UX Regression Guards: TeaHouse Toast/Tabs, Battle Backdrop, Onboarding Toast Defer & Mobile CTAs', () => {
+  const teaSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/TeaHouseView.tsx'), 'utf8')
+  assert.ok(!teaSrc.includes('fixed top-16 left-1/2'), 'TeaHouse toast must not sit at top-16 over Publish modal header')
+  assert.ok(!teaSrc.includes('aspect-[16/9] max-h-[230px]'), 'TeaHouse media cards must keep true uncropped 16:9 aspect ratio on desktop')
+  assert.ok(teaSrc.includes('createPortal(toastPortalNode, document.body)'), 'TeaHouse toast should portal cleanly to document.body')
+  assert.ok(teaSrc.includes('if (composeCategory === c.id) return') && teaSrc.includes("setContent('')"), 'Switching compose category tabs must clear stale content')
+  const placeholderMatch = teaSrc.match(/placeholder="(粘贴 B 站[^"]+)"/)
+  assert.ok(placeholderMatch && placeholderMatch[1].length <= 28, `Video URL placeholder too long for mobile: ${placeholderMatch?.[1]}`)
+
+  const battleSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/BattleArenaView.tsx'), 'utf8')
+  assert.ok(!battleSrc.includes('opacity-20 scale-105 blur-[3px]'), 'BattleArenaView backdrop must remain visibly legible, not crushed by opacity-20 + blur')
+  assert.ok(!battleSrc.includes('rgba(4, 8, 15, 0.96)'), 'BattleArenaView vignette must not crush continent scenery to 96% opaque black')
+
+  const toastSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/achievements/AchievementToast.tsx'), 'utf8')
+  assert.ok(toastSrc.includes('suppressed = false') && toastSrc.includes('if (suppressed || !active) return null'), 'AchievementToast must support defer/suppress during onboarding')
+
+  const wmSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/WorldMapView.tsx'), 'utf8')
+  assert.ok(wmSrc.includes('<AchievementToast suppressed={suppressAchievementToast} />'), 'WorldMapView must suppress AchievementToast during onboarding/prologue')
+  assert.ok(wmSrc.includes('!subjectPrefs.hasCompletedOnboarding') && wmSrc.includes('showPrologueInvite'), 'suppressAchievementToast must cover SubjectSelection & PrologueInvitation')
+  assert.ok(wmSrc.includes('sm:hidden">踏入「{activeDomain.name}」 →'), 'Atlas mobile Axiom CTA must stay concise without mid-title ellipsis')
+  assert.ok(wmSrc.includes('sm:hidden">开启{activeDomain.subject}实证挑战 →'), 'Atlas mobile discipline CTA must stay concise without mid-title ellipsis')
+
+  const proSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/PrologueInvitationModal.tsx'), 'utf8')
+  assert.ok(!proSrc.includes('跳过序章，直接踏入万象裂陆（可随时在右上角「剧情」观看）'), 'Prologue secondary button must not wrap an orphan character on 390px mobile')
+  assert.ok(proSrc.includes('暂不观看，直接踏入万象裂陆') && proSrc.includes('whitespace-nowrap'), 'Prologue secondary CTA must be single-line concise with clean hint below')
+})
+
+await runTest('Round 2 Review Hardening: Light-Mode .force-dark .formula-stage, Achievement Reset Flush, WebM Duration Guard & Title Dedup', () => {
+  // 1) Light-mode .force-dark .formula-stage contrast protection
+  const cssSrc = fs.readFileSync(path.join(SRC_ROOT, 'index.css'), 'utf8')
+  assert.ok(
+    cssSrc.includes('html.theme-light .force-dark .formula-stage'),
+    'index.css must keep .formula-stage dark inside .force-dark views even when Light Mode is active',
+  )
+
+  // 2) Achievement reset listener flushes queued toasts on clearAchievementStore()
+  let resetCalls = 0
+  const unsubReset = achievements.subscribeAchievementReset(() => {
+    resetCalls++
+  })
+  achievements.clearAchievementStore()
+  unsubReset()
+  assert.equal(resetCalls, 1, 'clearAchievementStore() must notify reset listeners to flush pending toasts')
+
+  // 3) GameForge sample prompt deduplicates redundant leading subject ("Python · print() 打印的用法", not "Python · Python 中 print() 打")
+  const compiledSample = gameForge.compileDeterministicGame({
+    topicPrompt: gameForge.SAMPLE_FORGE_PROMPTS[0].prompt,
+    worldId: 'cybermatrix',
+    subject: 'Python',
+    templateId: 'terminal_lab',
+    artStyle: 'cyber_neon',
+    difficulty: 'standard',
+  })
+  assert.equal(compiledSample.title, '《Python · print() 打印的用法》')
+
+  // 4) TeaHouse modal-aware toast, single search clear button, non-finite WebM duration guard & auto-cover cleanup
+  const teaSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/TeaHouseView.tsx'), 'utf8')
+  assert.ok(teaSrc.includes('hasOpenModal') && teaSrc.includes('bottom-[calc(86px_+_env(safe-area-inset-bottom,0px))]'), 'TeaHouse mobile feed toast must sit above bottom nav instead of overlapping top app header')
+  assert.ok(!teaSrc.includes('type="search"'), 'TeaHouse search input must not trigger duplicate native webkit clear X')
+  assert.ok(teaSrc.includes('Number.isFinite(v.duration)') && teaSrc.includes('onDurationChange'), 'TeaHouse local video preview must guard non-finite WebM duration')
+  assert.ok(teaSrc.includes("if (prevOrigin === 'auto')"), 'Removing local video must clear stale auto-captured thumbnail')
+
+  // 5) WorldMapView initial hydration silent sync, map navigation on onSkipToMap, and Profile toast visibility across tabs
+  const wmSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/WorldMapView.tsx'), 'utf8')
+  assert.ok(wmSrc.includes('hasHydratedAchievementsRef'), 'WorldMapView must silently hydrate initial backend achievements without spamming toasts')
+  assert.ok(wmSrc.includes('onSkipToMap={() => {') && wmSrc.includes("setActiveTab('map')"), 'Skipping prologue after cache reset must navigate back to the Shattered Continent map')
+  assert.ok(wmSrc.includes('aria-label="关闭档案提示"'), 'Profile toast must render at top of Profile view so Overview export feedback is visible')
+
+  // 6) CrossSubjectLabModal dark-mode accessible purple contrast
+  const crossSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/CrossSubjectLabModal.tsx'), 'utf8')
+  assert.ok(crossSrc.includes('#c084fc') && crossSrc.includes('useAppTheme'), 'CrossSubjectLabModal must use bright #c084fc accent text in dark mode for WCAG legibility')
 })
 
 // Clean up tmp dir

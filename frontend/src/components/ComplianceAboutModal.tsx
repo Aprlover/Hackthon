@@ -1,5 +1,5 @@
 import { CheckCircle2, Code2, Compass, Cpu, ShieldCheck, X } from 'lucide-react'
-import { createPortal } from 'react-dom'
+import { AnimatedModal } from './AnimatedModal'
 
 interface Props {
   onClose: () => void
@@ -36,28 +36,28 @@ const OPEN_SOURCE_LIST = [
   { name: 'JSZip', license: 'MIT / GPLv3 (MIT 选用)', role: '浏览器端本地解析 .pptx / .docx 课件文本结构' },
   { name: 'pdfjs-dist (PDF.js)', license: 'Apache-2.0', role: '本地打包 Worker 离线解析 .pdf 课件文本，零外链 CDN' },
   { name: 'FastAPI & Pydantic & SymPy', license: 'MIT / BSD-3-Clause', role: '后端契约校验与零幻觉符号计算核心' },
+  { name: 'Anime.js v5', license: 'MIT', role: '详情弹窗物理弹簧、星盘线绘与交互微动效' },
   { name: 'Lucide Icons & qrcode', license: 'ISC / MIT', role: '线性图标系统与离线 SVG 二维码' },
 ]
 
 export function ComplianceAboutModal({ onClose }: Props) {
-  const node = (
-    <div
-      data-no-rubber="true"
-      className="fixed inset-0 z-[95] bg-black/65 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
-      onClick={onClose}
+  return (
+    <AnimatedModal
+      onClose={onClose}
+      zIndexClass="z-[95]"
+      staggerMs={38}
+      panelClassName="w-full md:max-w-xl max-h-[88dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--border-strong)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-xl max-h-[88dvh] ui-surface rounded-t-2xl md:rounded-2xl flex flex-col overflow-hidden shadow-2xl safe-bottom"
-      >
+      {(requestClose) => (
+        <>
         <div className="shrink-0 px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4" style={{ color: 'var(--semantic-ok)' }} />
-            <h2 className="text-sm md:text-base font-bold ui-text-primary">合规边界、原型说明与开源许可</h2>
+            <h2 className="text-sm md:text-base font-bold font-display ui-text-primary">合规边界、原型说明与开源许可</h2>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             className="w-8 h-8 rounded-[9px] ui-elevated flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -158,9 +158,8 @@ export function ComplianceAboutModal({ onClose }: Props) {
             </div>
           </div>
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
-
-  return typeof document !== 'undefined' ? createPortal(node, document.body) : node
 }

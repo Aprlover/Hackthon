@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   BookOpen,
+  Camera,
   Check,
   Code2,
   Coffee,
@@ -8,6 +9,7 @@ import {
   Copy,
   Download,
   Gamepad2,
+  Image as ImageIcon,
   KeyRound,
   MapPinPlus,
   Play,
@@ -20,13 +22,13 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { api } from '../../api'
 import { AXIOMVERSE_DOMAINS } from '../../data/axiomverseDomains'
 import type { UnchartedFrontierSpot } from '../../data/storyScripts'
 import type { WrongNotebookItem } from '../../types'
 import { recordAchievementEvent } from '../../utils/achievementStore'
 import { isByoAiReady, loadByoAiConfig, saveByoAiConfig } from '../../utils/aiClientConfig'
+import { compressCoverImageFile, getDomainBackdropUrl, synthesizeGameCoverCanvas } from '../../utils/coverCapture'
 import { loadSavedCoursewareArtifacts } from '../../utils/coursewareSummarizer'
 import {
   GAME_ART_STYLE_META,
@@ -55,6 +57,7 @@ import {
   saveTeaHousePosts,
   sortTeaHousePostsByHeat,
 } from '../../utils/teahouseStore'
+import { AnimatedModal } from '../AnimatedModal'
 import { CanvasDslPlayer } from './CanvasDslPlayer'
 
 interface Props {
@@ -114,6 +117,15 @@ export function GameForgeModal({
   const [newRuleRight, setNewRuleRight] = useState('')
   const [newRuleWinner, setNewRuleWinner] = useState<'left' | 'right'>('left')
   const sandboxIframeRef = useRef<HTMLIFrameElement | null>(null)
+  const captureCanvasFnRef = useRef<(() => string | null) | null>(null)
+  const publishCoverFileRef = useRef<HTMLInputElement | null>(null)
+  const publishDrawerRef = useRef<HTMLDivElement | null>(null)
+
+  // TeaHouse Publish Title & Cover Composer Drawer
+  const [showPublishCard, setShowPublishCard] = useState(false)
+  const [publishTitle, setPublishTitle] = useState('')
+  const [publishCover, setPublishCover] = useState<string>('')
+  const [uploadingCover, setUploadingCover] = useState(false)
 
   // Quick Inline BYO AI Config Drawer (Zero hunting in Profile!)
   const [showAiKeyDrawer, setShowAiKeyDrawer] = useState(false)
@@ -333,8 +345,63 @@ export function GameForgeModal({
     }
   }
 
-  const handlePublishToTeaHouse = (game: ForgedGameItem) => {
-    const code = encodeGameForgeCode(game)
+  const handleOpenPublishDrawer = (game: ForgedGameItem) => {
+    const cleanTitle = game.title.replace(/^《|》$/g, '')
+    setPublishTitle(cleanTitle)
+    const liveShot = engineView === 'canvas_dsl' ? captureCanvasFnRef.current?.() : null
+    const initialCover = liveShot || game.coverDataUrl || synthesizeGameCoverCanvas(game, cleanTitle)
+    setPublishCover(initialCover)
+    setShowPublishCard(true)
+    window.requestAnimationFrame(() => {
+      publishDrawerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    })
+  }
+
+  const handleCaptureGameFrame = () => {
+    if (!activeGame) return
+    const liveShot = engineView === 'canvas_dsl' ? captureCanvasFnRef.current?.() : null
+    if (liveShot) {
+      setPublishCover(liveShot)
+      gameSfx.playTap(720)
+      showToast('📸 已截取当前实时游戏画布作为封面！')
+      return
+    }
+    const poster = synthesizeGameCoverCanvas(activeGame, publishTitle || activeGame.title)
+    if (poster) {
+      setPublishCover(poster)
+      gameSfx.playTap(660)
+      showToast('✨ 已生成高颜值游戏实景海报封面（也可切换引擎 A 截取实时画布或上传图片）')
+    }
+  }
+
+  const handleUploadPublishCover = async (file?: File) => {
+    if (!file) return
+    setUploadingCover(true)
+    try {
+      const dataUrl = await compressCoverImageFile(file)
+      setPublishCover(dataUrl)
+      gameSfx.playTap(680)
+      showToast('✅ 自定义封面已裁剪为 16:9 高清比例！')
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : '封面上传失败')
+    } finally {
+      setUploadingCover(false)
+    }
+  }
+
+  const handlePublishToTeaHouse = (game: ForgedGameItem, customTitle?: string, customCover?: string) => {
+    const finalTitle = (customTitle || game.title).trim().slice(0, 50)
+    const finalCover =
+      customCover ||
+      game.coverDataUrl ||
+      (engineView === 'canvas_dsl' ? captureCanvasFnRef.current?.() : null) ||
+      synthesizeGameCoverCanvas(game, finalTitle)
+    const updatedGame: ForgedGameItem = { ...game, coverDataUrl: finalCover || game.coverDataUrl }
+    saveForgedGame(updatedGame)
+    setActiveGame(updatedGame)
+    setLibrary(loadForgedGames())
+
+    const code = encodeGameForgeCode(updatedGame)
     const existing = loadTeaHousePosts()
     const now = new Date()
     const hh = String(now.getHours()).padStart(2, '0')
@@ -343,13 +410,14 @@ export function GameForgeModal({
     const postPayload = {
       id: localId,
       author: loadTeaHouseNickname() || '万象造物学徒',
-      worldId: game.worldId,
+      worldId: updatedGame.worldId,
       topic: 'general' as const,
       category: 'game' as const,
-      title: `【自制学科游戏】${game.title}`,
-      content: `我在「万象游戏工坊」把「${truncateCleanly(game.topicPrompt, 44) || game.title}」做成了可玩小游戏！规则：${game.dslSpec.objective} 点击下方「立即试玩」直接开玩！`,
+      title: finalTitle,
+      content: `我在「万象游戏工坊」把「${truncateCleanly(updatedGame.topicPrompt, 44) || finalTitle}」做成了可玩小游戏！规则：${updatedGame.dslSpec.objective} 点击封面即可直接开玩！`,
+      coverDataUrl: finalCover || undefined,
       gameCode: code,
-      tags: [game.subject, '自制游戏', '边玩边学'],
+      tags: [updatedGame.subject, '自制游戏', '边玩边学'],
       likes: 1,
       bookmarks: 1,
       likedByMe: true,
@@ -361,8 +429,9 @@ export function GameForgeModal({
     saveTeaHousePosts(next)
     recordAchievementEvent('teahouse_posted', 1)
     onLibraryChanged?.()
+    setShowPublishCard(false)
     gameSfx.playVictory()
-    showToast('✅ 已一键发布到「弈理茶馆 → 自制游戏」专区！')
+    showToast('✅ 已带封面与标题发布到「弈理茶馆 → 自制游戏」！')
 
     // Best-effort sync to Backend Teammate B `/api/teahouse/posts` with graceful offline fallback
     void api
@@ -391,6 +460,7 @@ export function GameForgeModal({
       saveForgedGame(imported)
       setLibrary(loadForgedGames())
       setActiveGame(imported)
+      setShowPublishCard(false)
       setEngineView('canvas_dsl')
       setTab('create')
       setStep(3)
@@ -402,16 +472,15 @@ export function GameForgeModal({
     }
   }
 
-  const modalNode = (
-    <div
-      data-no-rubber="true"
-      className="fixed inset-0 z-[94] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-      onClick={onClose}
+  return (
+    <AnimatedModal
+      onClose={onClose}
+      zIndexClass="z-[94]"
+      staggerMs={35}
+      panelClassName="force-dark obsidian-glass w-full sm:max-w-2xl rounded-t-[24px] sm:rounded-[24px] flex flex-col max-h-[92dvh] overflow-hidden shadow-2xl border border-[#e6c36a]/28 safe-bottom"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="force-dark obsidian-glass w-full sm:max-w-2xl rounded-t-[24px] sm:rounded-[24px] flex flex-col max-h-[92dvh] overflow-hidden shadow-2xl safe-bottom"
-      >
+      {(requestClose) => (
+        <>
         {/* Header */}
         <div className="shrink-0 px-4 py-3.5 border-b border-cyan-300/18 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -455,7 +524,7 @@ export function GameForgeModal({
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="关闭万象游戏工坊"
               className="w-8 h-8 rounded-[9px] bg-white/8 hover:bg-white/15 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
             >
@@ -529,7 +598,10 @@ export function GameForgeModal({
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id)
+                setShowPublishCard(false)
+              }}
               className={`h-8 px-3 rounded-[9px] text-[11px] font-bold flex items-center gap-1 cursor-pointer transition border ${
                 tab === t.id
                   ? 'bg-cyan-500/22 border-cyan-400/60 text-cyan-100'
@@ -541,25 +613,27 @@ export function GameForgeModal({
           ))}
         </div>
 
+        {/* Pinned Toast Banner (always visible even when scrolled down to Publish Drawer!) */}
+        {toast && (
+          <div className="shrink-0 mx-4 mt-2.5 rounded-[10px] px-3 py-2 text-[11px] font-semibold bg-emerald-500/18 border border-emerald-400/45 text-emerald-100 flex items-center justify-between gap-2 shadow-lg">
+            <span>{toast}</span>
+            {toast.includes('茶馆') && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onGoTeaHouse()
+                }}
+                className="underline font-bold cursor-pointer shrink-0 text-[#fef08a]"
+              >
+                去茶馆查看 →
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
-          {toast && (
-            <div className="rounded-[10px] px-3 py-2 text-[11px] font-semibold bg-emerald-500/18 border border-emerald-400/40 text-emerald-200 flex items-center justify-between gap-2">
-              <span>{toast}</span>
-              {toast.includes('茶馆') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose()
-                    onGoTeaHouse()
-                  }}
-                  className="underline font-bold cursor-pointer shrink-0"
-                >
-                  去茶馆查看 →
-                </button>
-              )}
-            </div>
-          )}
 
           {tab === 'create' && (
             <>
@@ -924,6 +998,9 @@ export function GameForgeModal({
                   ) : engineView === 'canvas_dsl' ? (
                     <CanvasDslPlayer
                       game={activeGame}
+                      onCaptureReady={(fn) => {
+                        captureCanvasFnRef.current = fn
+                      }}
                       onFinish={(score, maxScore, summary) => {
                         setSandboxScoreMsg(`★ 试玩战绩：${score}/${maxScore} 分 · ${summary}`)
                         const updated: ForgedGameItem = {
@@ -1119,13 +1196,111 @@ export function GameForgeModal({
                     </button>
                     <button
                       type="button"
-                      onClick={() => handlePublishToTeaHouse(activeGame)}
+                      onClick={() => handleOpenPublishDrawer(activeGame)}
                       className="h-9 px-2.5 rounded-[10px] order-cta text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                     >
                       <Coffee className="w-3.5 h-3.5" />
                       发布到茶馆
                     </button>
                   </div>
+
+                  {/* TeaHouse Cover & Title Confirmation Drawer */}
+                  {showPublishCard && (
+                    <div
+                      ref={publishDrawerRef}
+                      className="rounded-[15px] p-3.5 border border-[#e6c36a]/45 bg-[#091525]/95 space-y-3 shadow-xl"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold font-display text-[#fef08a] flex items-center gap-1.5">
+                          <ImageIcon className="w-3.5 h-3.5 text-[#e6c36a]" />
+                          发布到茶馆 · 设置游戏标题与封面
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowPublishCard(false)}
+                          className="p-1 rounded-full text-slate-400 hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-semibold text-slate-300">游戏展示标题 *</label>
+                        <input
+                          type="text"
+                          value={publishTitle}
+                          onChange={(e) => setPublishTitle(e.target.value)}
+                          maxLength={50}
+                          placeholder="为你的自制学习游戏起一个吸睛标题"
+                          className="w-full px-3 py-2 rounded-[9px] ui-input text-xs"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-slate-300">游戏封面预览 (16:9)</span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleCaptureGameFrame}
+                              className="h-7 px-2.5 rounded-[8px] bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/45 text-cyan-100 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Camera className="w-3 h-3" />
+                              截取当前画面
+                            </button>
+                            <input
+                              ref={publishCoverFileRef}
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                void handleUploadPublishCover(e.target.files?.[0])
+                                e.target.value = ''
+                              }}
+                            />
+                            <button
+                              type="button"
+                              disabled={uploadingCover}
+                              onClick={() => publishCoverFileRef.current?.click()}
+                              className="h-7 px-2.5 rounded-[8px] bg-white/10 hover:bg-white/16 border border-white/15 text-slate-100 text-[10.5px] font-semibold flex items-center gap-1 cursor-pointer"
+                            >
+                              <ImageIcon className="w-3 h-3 text-[#e6c36a]" />
+                              {uploadingCover ? '处理中...' : '上传封面'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {publishCover && (
+                          <div className="relative w-full aspect-video rounded-[12px] overflow-hidden border border-[#e6c36a]/35 bg-black">
+                            <img src={publishCover} alt="游戏封面预览" className="w-full h-full object-cover" />
+                            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-3 py-2">
+                              <div className="text-xs font-bold text-white truncate">
+                                {publishTitle.trim() || activeGame.title}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowPublishCard(false)}
+                          className="h-8 px-3 rounded-[9px] bg-white/8 text-slate-300 text-xs font-medium cursor-pointer"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!publishTitle.trim()}
+                          onClick={() => handlePublishToTeaHouse(activeGame, publishTitle, publishCover)}
+                          className="h-8 px-4 rounded-[9px] order-cta text-xs font-bold cursor-pointer disabled:opacity-45"
+                        >
+                          确认带封面发布 →
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </>
@@ -1177,17 +1352,24 @@ export function GameForgeModal({
                   {library.map((g) => (
                     <div
                       key={g.id}
-                      className="rounded-[13px] bg-white/5 border border-white/12 p-3 flex items-center justify-between gap-2"
+                      className="rounded-[13px] bg-white/5 border border-white/12 p-2.5 flex items-center justify-between gap-2.5"
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-cyan-500/20 text-cyan-200">
-                            {g.subject}
-                          </span>
-                          <span className="font-bold text-white truncate">{g.title}</span>
-                        </div>
-                        <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
-                          {g.createdAt} · {g.topicPrompt}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={g.coverDataUrl || getDomainBackdropUrl(g.worldId)}
+                          alt={g.title}
+                          className="w-16 h-9 rounded-[7px] object-cover border border-white/15 shrink-0 bg-black"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.2 rounded text-[9.5px] font-bold bg-cyan-500/20 text-cyan-200 shrink-0">
+                              {g.subject}
+                            </span>
+                            <span className="font-bold text-white truncate">{g.title}</span>
+                          </div>
+                          <div className="text-[10.5px] text-slate-400 truncate mt-0.5">
+                            {g.createdAt} · {g.topicPrompt}
+                          </div>
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
@@ -1195,6 +1377,7 @@ export function GameForgeModal({
                           type="button"
                           onClick={() => {
                             setActiveGame(g)
+                            setShowPublishCard(false)
                             setEngineView(g.engineMode === 'ai_html5' && g.htmlCode ? 'ai_html5' : 'canvas_dsl')
                             setTab('create')
                             setStep(3)
@@ -1295,9 +1478,8 @@ export function GameForgeModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
-
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode
 }

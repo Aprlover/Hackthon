@@ -1,0 +1,417 @@
+/**
+ * Centralized Anime.js v5 Motion Choreography for Axiom Codex (数理棋局 · 万象裂陆).
+ * Provides physical spring modals, staggered detail reveals, SVG astrolabe line drawing
+ * (preserving dashed stroke patterns!), diamond crest rotations, and smooth tab / problem
+ * transitions while respecting prefers-reduced-motion.
+ */
+
+import { animate, spring, stagger, svg } from 'animejs'
+
+type AnimHandle = { revert?: () => void; pause?: () => void }
+
+export function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/**
+ * Animates SVG geometry paths while faithfully preserving pre-existing `stroke-dasharray`
+ * patterns (e.g. eroded crimson dashed map paths & dashed gold astrolabe rings).
+ * Solid paths use Anime.js `svg.createDrawable`; dashed paths use strokeDashoffset + opacity reveal.
+ */
+function animateSvgGeometryList(
+  elements: NodeListOf<SVGGeometryElement>,
+  opts: { duration: number; staggerMs: number; startDelay: number; ease: string },
+): AnimHandle[] {
+  const handles: AnimHandle[] = []
+  const solidEls: SVGGeometryElement[] = []
+  const dashedEls: SVGGeometryElement[] = []
+
+  elements.forEach((el) => {
+    // Capture original stroke-dasharray once on first mount so React StrictMode
+    // double-invocation never mistakes createDrawable's temporary "0 1010" for a dashed stroke!
+    if (el.dataset.origDash === undefined) {
+      el.dataset.origDash = el.getAttribute('stroke-dasharray') || ''
+    }
+    const origDash = el.dataset.origDash.trim()
+    if (origDash !== '' && origDash !== 'none') {
+      el.setAttribute('stroke-dasharray', origDash)
+      dashedEls.push(el)
+    } else {
+      el.removeAttribute('stroke-dasharray')
+      el.removeAttribute('stroke-dashoffset')
+      solidEls.push(el)
+    }
+  })
+
+  if (solidEls.length > 0) {
+    try {
+      const drawables = svg.createDrawable(solidEls)
+      const anim = animate(drawables, {
+        draw: ['0 0', '0 1'],
+        duration: opts.duration,
+        delay: stagger(opts.staggerMs, { start: opts.startDelay }),
+        ease: opts.ease,
+        onComplete: () => {
+          solidEls.forEach((el) => {
+            el.removeAttribute('stroke-dasharray')
+            el.removeAttribute('stroke-dashoffset')
+          })
+        },
+      })
+      handles.push({
+        pause: () => {
+          anim.pause()
+          solidEls.forEach((el) => {
+            el.removeAttribute('stroke-dasharray')
+            el.removeAttribute('stroke-dashoffset')
+          })
+        },
+      })
+    } catch {
+      // Gracefully skip SVG draw if a browser SVG element has zero length
+    }
+  }
+
+  if (dashedEls.length > 0) {
+    try {
+      handles.push(
+        animate(dashedEls, {
+          opacity: [0, 1],
+          strokeDashoffset: [22, 0],
+          duration: opts.duration,
+          delay: stagger(opts.staggerMs, { start: opts.startDelay + 30 }),
+          ease: opts.ease,
+          onComplete: () => {
+            dashedEls.forEach((el) => {
+              el.style.strokeDashoffset = ''
+              el.style.opacity = ''
+            })
+          },
+        }),
+      )
+    } catch {
+      // ignore SVG fallback
+    }
+  }
+
+  return handles
+}
+
+export interface ModalOpenOptions {
+  /** Mobile bottom-sheet style slide-up vs centered scale spring */
+  sheetOnMobile?: boolean
+  /** Custom stagger delay in ms for `[data-anime-stagger]` children */
+  staggerMs?: number
+}
+
+/**
+ * Orchestrates an Anime.js modal open sequence:
+ * 1) Backdrop opacity fade
+ * 2) Panel physical spring settle (bottom-sheet slide-up on narrow viewports, scale+lift on desktop)
+ * 3) Rotated 45° diamond crest elastic settle (`[data-anime-crest]`)
+ * 4) SVG astrolabe path line-drawing (`[data-anime-draw]`, preserving dashed rings)
+ * 5) Staggered reveal of detail sections (`[data-anime-stagger]`)
+ */
+export function animateModalOpen(
+  backdrop: HTMLElement | null,
+  panel: HTMLElement | null,
+  options: ModalOpenOptions = {},
+): () => void {
+  const handles: AnimHandle[] = []
+  if (!panel) return () => undefined
+
+  const reduced = prefersReducedMotion()
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 640
+  const useSheet = Boolean(options.sheetOnMobile && isMobile)
+  const staggerMs = options.staggerMs ?? 42
+
+  if (reduced) {
+    if (backdrop) backdrop.style.opacity = '1'
+    panel.style.opacity = '1'
+    panel.style.transform = ''
+    return () => undefined
+  }
+
+  if (backdrop) {
+    handles.push(
+      animate(backdrop, {
+        opacity: [0, 1],
+        duration: 240,
+        ease: 'outQuad',
+      }),
+    )
+  }
+
+  handles.push(
+    animate(panel, {
+      opacity: [0, 1],
+      translateY: useSheet ? [48, 0] : [22, 0],
+      scale: useSheet ? [0.98, 1] : [0.93, 1],
+      ease: spring({ bounce: 0.24, duration: 460 }),
+      onComplete: () => {
+        panel.style.transform = ''
+      },
+    }),
+  )
+
+  const crests = panel.querySelectorAll<HTMLElement>('[data-anime-crest]')
+  if (crests.length > 0) {
+    // Tailwind v4 `rotate-45` sets the standalone CSS `rotate: 45deg` property;
+    // animating `transform` rotate from -28deg -> 0deg adds a clean physical twist that settles at exact 45deg!
+    handles.push(
+      animate(crests, {
+        scale: [0.62, 1],
+        rotate: [-28, 0],
+        opacity: [0, 1],
+        delay: 70,
+        ease: spring({ bounce: 0.34, duration: 520 }),
+        onComplete: () => {
+          crests.forEach((c) => {
+            c.style.transform = ''
+          })
+        },
+      }),
+    )
+  }
+
+  const drawPaths = panel.querySelectorAll<SVGGeometryElement>('[data-anime-draw]')
+  if (drawPaths.length > 0) {
+    handles.push(
+      ...animateSvgGeometryList(drawPaths, {
+        duration: 780,
+        staggerMs: 75,
+        startDelay: 80,
+        ease: 'outQuart',
+      }),
+    )
+  }
+
+  const staggerItems = panel.querySelectorAll<HTMLElement>('[data-anime-stagger]')
+  if (staggerItems.length > 0) {
+    handles.push(
+      animate(staggerItems, {
+        opacity: [0, 1],
+        translateY: [14, 0],
+        duration: 380,
+        delay: stagger(staggerMs, { start: 80 }),
+        ease: 'outCubic',
+        onComplete: () => {
+          staggerItems.forEach((el) => {
+            el.style.transform = ''
+          })
+        },
+      }),
+    )
+  }
+
+  return () => {
+    handles.forEach((h) => {
+      try {
+        h.pause?.()
+      } catch {
+        // ignore cleanup errors
+      }
+    })
+  }
+}
+
+/**
+ * Snappy physical modal close animation before calling `onDone()`.
+ * Returns a cancellation function that MUST be called on component unmount to prevent
+ * stale close timers from dismissing a newly mounted modal.
+ */
+export function animateModalClose(
+  backdrop: HTMLElement | null,
+  panel: HTMLElement | null,
+  onDone: () => void,
+  sheetOnMobile = true,
+): () => void {
+  if (!panel || prefersReducedMotion()) {
+    onDone()
+    return () => undefined
+  }
+
+  const isMobile = typeof window !== 'undefined' && window.innerWidth < 640
+  const useSheet = Boolean(sheetOnMobile && isMobile)
+  let finished = false
+  const handles: AnimHandle[] = []
+
+  const finishOnce = () => {
+    if (finished) return
+    finished = true
+    onDone()
+  }
+
+  // Failsafe timeout so modal NEVER gets stuck open if animation frame throttles
+  const failsafe = window.setTimeout(finishOnce, 240)
+
+  if (backdrop) {
+    backdrop.style.pointerEvents = 'none'
+    handles.push(
+      animate(backdrop, {
+        opacity: [1, 0],
+        duration: 175,
+        ease: 'inQuad',
+      }),
+    )
+  }
+
+  handles.push(
+    animate(panel, {
+      opacity: [1, 0],
+      translateY: useSheet ? [0, 36] : [0, 14],
+      scale: useSheet ? [1, 0.98] : [1, 0.95],
+      duration: 175,
+      ease: 'inQuad',
+      onComplete: () => {
+        window.clearTimeout(failsafe)
+        finishOnce()
+      },
+    }),
+  )
+
+  return () => {
+    finished = true
+    window.clearTimeout(failsafe)
+    handles.forEach((h) => {
+      try {
+        h.pause?.()
+      } catch {
+        // ignore
+      }
+    })
+  }
+}
+
+/**
+ * Smooth entrance choreography when switching main tabs or sub-tabs.
+ */
+export function animateTabEntrance(container: HTMLElement | null): () => void {
+  if (!container || prefersReducedMotion()) return () => undefined
+  const anim = animate(container, {
+    opacity: [0, 1],
+    translateY: [10, 0],
+    duration: 280,
+    ease: 'outCubic',
+    onComplete: () => {
+      // Clear inline transform after settle so `position: fixed` toasts inside tabs stay viewport-anchored
+      container.style.transform = ''
+    },
+  })
+  return () => {
+    try {
+      anim.pause()
+      container.style.transform = ''
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * Animates DomainMapCanvas (Level 2 ruin climb): draws connecting astrolabe paths
+ * (keeping eroded crimson dashed links dashed!) & pops diamond nodes.
+ */
+export function animateDomainMapEntrance(container: HTMLElement | null): () => void {
+  if (!container || prefersReducedMotion()) return () => undefined
+  const handles: AnimHandle[] = []
+
+  const pathEls = container.querySelectorAll<SVGGeometryElement>('[data-map-path]')
+  if (pathEls.length > 0) {
+    handles.push(
+      ...animateSvgGeometryList(pathEls, {
+        duration: 720,
+        staggerMs: 70,
+        startDelay: 40,
+        ease: 'outCubic',
+      }),
+    )
+  }
+
+  const nodeEls = container.querySelectorAll<HTMLElement>('[data-map-node]')
+  if (nodeEls.length > 0) {
+    handles.push(
+      animate(nodeEls, {
+        opacity: [0, 1],
+        scale: [0.72, 1],
+        delay: stagger(55, { start: 60 }),
+        ease: spring({ bounce: 0.3, duration: 520 }),
+        onComplete: () => {
+          nodeEls.forEach((el) => {
+            el.style.transform = ''
+          })
+        },
+      }),
+    )
+  }
+
+  return () => {
+    handles.forEach((h) => {
+      try {
+        h.pause?.()
+      } catch {
+        // ignore
+      }
+    })
+  }
+}
+
+/**
+ * Crisp transition for a newly displayed math problem or continent backdrop switch.
+ */
+export function animateProblemCardTransition(el: HTMLElement | null): () => void {
+  if (!el || prefersReducedMotion()) return () => undefined
+  const anim = animate(el, {
+    opacity: [0, 1],
+    translateY: [10, 0],
+    scale: [0.985, 1],
+    duration: 320,
+    ease: 'outExpo',
+    onComplete: () => {
+      el.style.transform = ''
+    },
+  })
+  return () => {
+    try {
+      anim.pause()
+      el.style.transform = ''
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * Tactile feedback animation for answer verification banners (elastic pop on OK, crisp nudge on error).
+ */
+export function animateFeedbackPop(el: HTMLElement | null, kind: 'ok' | 'err' | 'warn'): () => void {
+  if (!el || prefersReducedMotion()) return () => undefined
+  const anim =
+    kind === 'err'
+      ? animate(el, {
+          translateX: [-6, 6, -4, 4, 0],
+          opacity: [0.6, 1],
+          duration: 340,
+          ease: 'outQuad',
+          onComplete: () => {
+            el.style.transform = ''
+          },
+        })
+      : animate(el, {
+          scale: [0.95, 1],
+          opacity: [0, 1],
+          ease: spring({ bounce: 0.32, duration: 420 }),
+          onComplete: () => {
+            el.style.transform = ''
+          },
+        })
+  return () => {
+    try {
+      anim.pause()
+      el.style.transform = ''
+    } catch {
+      // ignore
+    }
+  }
+}

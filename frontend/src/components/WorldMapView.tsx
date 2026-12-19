@@ -38,8 +38,9 @@ import {
   User,
   X,
 } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, getApiBaseUrl } from '../api'
+import { animateTabEntrance } from '../utils/animeMotion'
 import { getInstalledAppVersion, triggerManualUpdateCheck } from '../utils/appUpdater'
 import { AXIOMVERSE_DOMAINS, getDomainById, type DomainMapNode } from '../data/axiomverseDomains'
 import { AXIOM_CAMPAIGN_ACTS, type UnchartedFrontierSpot } from '../data/storyScripts'
@@ -108,6 +109,7 @@ import { buildActiveReminders, checkDueDailyStudyReminder, loadReminderSettings 
 import { loadTeaHousePosts } from '../utils/teahouseStore'
 import { AchievementToast } from './achievements/AchievementToast'
 import { AchievementWallCard } from './achievements/AchievementWallCard'
+import { AnimatedModal } from './AnimatedModal'
 import { CinemaAnimationOverlay } from './CinemaAnimationOverlay'
 import { ComplianceAboutModal } from './ComplianceAboutModal'
 import { ContinentReunionModal } from './ContinentReunionModal'
@@ -120,6 +122,7 @@ import { HomeworkUploadModal } from './HomeworkUploadModal'
 import { MathLatex } from './MathLatex'
 import { MicroTextbookContent } from './MicroTextbookContent'
 import { MotionCalculusLabModal } from './MotionCalculusLabModal'
+import { PrologueInvitationModal } from './PrologueInvitationModal'
 import { RubberBandViewport } from './RubberBandViewport'
 import { ShatteredContinentMap } from './ShatteredContinentMap'
 import { StoryTheaterModal } from './StoryTheaterModal'
@@ -161,6 +164,7 @@ interface Props {
 type MainTab = 'map' | 'teahouse' | 'library' | 'profile'
 type MapViewLevel = 'atlas' | 'domain'
 type LibrarySubTab = 'mistakes' | 'textbook' | 'plan'
+type ProfileSubTab = 'overview' | 'honors' | 'settings'
 
 const GOAL_TYPES: { id: ProblemType; label: string; shortLabel: string }[] = [
   { id: 'derivative', label: '一阶求导', shortLabel: '求导' },
@@ -197,8 +201,11 @@ export function WorldMapView({
   const [mapViewLevel, setMapViewLevel] = useState<MapViewLevel>('atlas')
   const [activeWorldId, setActiveWorldId] = useState<string>('axiom')
   const [librarySub, setLibrarySub] = useState<LibrarySubTab>('mistakes')
+  const [profileSub, setProfileSub] = useState<ProfileSubTab>('overview')
+  const [showPrologueInvite, setShowPrologueInvite] = useState(false)
   const [mistakeFilter, setMistakeFilter] = useState<'active' | 'cleared'>('active')
   const [textbookTopic, setTextbookTopic] = useState<ProblemType>('derivative')
+  const tabViewportRef = useRef<HTMLDivElement | null>(null)
 
   const [showWorldSwitcher, setShowWorldSwitcher] = useState(false)
   const [showWorkshop, setShowWorkshop] = useState(false)
@@ -224,6 +231,7 @@ export function WorldMapView({
   const [prologueRibbonDismissed, setPrologueRibbonDismissed] = useState(false)
   const [theaterSequenceMode, setTheaterSequenceMode] = useState(false)
   const [selectedMapNode, setSelectedMapNode] = useState<DomainMapNode | null>(null)
+  const [selectedMapNodeNonce, setSelectedMapNodeNonce] = useState(0)
   const [showQuickPractice, setShowQuickPractice] = useState(false)
   const [showRaidModal, setShowRaidModal] = useState(false)
 
@@ -261,12 +269,18 @@ export function WorldMapView({
   const [apiBaseDraft, setApiBaseDraft] = useState(() => getApiBaseUrl())
   const [appVerLabel, setAppVerLabel] = useState('v5.2.0')
   const [profileToast, setProfileToast] = useState<string | null>(null)
+  const hasHydratedAchievementsRef = useRef(false)
 
   useEffect(() => {
     void getInstalledAppVersion().then((v) => {
       setAppVerLabel(`v${v.versionName} (Build #${v.versionCode})`)
     })
   }, [])
+
+  // Smooth Anime.js cross-fade entrance whenever switching primary or secondary tabs
+  useEffect(() => {
+    return animateTabEntrance(tabViewportRef.current)
+  }, [activeTab, librarySub, profileSub, mapViewLevel])
 
   // Parse ?join=XXXXXX scanned from Teacher's World Boss QR projection!
   useEffect(() => {
@@ -483,26 +497,52 @@ export function WorldMapView({
     }
   }, [])
 
-  // Sync cross-module computed achievements whenever profile, wrong notebook, or local cache changes
+  const suppressAchievementToast =
+    !subjectPrefs.hasCompletedOnboarding ||
+    showPrologueInvite ||
+    showSubjectEditor ||
+    showUpload ||
+    showWorkshop ||
+    showCoursewareStudio ||
+    showTeacher ||
+    showMotionLab ||
+    showReminderCenter ||
+    showReunionModal ||
+    showTheaterModal ||
+    Boolean(activeArcadeWorld) ||
+    Boolean(activeCinema) ||
+    Boolean(activeVnId) ||
+    Boolean(postBattleEpilogue)
+
+  // Sync cross-module computed achievements whenever profile, wrong notebook, or local cache changes.
+  // Hydrate initial backend baseline silently (zero historical badge toast storm on page load/reset!).
   useEffect(() => {
     const checkIn = getCheckInSummary()
     const forgedCount = loadForgedGames().length
     const bookmarkedCount = loadTeaHousePosts().filter((p) => p.bookmarkedByMe).length
     const userSubmittedGoals = examGoals.filter((g) => g.id !== 'goal-default-math')
     const distinctGoalSubjects = new Set(examGoals.map((g) => g.subject)).size
-    syncComputedAchievements({
-      solvedProblems: solvedCount,
-      repairedMathActs: repairedActsCount,
-      clearedMistakes: clearedMistakes.length,
-      clearedCrossWorlds: crossLabs.length,
-      physicsLabCount: labRecords.length,
-      continentUnified: Boolean(storyProgress.continentUnified),
-      examGoalCount: userSubmittedGoals.length > 0 ? Math.max(1, distinctGoalSubjects) : 0,
-      checkInStreak: checkIn.currentStreak,
-      forgedGameCount: forgedCount,
-      bookmarkedPostsCount: bookmarkedCount,
-    })
+    const isInitialBaselineSync = !hasHydratedAchievementsRef.current
+    if (profile !== null) {
+      hasHydratedAchievementsRef.current = true
+    }
+    syncComputedAchievements(
+      {
+        solvedProblems: solvedCount,
+        repairedMathActs: repairedActsCount,
+        clearedMistakes: clearedMistakes.length,
+        clearedCrossWorlds: crossLabs.length,
+        physicsLabCount: labRecords.length,
+        continentUnified: Boolean(storyProgress.continentUnified),
+        examGoalCount: userSubmittedGoals.length > 0 ? Math.max(1, distinctGoalSubjects) : 0,
+        checkInStreak: checkIn.currentStreak,
+        forgedGameCount: forgedCount,
+        bookmarkedPostsCount: bookmarkedCount,
+      },
+      { silent: isInitialBaselineSync || suppressAchievementToast },
+    )
   }, [
+    profile,
     solvedCount,
     repairedActsCount,
     clearedMistakes.length,
@@ -511,6 +551,7 @@ export function WorldMapView({
     storyProgress.continentUnified,
     examGoals,
     cacheVersion,
+    suppressAchievementToast,
   ])
 
   const activeDomain = getDomainById(activeWorldId)
@@ -557,20 +598,19 @@ export function WorldMapView({
 
   return (
     <RubberBandViewport>
+        {/* Unified Celestial Obsidian Shell across ALL 4 Tabs (Zero White-to-Dark Flash!) */}
       <div
         className={`h-full md:h-auto max-w-[960px] w-full mx-auto flex flex-col justify-between md:min-h-screen relative ${
           isAtlasFullBleed
-            ? 'force-dark px-0 md:px-6 pt-0 md:py-5'
-            : isMapImmersive
-              ? 'force-dark px-3.5 md:px-6 pt-2 md:py-5 safe-top'
-              : 'px-3.5 md:px-6 pt-2 md:py-5 safe-top'
+            ? 'px-0 md:px-6 pt-0 md:py-5'
+            : 'px-3.5 md:px-6 pt-2 md:py-5 safe-top'
         }`}
       >
-        {/* Top App Header: Transparent Floating on Mobile Full-Bleed Star Atlas, Crisp Codex Bar Elsewhere */}
+        {/* Top App Header: Transparent Floating on Mobile Full-Bleed Map, Unified Celestial Bar Elsewhere */}
         <header
           className={`shrink-0 flex items-center justify-between gap-1.5 ${
             isAtlasFullBleed
-              ? 'absolute md:static top-0 inset-x-0 z-30 px-3.5 md:px-0 pt-2 md:pt-0 pb-2 md:pb-3.5 md:border-b md:border-[var(--border-subtle)] bg-gradient-to-b from-[#02040b]/88 via-[#02040b]/45 to-transparent md:bg-none safe-top'
+              ? 'absolute md:static top-0 inset-x-0 z-30 px-3.5 md:px-0 pt-2 md:pt-0 pb-2 md:pb-3.5 md:border-b md:border-[var(--border-subtle)] bg-gradient-to-b from-[#040a14]/90 via-[#040a14]/52 to-transparent md:bg-none safe-top'
               : 'pb-2.5 md:pb-3.5 border-b border-[var(--border-subtle)]'
           }`}
         >
@@ -619,10 +659,22 @@ export function WorldMapView({
                 >
                   <Globe2 className="w-3.5 h-3.5" strokeWidth={2.1} />
                 </div>
-                <span className="text-[16px] md:text-[17px] font-bold font-display ui-text-primary whitespace-nowrap">
+                <span
+                  className={`text-[15px] sm:text-[16px] md:text-[17px] font-bold font-display whitespace-nowrap ${
+                    isAtlasFullBleed ? 'text-white md:text-[var(--text-primary)]' : 'ui-text-primary'
+                  }`}
+                >
                   {activeTab === 'map' && continentUnified ? '万象大陆' : currentTabMeta.headerTitle}
                 </span>
-                {activeTab === 'map' && <ChevronDown className="w-3.5 h-3.5 ui-text-muted group-hover:ui-text-primary shrink-0" />}
+                {activeTab === 'map' && (
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isAtlasFullBleed
+                        ? 'text-slate-300 group-hover:text-white md:text-[var(--text-muted)] md:group-hover:text-[var(--text-primary)]'
+                        : 'ui-text-muted group-hover:ui-text-primary'
+                    }`}
+                  />
+                )}
               </button>
             )}
           </div>
@@ -669,27 +721,31 @@ export function WorldMapView({
                 <button
                   type="button"
                   onClick={() => setShowTheaterModal(true)}
-                  className={`h-8 px-2 rounded-[9px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
-                    isAtlasFullBleed
+                  className={`h-8 px-1.5 sm:px-2 rounded-[9px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
+                    isAtlasFullBleed && isDark
                       ? 'bg-[#19150b]/80 border-[#e6c36a]/40 text-[#fef3c7] backdrop-blur-md hover:border-[#e6c36a]'
-                      : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--relic)]'
+                      : isAtlasFullBleed
+                        ? 'bg-[#19150b]/80 border-[#e6c36a]/40 text-[#fef3c7] backdrop-blur-md md:bg-[var(--bg-surface)] md:border-[var(--codex-line)] md:text-[var(--text-primary)] md:hover:border-[var(--relic)]'
+                        : 'border-[var(--codex-line)] ui-surface-interactive ui-text-primary hover:border-[var(--relic)]'
                   }`}
                   title="万象剧情放映厅 · 序章动画 / Galgame 对话 / 结局动画"
                 >
-                  <Clapperboard className="w-3.5 h-3.5 shrink-0 text-[#e6c36a]" />
+                  <Clapperboard className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--relic)' }} />
                   <span>剧情</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowTeacher(true)}
-                  className={`h-8 px-2 rounded-[9px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
-                    isAtlasFullBleed
+                  className={`h-8 px-1.5 sm:px-2 rounded-[9px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
+                    isAtlasFullBleed && isDark
                       ? 'bg-[#071922]/82 border-[#3fe0ee]/40 text-[#cffafe] backdrop-blur-md hover:border-[#3fe0ee]'
-                      : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--accent)]'
+                      : isAtlasFullBleed
+                        ? 'bg-[#071922]/82 border-[#3fe0ee]/40 text-[#cffafe] backdrop-blur-md md:bg-[var(--bg-surface)] md:border-[var(--codex-line)] md:text-[var(--text-primary)] md:hover:border-[var(--accent)]'
+                        : 'border-[var(--codex-line)] ui-surface-interactive ui-text-primary hover:border-[var(--accent)]'
                   }`}
                   title="教师教学与核验工作台（支持评审免密示范舱）"
                 >
-                  <GraduationCap className="w-3.5 h-3.5 shrink-0 text-[#3fe0ee]" />
+                  <GraduationCap className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
                   <span>教师</span>
                 </button>
                 <button
@@ -700,10 +756,12 @@ export function WorldMapView({
                     setForgePlayGame(null)
                     setShowWorkshop(true)
                   }}
-                  className={`h-8 px-2 rounded-[9px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
-                    isAtlasFullBleed
+                  className={`h-8 px-1.5 sm:px-2 rounded-[9px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
+                    isAtlasFullBleed && isDark
                       ? 'bg-[#050918]/72 border-cyan-300/25 text-slate-100 backdrop-blur-md hover:border-cyan-300/60'
-                      : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--accent)]'
+                      : isAtlasFullBleed
+                        ? 'bg-[#050918]/72 border-cyan-300/25 text-slate-100 backdrop-blur-md md:bg-[var(--bg-surface)] md:border-[var(--codex-line)] md:text-[var(--text-primary)] md:hover:border-[var(--accent)]'
+                        : 'border-[var(--codex-line)] ui-surface-interactive ui-text-primary hover:border-[var(--accent)]'
                   }`}
                   title="万象游戏工坊 · 一句话自制学科学习游戏 & 远境拓荒"
                 >
@@ -714,13 +772,28 @@ export function WorldMapView({
             )}
             <button
               type="button"
+              onClick={() => setShowUpload(true)}
+              className={`hidden md:flex h-8 px-2.5 rounded-[9px] border text-[11px] font-bold items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
+                isDark
+                  ? 'border-[#3fe0ee]/45 bg-[#08202c]/85 hover:bg-[#0c2d3d] text-[#cffafe]'
+                  : 'ui-btn-accent border-transparent'
+              }`}
+              title="全大陆拍照识题与板书提炼"
+            >
+              <ScanLine className="w-3.5 h-3.5 shrink-0" style={{ color: isDark ? '#3fe0ee' : '#ffffff' }} />
+              <span>拍题</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setShowReminderCenter(true)}
               aria-label="学习与复习提醒中心"
               title="学习与复习提醒中心"
               className={`relative w-8 h-8 rounded-[9px] border flex items-center justify-center cursor-pointer shrink-0 transition active:scale-95 ${
-                isAtlasFullBleed
+                isAtlasFullBleed && isDark
                   ? 'bg-[#050918]/72 border-white/20 text-slate-100 backdrop-blur-md hover:border-cyan-300/60'
-                  : 'ui-surface-interactive ui-text-primary'
+                  : isAtlasFullBleed
+                    ? 'bg-[#050918]/72 border-white/20 text-slate-100 backdrop-blur-md md:bg-[var(--bg-surface)] md:border-[var(--border-subtle)] md:text-[var(--text-primary)]'
+                    : 'ui-surface-interactive ui-text-primary'
               }`}
             >
               <Bell className="w-3.5 h-3.5" strokeWidth={2} />
@@ -777,10 +850,11 @@ export function WorldMapView({
           </div>
         )}
 
-        {/* MAIN VIEWPORT: Strictly 1 Focused Primary Page per Tab */}
+        {/* MAIN VIEWPORT: Strictly 1 Focused Primary Page per Tab with Anime.js Tab Transition */}
         <main
+          ref={tabViewportRef}
           className={`flex-1 min-h-0 flex flex-col overflow-hidden md:overflow-visible ${
-            isAtlasFullBleed ? 'py-0 md:py-5 relative' : isMapImmersive ? 'pt-2 pb-4 md:py-5' : 'py-2.5 md:py-5'
+            isAtlasFullBleed ? 'py-0 md:py-5 relative' : isMapImmersive ? 'pt-2 pb-4 md:py-5' : 'py-3 md:py-5'
           }`}
         >
           {/* ================= TAB 1: 星穹 (Full-Bleed 3D Deep-Space Atlas + Level 2 Ruin Climb) ================= */}
@@ -841,7 +915,7 @@ export function WorldMapView({
                     borderColor: 'rgba(230, 195, 106, 0.3)',
                   }}
                 >
-                  <span className="text-[11px] font-medium text-amber-100 truncate">
+                  <span className="text-[11px] font-medium ui-text-primary truncate">
                     <strong style={{ color: 'var(--relic)' }}>记忆星轨黯淡：</strong>
                     {urgentRedMarks.length} 张残页留存低于 60%，3 分钟即可重燃
                   </span>
@@ -875,8 +949,8 @@ export function WorldMapView({
 
                   {/* Floating Obsidian Codex Chapter Drawer over lower continent coastline */}
                   <div className="shrink-0 absolute md:static bottom-4 inset-x-3 z-20 space-y-2">
-                    {/* Lightweight First-Entry Prologue Nudge (Non-blocking, dismissible, directly links Story -> Learning) */}
-                    {!storyProgress.prologueSeen && !continentUnified && !prologueRibbonDismissed && (
+                    {/* Lightweight First-Entry Prologue Nudge (Only after onboarding & invite dismissed) */}
+                    {subjectPrefs.hasCompletedOnboarding && !showPrologueInvite && !storyProgress.prologueSeen && !continentUnified && !prologueRibbonDismissed && (
                       <div className="obsidian-glass rounded-[12px] px-3 py-2 border border-[#e6c36a]/45 flex items-center justify-between gap-2 shadow-xl">
                         <button
                           type="button"
@@ -1038,7 +1112,8 @@ export function WorldMapView({
                           className="flex-1 min-w-0 h-10 px-3 rounded-[11px] font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap border border-slate-300/45 bg-slate-700/80 hover:bg-slate-600 text-white transition active:scale-[0.98]"
                         >
                           <Sparkles className="w-4 h-4 shrink-0 text-[#e6c36a]" />
-                          <span className="truncate">驱散迷雾 · 加入我的修习学科</span>
+                          <span className="sm:hidden">驱散迷雾 · 开启{activeDomain.subject}</span>
+                          <span className="hidden sm:inline truncate">驱散迷雾 · 加入我的修习学科</span>
                         </button>
                       ) : activeDomain.worldId === 'axiom' ? (
                         <button
@@ -1047,7 +1122,10 @@ export function WorldMapView({
                           className="flex-1 min-w-0 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <BookOpen className="w-4 h-4 shrink-0" />
-                          <span className="truncate">踏入「{activeDomain.name}」· {activeDomain.testimonyTitle} →</span>
+                          <span className="sm:hidden">踏入「{activeDomain.name}」 →</span>
+                          <span className="hidden sm:inline truncate">
+                            踏入「{activeDomain.name}」· {activeDomain.testimonyTitle} →
+                          </span>
                         </button>
                       ) : (
                         <button
@@ -1056,7 +1134,8 @@ export function WorldMapView({
                           className="flex-1 min-w-0 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <Sparkles className="w-4 h-4 shrink-0" />
-                          <span className="truncate">
+                          <span className="sm:hidden">开启{activeDomain.subject}实证挑战 →</span>
+                          <span className="hidden sm:inline truncate">
                             开启{activeDomain.subject}小游戏 · 《{ARCADE_META[activeDomain.worldId as MiniGameWorldId].gameTitle}》 →
                           </span>
                         </button>
@@ -1094,7 +1173,10 @@ export function WorldMapView({
                     isDark={true}
                     clearedNodeIds={clearedNodeIds}
                     recommendedNodeId={recommendedNodeId}
-                    onSelectNode={(node) => setSelectedMapNode(node)}
+                    onSelectNode={(node) => {
+                      setSelectedMapNode(node)
+                      setSelectedMapNodeNonce((n) => n + 1)
+                    }}
                   />
 
                   {/* Floating Obsidian Action Dock */}
@@ -1135,7 +1217,8 @@ export function WorldMapView({
                           className="flex-1 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <Sparkles className="w-4 h-4 shrink-0" />
-                          <span>开启物理小游戏 · 《熵火能量弹射》</span>
+                          <span className="sm:hidden">开启物理实证挑战</span>
+                          <span className="hidden sm:inline">开启物理小游戏 · 《熵火能量弹射》</span>
                         </button>
                         <button
                           type="button"
@@ -1431,9 +1514,9 @@ export function WorldMapView({
                               {formatHumanMathText(item.stem)}
                             </div>
 
-                            {/* Textbook-Grade KaTeX Answer Display (Zero `*` / `**`!) */}
-                            <div className="px-2.5 py-1.5 rounded-[9px] ui-elevated flex flex-wrap items-center gap-1.5 text-[11px] overflow-x-auto overflow-y-hidden no-scrollbar">
-                              <span className="ui-text-muted shrink-0">标准答案</span>
+                            {/* Textbook-Grade KaTeX Answer Display (Recessed Formula Stage) */}
+                            <div className="px-3 py-2 rounded-[10px] formula-stage flex flex-wrap items-center gap-1.5 text-[11px] overflow-x-auto overflow-y-hidden no-scrollbar">
+                              <span className="text-[#e6c36a] font-semibold shrink-0">标准答案</span>
                               <span className="ui-text-primary text-xs">
                                 <MathLatex latex={sympyToHumanLatex(item.standardDisplay)} />
                               </span>
@@ -1584,9 +1667,58 @@ export function WorldMapView({
             </section>
           )}
 
-          {/* ================= TAB 4: 我的 (Personal Growth, Role Switch & Unified Settings) ================= */}
+          {/* ================= TAB 4: 档案 (Decluttered 3-Segment Obsidian Calibrator Profile) ================= */}
           {activeTab === 'profile' && (
-            <section data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3.5">
+            <section data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3.5 pb-2">
+              {/* Compact 3-Segment Sub-Tab Switcher so Profile Never Feels Like a Cluttered Wall */}
+              <div
+                className="p-0.5 rounded-[11px] grid grid-cols-3 border border-[var(--border-subtle)] max-w-md"
+                style={{ background: 'var(--bg-elevated)' }}
+              >
+                {(
+                  [
+                    { id: 'overview' as const, label: '总览与学科' },
+                    { id: 'honors' as const, label: '勋章与战绩' },
+                    { id: 'settings' as const, label: '系统与导师' },
+                  ] as const
+                ).map((sub) => (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => setProfileSub(sub.id)}
+                    className={`py-1.5 rounded-[9px] text-xs font-semibold cursor-pointer transition whitespace-nowrap ${
+                      profileSub === sub.id ? 'ui-pill-active' : 'ui-text-secondary hover:ui-text-primary'
+                    }`}
+                  >
+                    {sub.label}
+                  </button>
+                ))}
+              </div>
+
+              {profileToast && (
+                <div
+                  role="status"
+                  className="px-3 py-2 rounded-[11px] text-[11px] font-medium flex items-center justify-between gap-2 border"
+                  style={{
+                    background: 'var(--semantic-ok-soft)',
+                    borderColor: 'rgba(52, 211, 153, 0.3)',
+                    color: 'var(--semantic-ok)',
+                  }}
+                >
+                  <span className="min-w-0 break-words">{profileToast}</span>
+                  <button
+                    type="button"
+                    onClick={() => setProfileToast(null)}
+                    aria-label="关闭档案提示"
+                    className="p-0.5 rounded-full opacity-75 hover:opacity-100 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {profileSub === 'overview' && (
+                <>
               {/* Calibrator ID Card (「校准师证件卡」with 9-Segment Nine-Realm Restoration Ring!) */}
               <div className="codex-page p-4 md:p-5 space-y-4">
                 <div className="flex items-center gap-3">
@@ -1794,11 +1926,74 @@ export function WorldMapView({
                 </div>
               </div>
 
+              {/* My Study Disciplines & Mist Control Card (Editable Anytime from Profile!) */}
+              <div className="ui-surface rounded-[18px] p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold font-display ui-text-primary flex items-center gap-1.5">
+                      <Compass className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                      <span>我的修习学科（裂陆迷雾管理）</span>
+                    </div>
+                    <div className="text-[11px] ui-text-muted mt-0.5">
+                      已开启 {subjectPrefs.selectedWorldIds.length}/9 大学科
+                      {subjectPrefs.customSubjectEnabled && subjectPrefs.customSubjectName
+                        ? ` · 含自定义「${subjectPrefs.customSubjectName}」`
+                        : ' · 未选学科在裂陆地图呈迷雾态'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSubjectEditor(true)}
+                    className="h-8 px-3 rounded-[9px] ui-btn-accent text-xs font-bold shrink-0 cursor-pointer"
+                  >
+                    修改学科
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {AXIOMVERSE_DOMAINS.map((d) => {
+                    const active = subjectPrefs.selectedWorldIds.includes(d.worldId)
+                    return (
+                      <span
+                        key={d.worldId}
+                        className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border"
+                        style={
+                          active
+                            ? {
+                                background: `${d.accent}1c`,
+                                borderColor: `${d.accent}66`,
+                                color: d.accent,
+                              }
+                            : {
+                                background: 'var(--bg-elevated)',
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-muted)',
+                                opacity: 0.65,
+                              }
+                        }
+                      >
+                        {active ? '✓ ' : '雾 '}
+                        {d.subject}
+                      </span>
+                    )
+                  })}
+                  {subjectPrefs.customSubjectEnabled && subjectPrefs.customSubjectName && (
+                    <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold border border-amber-400/50 bg-amber-500/15 text-amber-300">
+                      + 其他：{subjectPrefs.customSubjectName}
+                    </span>
+                  )}
+                </div>
+              </div>
+                </>
+              )}
+
+              {profileSub === 'honors' && (
+                <>
               {/* Learning Process Timeline: Recent Battles, Physics Labs & Cross-Subject Trials */}
-              {(battleHistory.length > 0 || labRecords.length > 0 || crossLabs.length > 0) && (
+              {(battleHistory.length > 0 || labRecords.length > 0 || crossLabs.length > 0) ? (
                 <div className="ui-surface rounded-[18px] p-4 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold ui-text-primary flex items-center gap-1.5">
+                    <span className="font-bold font-display ui-text-primary flex items-center gap-1.5">
                       <History className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
                       学习过程记录（战局 · 物理 · 跨学科实验）
                     </span>
@@ -1868,73 +2063,22 @@ export function WorldMapView({
                     ))}
                   </div>
                 </div>
+              ) : (
+                <div className="ui-surface rounded-[16px] p-5 text-center text-xs ui-text-muted">
+                  完成首场棋局或学科小游戏后，你的学习过程战绩将自动沉淀在此。
+                </div>
               )}
 
-              {/* Order Achievement Medal Wall & Equippable Honor Titles (Req 2) */}
+              {/* Order Achievement Medal Wall & Equippable Honor Titles */}
               <AchievementWallCard
                 versionNonce={cacheVersion}
                 onTitleChanged={() => setCacheVersion((v) => v + 1)}
               />
+                </>
+              )}
 
-              {/* My Study Disciplines & Mist Control Card (Editable Anytime from Profile!) */}
-              <div className="ui-surface rounded-[18px] p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold font-display ui-text-primary flex items-center gap-1.5">
-                      <Compass className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                      <span>我的修习学科（裂陆迷雾管理）</span>
-                    </div>
-                    <div className="text-[11px] ui-text-muted mt-0.5">
-                      已开启 {subjectPrefs.selectedWorldIds.length}/9 大学科
-                      {subjectPrefs.customSubjectEnabled && subjectPrefs.customSubjectName
-                        ? ` · 含自定义「${subjectPrefs.customSubjectName}」`
-                        : ' · 未选学科在裂陆地图呈迷雾态'}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowSubjectEditor(true)}
-                    className="h-8 px-3 rounded-[9px] ui-btn-accent text-xs font-bold shrink-0 cursor-pointer"
-                  >
-                    修改学科
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {AXIOMVERSE_DOMAINS.map((d) => {
-                    const active = subjectPrefs.selectedWorldIds.includes(d.worldId)
-                    return (
-                      <span
-                        key={d.worldId}
-                        className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border"
-                        style={
-                          active
-                            ? {
-                                background: `${d.accent}1c`,
-                                borderColor: `${d.accent}66`,
-                                color: d.accent,
-                              }
-                            : {
-                                background: 'var(--bg-elevated)',
-                                borderColor: 'var(--border-subtle)',
-                                color: 'var(--text-muted)',
-                                opacity: 0.65,
-                              }
-                        }
-                      >
-                        {active ? '✓ ' : '雾 '}
-                        {d.subject}
-                      </span>
-                    )
-                  })}
-                  {subjectPrefs.customSubjectEnabled && subjectPrefs.customSubjectName && (
-                    <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold border border-amber-400/50 bg-amber-500/15 text-amber-500">
-                      + 其他：{subjectPrefs.customSubjectName}
-                    </span>
-                  )}
-                </div>
-              </div>
-
+              {profileSub === 'settings' && (
+                <>
               {/* Prominent Role Switcher Card: Teacher Dashboard */}
               <button
                 type="button"
@@ -1944,7 +2088,7 @@ export function WorldMapView({
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className="w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0"
-                    style={{ background: 'var(--accent)', color: '#ffffff' }}
+                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
                   >
                     <GraduationCap className="w-5 h-5" strokeWidth={2} />
                   </div>
@@ -1975,7 +2119,7 @@ export function WorldMapView({
                     <div>
                       <div className="text-xs font-semibold ui-text-primary">阅读页外观</div>
                       <div className="text-[11px] ui-text-muted">
-                        当前：{theme === 'light' ? '纯白典籍' : '黑曜夜页'}（星穹与棋盘恒为深空暗色）
+                        当前：{theme === 'dark' ? '黑曜星穹（全站统一深色）' : '羊皮典籍（日间浅色）'}
                       </div>
                     </div>
                   </div>
@@ -2067,15 +2211,6 @@ export function WorldMapView({
                           保存并重连
                         </button>
                       </div>
-                    </div>
-                  )}
-
-                  {profileToast && (
-                    <div
-                      className="px-2.5 py-1.5 rounded-[8px] text-[11px] font-medium"
-                      style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
-                    >
-                      {profileToast}
                     </div>
                   )}
                 </div>
@@ -2205,7 +2340,9 @@ export function WorldMapView({
                 <button
                   type="button"
                   onClick={() => {
+                    hasHydratedAchievementsRef.current = false
                     clearLocalLearningCaches()
+                    setPrologueRibbonDismissed(false)
                     setCacheVersion((v) => v + 1)
                     setProfileToast('已清空本地复习计划、笔记归档、实验与剧情缓存（保留外观与服务地址）')
                   }}
@@ -2223,20 +2360,18 @@ export function WorldMapView({
                   <ChevronRight className="w-4 h-4 ui-text-muted shrink-0" />
                 </button>
               </div>
+                </>
+              )}
             </section>
           )}
         </main>
 
-        {/* Airy Apple / iOS-Style Mobile Bottom 4-Tab Bar (Zero Heavy Black/White Blocks!) */}
+        {/* Unified Obsidian Mobile Bottom 4-Tab Bar + Center Diamond Rift Scan FAB */}
         <nav
           className={`md:hidden relative shrink-0 ${
             isAtlasFullBleed ? 'mx-0' : '-mx-3.5'
           } px-2 pt-1.5 border-t backdrop-blur-md grid grid-cols-5 gap-0.5 safe-bottom`}
-          style={
-            isMapImmersive
-              ? { background: 'rgba(5, 8, 16, 0.95)', borderColor: 'rgba(63, 224, 238, 0.16)' }
-              : { background: 'var(--bg-nav)', borderColor: 'var(--codex-line)' }
-          }
+          style={{ background: 'var(--bg-nav)', borderColor: 'var(--codex-line)' }}
         >
           {TAB_META.flatMap((t, idx) => {
             const Icon = t.icon
@@ -2484,6 +2619,7 @@ export function WorldMapView({
 
       {selectedMapNode && (
         <DomainNodeDetailModal
+          key={`${selectedMapNode.id}-${selectedMapNodeNonce}`}
           domain={activeDomain}
           node={selectedMapNode}
           isDark={isDark}
@@ -2502,24 +2638,24 @@ export function WorldMapView({
         />
       )}
 
-      {/* Floating Quick Practice & Presets Drawer */}
+      {/* Floating Quick Practice & Presets Drawer (Anime.js Powered) */}
       {showQuickPractice && (
-        <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setShowQuickPractice(false)}
+        <AnimatedModal
+          onClose={() => setShowQuickPractice(false)}
+          zIndexClass="z-[80]"
+          staggerMs={38}
+          panelClassName="force-dark obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/30 p-4 md:p-5 max-h-[86dvh] overflow-y-auto no-scrollbar space-y-4 shadow-2xl"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-lg rounded-t-[22px] sm:rounded-[22px] ui-surface p-4 md:p-5 max-h-[86vh] overflow-y-auto no-scrollbar space-y-4 shadow-2xl"
-          >
-            <div className="flex items-center justify-between gap-2">
+          {(requestClose) => (
+            <>
+            <div data-anime-stagger className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                <h3 className="text-sm font-bold ui-text-primary">专项速刷与示范局</h3>
+                <h3 className="text-sm font-bold font-display ui-text-primary">专项速刷与示范局</h3>
               </div>
               <button
                 type="button"
-                onClick={() => setShowQuickPractice(false)}
+                onClick={requestClose}
                 className="p-1.5 rounded-full ui-text-muted hover:ui-text-primary cursor-pointer"
                 aria-label="关闭速刷抽屉"
               >
@@ -2607,8 +2743,7 @@ export function WorldMapView({
                     setShowQuickPractice(false)
                     await handleGoalStart()
                   }}
-                  className="h-9 px-4 rounded-[10px] text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
-                  style={{ background: 'var(--accent)' }}
+                  className="h-9 px-4 rounded-[10px] text-xs font-bold ui-btn-accent flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>{loading ? '生成中' : '开始专项开局'}</span>
@@ -2649,35 +2784,36 @@ export function WorldMapView({
                 </div>
               </div>
             )}
-          </div>
-        </div>
+            </>
+          )}
+        </AnimatedModal>
       )}
 
-      {/* Classroom 6-Digit World Boss Raid Code Modal */}
+      {/* Classroom 6-Digit World Boss Raid Code Modal (Anime.js Powered) */}
       {showRaidModal && (
-        <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setShowRaidModal(false)}
+        <AnimatedModal
+          onClose={() => setShowRaidModal(false)}
+          zIndexClass="z-[80]"
+          staggerMs={42}
+          panelClassName="force-dark obsidian-glass w-full sm:max-w-sm rounded-t-[22px] sm:rounded-[22px] border border-[#e6c36a]/30 p-5 space-y-3.5 shadow-2xl"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-sm rounded-t-[20px] sm:rounded-[20px] ui-surface p-4 md:p-5 space-y-3 shadow-2xl"
-          >
-            <div className="flex items-center justify-between">
+          {(requestClose) => (
+            <>
+            <div data-anime-stagger className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <KeyRound className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-                <h3 className="text-sm font-bold ui-text-primary">班级世界 Boss 突袭口令</h3>
+                <KeyRound className="w-4 h-4 text-[#e6c36a]" />
+                <h3 className="text-sm font-bold font-display ui-text-primary">班级世界 Boss 突袭口令</h3>
               </div>
               <button
                 type="button"
-                onClick={() => setShowRaidModal(false)}
+                onClick={requestClose}
                 className="p-1.5 rounded-full ui-text-muted hover:ui-text-primary cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[11px] ui-text-muted">输入老师在黑板或大屏投影的 6 位数字口令，全班同步讨伐同一套微积分世界 Boss。</p>
-            <div className="flex items-center gap-2">
+            <p data-anime-stagger className="text-[11px] ui-text-muted">输入老师在黑板或大屏投影的 6 位数字口令，全班同步讨伐同一套微积分世界 Boss。</p>
+            <div data-anime-stagger className="flex items-center gap-2">
               <input
                 type="text"
                 inputMode="numeric"
@@ -2694,14 +2830,14 @@ export function WorldMapView({
                   setShowRaidModal(false)
                   await handleJoinTaskCode()
                 }}
-                className="h-10 px-4 rounded-[10px] text-xs font-bold text-white cursor-pointer disabled:opacity-45"
-                style={{ background: 'var(--accent)' }}
+                className="h-10 px-4 rounded-[10px] text-xs font-bold order-cta cursor-pointer disabled:opacity-45"
               >
                 {joiningTask ? '入局' : '立即进入'}
               </button>
             </div>
-          </div>
-        </div>
+            </>
+          )}
+        </AnimatedModal>
       )}
 
       {showUpload && (
@@ -2753,6 +2889,34 @@ export function WorldMapView({
             }
             gameSfx.playStepClear()
             setCacheVersion((v) => v + 1)
+            if (!loadStoryProgress().prologueSeen) {
+              setShowPrologueInvite(true)
+            }
+          }}
+        />
+      )}
+
+      {showPrologueInvite && (
+        <PrologueInvitationModal
+          selectedWorldIds={subjectPrefs.selectedWorldIds}
+          customSubjectName={subjectPrefs.customSubjectEnabled ? subjectPrefs.customSubjectName : undefined}
+          onPlayPrologue={() => {
+            markPrologueSeen()
+            setPrologueRibbonDismissed(true)
+            setShowPrologueInvite(false)
+            setActiveTab('map')
+            setMapViewLevel('atlas')
+            setCacheVersion((v) => v + 1)
+            setTheaterSequenceMode(false)
+            setActiveCinema('prologue')
+          }}
+          onSkipToMap={() => {
+            markPrologueSeen()
+            setPrologueRibbonDismissed(true)
+            setShowPrologueInvite(false)
+            setActiveTab('map')
+            setMapViewLevel('atlas')
+            setCacheVersion((v) => v + 1)
           }}
         />
       )}
@@ -2780,7 +2944,7 @@ export function WorldMapView({
 
       {showCompliance && <ComplianceAboutModal onClose={() => setShowCompliance(false)} />}
 
-      <AchievementToast />
+      <AchievementToast suppressed={suppressAchievementToast} />
     </RubberBandViewport>
   )
 }

@@ -21,7 +21,6 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import {
   ApiError,
   api,
@@ -47,6 +46,7 @@ import {
 } from '../data/v4DemoStore'
 import { formatHumanMathText, sympyToHumanLatex } from '../utils/mathFormat'
 import { loadSessionTeacherTasks, saveSessionTeacherTasks } from '../utils/v5LearningStore'
+import { AnimatedModal } from './AnimatedModal'
 import { MathLatex } from './MathLatex'
 import { MicroLecturePlayer } from './MicroLecturePlayer'
 import { QrProjectionModal } from './QrProjectionModal'
@@ -504,22 +504,22 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
     }
   }
 
-  const modalNode = (
-    <div
-      data-no-rubber="true"
-      className="fixed inset-0 z-[85] bg-black/65 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-4xl max-h-[92dvh] ui-surface rounded-t-2xl md:rounded-2xl flex flex-col overflow-hidden shadow-2xl safe-bottom"
+  return (
+    <>
+      <AnimatedModal
+        onClose={onClose}
+        zIndexClass="z-[85]"
+        staggerMs={32}
+        panelClassName="w-full md:max-w-4xl max-h-[92dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--border-strong)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
       >
+        {(requestClose) => (
+          <>
         {/* Top Bar */}
         <div className="shrink-0 px-4 py-3.5 md:px-5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div
               className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0"
-              style={{ background: 'var(--accent)', color: '#ffffff' }}
+              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
             >
               <GraduationCap className="w-4 h-4" strokeWidth={2} />
             </div>
@@ -565,7 +565,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
             )}
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="h-8 px-2.5 rounded-[9px] ui-elevated text-xs font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -698,7 +698,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                           className="px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums"
                           style={
                             active
-                              ? { background: 'var(--accent)', color: '#ffffff' }
+                              ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
                               : { background: 'var(--semantic-err-soft)', color: 'var(--semantic-err)' }
                           }
                         >
@@ -1265,10 +1265,10 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
             </div>
           </>
         )}
-      </div>
+          </>
+        )}
+      </AnimatedModal>
       {qrTask && <QrProjectionModal task={qrTask} onClose={() => setQrTask(null)} />}
-    </div>
+    </>
   )
-
-  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode
 }

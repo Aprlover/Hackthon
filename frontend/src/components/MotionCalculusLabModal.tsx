@@ -1,11 +1,11 @@
 import { Activity, Download, Play, RotateCcw, Smartphone, Sparkles, Swords, Waves, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { api } from '../api'
 import type { BattleMode, BattleState, ExtractedProblemInput } from '../types'
 import { downloadLabReportHtml } from '../utils/labReportExport'
 import { soundEngine } from '../utils/soundEngine'
 import { saveLabRecord } from '../utils/v5LearningStore'
+import { AnimatedModal } from './AnimatedModal'
 
 interface SamplePoint {
   t: number // seconds (0..3)
@@ -186,7 +186,10 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
     setSamples([])
     setProgress(0)
 
-    const devMot = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> }
+    const devMot =
+      typeof DeviceMotionEvent !== 'undefined'
+        ? (DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> })
+        : undefined
     if (typeof devMot?.requestPermission === 'function') {
       try {
         const res = await devMot.requestPermission()
@@ -390,30 +393,29 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
     }
   }
 
-  const content = (
-    <div
-      data-no-rubber="true"
-      className="fixed inset-0 z-[95] bg-black/60 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
-      onClick={onClose}
+  return (
+    <AnimatedModal
+      onClose={onClose}
+      zIndexClass="z-[95]"
+      staggerMs={35}
+      panelClassName="w-full md:max-w-xl max-h-[90dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--codex-line)] p-4 md:p-5 flex flex-col gap-3 overflow-y-auto safe-bottom shadow-2xl"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-xl max-h-[90dvh] ui-surface rounded-t-2xl md:rounded-2xl p-4 md:p-5 flex flex-col gap-3 overflow-y-auto safe-bottom shadow-2xl"
-      >
+      {(requestClose) => (
+        <>
         {/* Header */}
-        <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+        <div data-anime-stagger className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
           <div>
             <div className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
               <Waves className="w-3.5 h-3.5" strokeWidth={1.9} />
               物理 · 熵之星域 · 加速度微积分实验
             </div>
-            <h3 className="text-base md:text-lg font-bold ui-text-primary mt-0.5 tracking-tight">
+            <h3 className="text-base md:text-lg font-bold font-display ui-text-primary mt-0.5 tracking-tight">
               摇动手机 3 秒，将现实运动实时积分成微积分题
             </h3>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             className="w-8 h-8 rounded-[9px] ui-elevated flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer shrink-0"
             title="关闭实验室"
           >
@@ -616,10 +618,8 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
             </div>
           </div>
         )}
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
-
-  if (typeof document === 'undefined') return null
-  return createPortal(content, document.body)
 }

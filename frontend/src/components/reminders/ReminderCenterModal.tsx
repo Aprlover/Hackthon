@@ -11,8 +11,8 @@ import {
   X,
 } from 'lucide-react'
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { WrongNotebookItem } from '../../types'
+import { AnimatedModal } from '../AnimatedModal'
 import { recordAchievementEvent } from '../../utils/achievementStore'
 import { loadExamGoals } from '../../utils/examGoalStore'
 import { gameSfx } from '../../utils/miniGameAudio'
@@ -102,16 +102,15 @@ export function ReminderCenterModal({
     onNavigateTarget(item.actionTarget)
   }
 
-  const node = (
-    <div
-      data-no-rubber="true"
-      className="fixed inset-0 z-[96] bg-black/65 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
-      onClick={onClose}
+  return (
+    <AnimatedModal
+      onClose={onClose}
+      zIndexClass="z-[96]"
+      staggerMs={38}
+      panelClassName="w-full md:max-w-lg max-h-[90dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--border-strong)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-lg max-h-[90dvh] ui-surface rounded-t-[22px] md:rounded-[22px] flex flex-col overflow-hidden shadow-2xl safe-bottom"
-      >
+      {(requestClose) => (
+        <>
         {/* Header */}
         <div className="shrink-0 px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
@@ -125,7 +124,7 @@ export function ReminderCenterModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="关闭提醒中心"
             className="w-8 h-8 rounded-[9px] ui-elevated flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer shrink-0"
           >
@@ -351,9 +350,8 @@ export function ReminderCenterModal({
             )}
           </div>
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
-
-  return typeof document !== 'undefined' ? createPortal(node, document.body) : node
 }

@@ -122,12 +122,12 @@ export function MicroTextbookContent({
               key={card.id}
               type="button"
               onClick={() => onTopicChange(card.topic)}
-              className={`px-3 py-1.5 rounded-[9px] text-xs font-medium whitespace-nowrap cursor-pointer transition ${
+              className={`px-3 py-1.5 rounded-[9px] text-xs font-semibold whitespace-nowrap cursor-pointer transition ${
                 active
-                  ? 'text-white shadow-xs'
+                  ? 'shadow-xs'
                   : 'ui-elevated ui-text-secondary hover:ui-text-primary'
               }`}
-              style={active ? { background: 'var(--accent)' } : undefined}
+              style={active ? { background: 'var(--accent)', color: 'var(--accent-fg)' } : undefined}
             >
               {card.chapterNo} · {card.title.split('与')[0]}
             </button>
@@ -172,7 +172,7 @@ export function MicroTextbookContent({
             </span>
           </div>
 
-          <div className="px-3 py-2.5 rounded-[10px] ui-elevated overflow-x-auto overflow-y-hidden ui-text-primary text-sm md:text-base">
+          <div className="px-3.5 py-2.5 rounded-[11px] formula-stage overflow-x-auto overflow-y-hidden ui-text-primary text-sm md:text-base">
             <MathLatex latex={activeCard.formulaLatex} displayMode />
           </div>
 
@@ -211,7 +211,7 @@ export function MicroTextbookContent({
               手把手示范
             </span>
           </div>
-          <div className="px-3 py-2.5 rounded-[10px] ui-elevated overflow-x-auto overflow-y-hidden no-scrollbar ui-text-primary text-sm">
+          <div className="px-3.5 py-2.5 rounded-[11px] formula-stage overflow-x-auto overflow-y-hidden no-scrollbar ui-text-primary text-sm">
             <MathLatex latex={activeCard.workedExample.questionLatex} displayMode />
           </div>
           <div className="space-y-2">

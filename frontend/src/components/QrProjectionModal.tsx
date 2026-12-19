@@ -1,9 +1,9 @@
 import { AlertTriangle, Check, Copy, QrCode, Swords, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { getApiBaseUrl } from '../api'
 import type { TeacherTaskCode } from '../types'
+import { AnimatedModal } from './AnimatedModal'
 
 interface Props {
   task: TeacherTaskCode
@@ -38,7 +38,7 @@ export function QrProjectionModal({ task, onClose }: Props) {
     QRCode.toString(joinUrl, {
       type: 'svg',
       margin: 2,
-      color: { dark: '#111827', light: '#ffffff' },
+      color: { dark: '#060d17', light: '#ffffff' },
     })
       .then((svg) => {
         if (active) setSvgMarkup(svg)
@@ -64,95 +64,101 @@ export function QrProjectionModal({ task, onClose }: Props) {
     }
   }
 
-  const node = (
-    <div
-      data-no-rubber="true"
-      className="fixed inset-0 z-[98] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={onClose}
+  return (
+    <AnimatedModal
+      onClose={onClose}
+      zIndexClass="z-[98]"
+      sheetOnMobile={false}
+      staggerMs={42}
+      panelClassName="force-dark obsidian-glass w-full max-w-md rounded-[24px] p-5 md:p-6 shadow-[0_32px_96px_rgba(0,0,0,0.88)] space-y-4 border border-[#e6c36a]/38"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-white text-slate-900 p-5 md:p-6 shadow-2xl space-y-4 border border-slate-200"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold">
-              <Swords className="w-3.5 h-3.5" />
-              世界 Boss 联合作战 · 课堂大屏投影
+      {(requestClose) => (
+        <>
+          <div data-anime-stagger className="flex items-start justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/18 border border-cyan-400/35 text-[#3fe0ee] text-[11px] font-bold">
+                <Swords className="w-3.5 h-3.5" />
+                世界 Boss 联合作战 · 课堂大屏投影
+              </div>
+              <h3 className="text-base md:text-lg font-bold font-display text-white mt-1.5">{task.title}</h3>
             </div>
-            <h3 className="text-base md:text-lg font-bold text-slate-900 mt-1">{task.title}</h3>
+            <button
+              type="button"
+              onClick={requestClose}
+              aria-label="关闭二维码投影"
+              className="w-8 h-8 rounded-[9px] bg-white/8 hover:bg-white/16 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0 transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-[9px] bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        {/* Localhost / Capacitor Dead-QR Guardrail */}
-        {isLocalWarn && (
-          <div className="p-2.5 rounded-[10px] bg-amber-50 border border-amber-200 text-[11px] text-amber-800 space-y-1.5">
-            <div className="flex items-center gap-1.5 font-semibold">
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              当前为本机回环地址，手机扫码会打不开
-            </div>
-            <input
-              type="url"
-              value={shareOrigin}
-              onChange={(e) => setShareOrigin(e.target.value)}
-              placeholder="填入局域网地址（如 http://局域网IP:8000）或公网 HTTPS 域名"
-              className="w-full px-2.5 py-1.5 rounded-[7px] bg-white border border-amber-300 text-slate-900 font-mono text-xs"
-            />
-          </div>
-        )}
-
-        {/* Giant Scannable QR + High-Contrast 6-Digit Code */}
-        <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 flex flex-col items-center gap-3">
-          {svgMarkup ? (
+          {/* Localhost / Capacitor Dead-QR Guardrail */}
+          {isLocalWarn && (
             <div
-              className="w-[216px] h-[216px] rounded-xl overflow-hidden bg-white p-2 shadow-xs border border-slate-200 [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
-              dangerouslySetInnerHTML={{ __html: svgMarkup }}
-            />
-          ) : (
-            <div className="w-[216px] h-[216px] rounded-xl bg-white flex items-center justify-center text-slate-400">
-              <QrCode className="w-10 h-10" />
+              data-anime-stagger
+              className="p-2.5 rounded-[11px] bg-amber-500/14 border border-amber-400/38 text-[11px] text-amber-200 space-y-1.5"
+            >
+              <div className="flex items-center gap-1.5 font-semibold">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#e6c36a]" />
+                当前为本机回环地址，手机扫码会打不开
+              </div>
+              <input
+                type="url"
+                value={shareOrigin}
+                onChange={(e) => setShareOrigin(e.target.value)}
+                placeholder="填入局域网地址（如 http://局域网IP:8000）或公网 HTTPS 域名"
+                className="w-full px-2.5 py-1.5 rounded-[8px] ui-input font-mono text-xs"
+              />
             </div>
           )}
 
-          <div className="text-center space-y-0.5">
-            <div className="text-[11px] text-slate-500 font-medium">扫码或手动输入 6 位课堂作战口令</div>
-            <div className="text-3xl md:text-4xl font-mono font-extrabold tracking-[0.22em] text-indigo-600 tabular-nums">
-              {formattedCode}
-            </div>
-          </div>
-
-          {task.teacherNote && (
-            <div className="w-full px-3 py-2 rounded-[9px] bg-indigo-50 text-indigo-900 text-xs text-center leading-relaxed">
-              <strong>教师指令：</strong>
-              {task.teacherNote}
-            </div>
-          )}
-        </div>
-
-        {/* Share URL Copy Row */}
-        <div className="flex items-center gap-2">
-          <div className="flex-1 px-2.5 py-1.5 rounded-[8px] bg-slate-100 text-[11px] font-mono text-slate-600 truncate">
-            {joinUrl}
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleCopyLink()}
-            className="h-8 px-3 rounded-[8px] bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+          {/* High-Contrast Scannable QR Plate (White Quiet Zone inside Celestial Obsidian Frame) */}
+          <div
+            data-anime-stagger
+            className="rounded-2xl bg-[#071322]/90 border border-[#e6c36a]/28 p-4 flex flex-col items-center gap-3"
           >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? '已复制链接' : '复制直连'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
+            {svgMarkup ? (
+              <div
+                className="w-[216px] h-[216px] rounded-xl overflow-hidden bg-white p-2.5 shadow-[0_0_28px_rgba(63,224,238,0.22)] border-2 border-[#e6c36a]/55 [&>svg]:w-full [&>svg]:h-full [&>svg]:block"
+                dangerouslySetInnerHTML={{ __html: svgMarkup }}
+              />
+            ) : (
+              <div className="w-[216px] h-[216px] rounded-xl bg-white flex items-center justify-center text-slate-400">
+                <QrCode className="w-10 h-10" />
+              </div>
+            )}
 
-  return typeof document !== 'undefined' ? createPortal(node, document.body) : node
+            <div className="text-center space-y-0.5">
+              <div className="text-[11px] text-slate-300 font-medium">扫码或手动输入 6 位课堂作战口令</div>
+              <div className="text-3xl md:text-4xl font-mono font-extrabold tracking-[0.22em] text-[#e6c36a] tabular-nums drop-shadow">
+                {formattedCode}
+              </div>
+            </div>
+
+            {task.teacherNote && (
+              <div className="w-full px-3 py-2 rounded-[9px] bg-cyan-500/12 border border-cyan-400/25 text-cyan-100 text-xs text-center leading-relaxed">
+                <strong className="text-[#3fe0ee]">教师指令：</strong>
+                {task.teacherNote}
+              </div>
+            )}
+          </div>
+
+          {/* Share URL Copy Row */}
+          <div data-anime-stagger className="flex items-center gap-2">
+            <div className="flex-1 px-2.5 py-1.5 rounded-[8px] bg-[#040a14] border border-white/12 text-[11px] font-mono text-slate-300 truncate">
+              {joinUrl}
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyLink()}
+              className="h-8 px-3 rounded-[8px] order-cta text-xs font-bold flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? '已复制链接' : '复制直连'}
+            </button>
+          </div>
+        </>
+      )}
+    </AnimatedModal>
+  )
 }

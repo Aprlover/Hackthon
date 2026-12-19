@@ -1,6 +1,6 @@
 import { BookOpen, Clapperboard, Film, Play, Sparkles, X } from 'lucide-react'
-import { createPortal } from 'react-dom'
 import { STORY_THEATER_CATALOG, type TheaterEpisodeKind } from '../data/visualNovelScripts'
+import { AnimatedModal } from './AnimatedModal'
 
 interface Props {
   open: boolean
@@ -12,16 +12,15 @@ interface Props {
 export function StoryTheaterModal({ open, onClose, onPlayFullSequence, onSelectEpisode }: Props) {
   if (!open) return null
 
-  const node = (
-    <div
-      data-no-rubber="true"
-      onClick={onClose}
-      className="fixed inset-0 z-[98] bg-[#040710]/86 backdrop-blur-md flex items-end md:items-center justify-center p-0 md:p-4 safe-bottom"
+  return (
+    <AnimatedModal
+      onClose={onClose}
+      zIndexClass="z-[98]"
+      staggerMs={42}
+      panelClassName="force-dark w-full max-w-lg rounded-t-[24px] md:rounded-[24px] bg-[#091220] border border-[#e6c36a]/35 text-slate-100 shadow-[0_32px_90px_rgba(0,0,0,0.88)] overflow-hidden flex flex-col max-h-[88dvh] safe-bottom"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-t-[24px] md:rounded-[24px] bg-[#0b101d] border border-[#e6c36a]/30 text-slate-100 shadow-2xl overflow-hidden flex flex-col max-h-[88dvh]"
-      >
+      {(requestClose) => (
+        <>
         {/* Header */}
         <div className="px-4 py-3.5 border-b border-white/10 bg-gradient-to-r from-[#0e1b2c] via-[#131829] to-[#201911] flex items-center justify-between gap-2">
           <div className="min-w-0">
@@ -35,7 +34,7 @@ export function StoryTheaterModal({ open, onClose, onPlayFullSequence, onSelectE
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 cursor-pointer transition"
           >
             <X className="w-4 h-4" />
@@ -46,6 +45,7 @@ export function StoryTheaterModal({ open, onClose, onPlayFullSequence, onSelectE
         <div className="p-4 overflow-y-auto space-y-3.5">
           {/* One-Tap Full Showcase CTA (Ideal for Judges & First-Time Players) */}
           <button
+            data-anime-stagger
             type="button"
             onClick={() => {
               onClose()
@@ -82,6 +82,7 @@ export function StoryTheaterModal({ open, onClose, onPlayFullSequence, onSelectE
               return (
                 <button
                   key={item.id}
+                  data-anime-stagger
                   type="button"
                   onClick={() => {
                     onClose()
@@ -125,9 +126,8 @@ export function StoryTheaterModal({ open, onClose, onPlayFullSequence, onSelectE
             })}
           </div>
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
-
-  return typeof document !== 'undefined' ? createPortal(node, document.body) : node
 }

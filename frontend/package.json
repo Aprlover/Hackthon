@@ -18,6 +18,7 @@
     "@react-three/fiber": "^9.1.2",
     "@react-three/postprocessing": "^3.0.4",
     "@types/qrcode": "^1.5.6",
+    "animejs": "^5.1.0",
     "gsap": "^3.12.7",
     "jszip": "^3.10.2",
     "katex": "^0.16.21",

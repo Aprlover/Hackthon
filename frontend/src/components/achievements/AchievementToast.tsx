@@ -1,12 +1,18 @@
 import { Award, Sparkles, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  subscribeAchievementReset,
   subscribeAchievementUnlocks,
   type AchievementDef,
   type AchievementTier,
 } from '../../utils/achievementStore'
 import { gameSfx } from '../../utils/miniGameAudio'
+
+interface Props {
+  /** Defer displaying & chiming queued achievement toasts while onboarding or story overlays are active */
+  suppressed?: boolean
+}
 
 const TIER_STYLE: Record<AchievementTier, { label: string; border: string; bg: string; badge: string }> = {
   bronze: {
@@ -35,30 +41,43 @@ const TIER_STYLE: Record<AchievementTier, { label: string; border: string; bg: s
   },
 }
 
-export function AchievementToast() {
+export function AchievementToast({ suppressed = false }: Props) {
   const [queue, setQueue] = useState<AchievementDef[]>([])
+  const chimedIdsRef = useRef<Set<string>>(new Set())
   const active = queue[0] || null
 
   useEffect(() => {
-    return subscribeAchievementUnlocks((badge) => {
+    const unsubUnlock = subscribeAchievementUnlocks((badge) => {
+      chimedIdsRef.current.delete(badge.id)
       setQueue((prev) => (prev.some((b) => b.id === badge.id) ? prev : [...prev, badge]))
-      if (badge.tier === 'gold' || badge.tier === 'legendary') {
+    })
+    const unsubReset = subscribeAchievementReset(() => {
+      chimedIdsRef.current.clear()
+      setQueue([])
+    })
+    return () => {
+      unsubUnlock()
+      unsubReset()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (suppressed || !active) return
+    if (!chimedIdsRef.current.has(active.id)) {
+      chimedIdsRef.current.add(active.id)
+      if (active.tier === 'gold' || active.tier === 'legendary') {
         gameSfx.playVictory()
       } else {
         gameSfx.playStepClear()
       }
-    })
-  }, [])
-
-  useEffect(() => {
-    if (!active) return
+    }
     const timer = window.setTimeout(() => {
       setQueue((prev) => prev.slice(1))
     }, 4200)
     return () => window.clearTimeout(timer)
-  }, [active])
+  }, [active, suppressed])
 
-  if (!active) return null
+  if (suppressed || !active) return null
   const st = TIER_STYLE[active.tier]
 
   const toastNode = (

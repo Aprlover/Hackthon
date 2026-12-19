@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react'
 import type { AxiomverseDomain, DomainMapNode } from '../data/axiomverseDomains'
+import { animateDomainMapEntrance } from '../utils/animeMotion'
 
 interface Props {
   domain: AxiomverseDomain
@@ -168,10 +170,15 @@ export function DomainMapCanvas({
   recommendedNodeId,
   onSelectNode,
 }: Props) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const clearedSet = new Set(clearedNodeIds)
   const clearedCount = domain.nodes.filter((n) => clearedSet.has(n.id)).length
   const pct = Math.round((clearedCount / Math.max(1, domain.nodes.length)) * 100)
   const ringC = 2 * Math.PI * 17
+
+  useEffect(() => {
+    return animateDomainMapEntrance(containerRef.current)
+  }, [domain.worldId])
 
   const nodes = domain.nodes
   const segments = nodes.slice(1).map((pt, i) => {
@@ -188,8 +195,9 @@ export function DomainMapCanvas({
 
   return (
     <div
+      ref={containerRef}
       className="force-dark relative flex-1 min-h-[380px] rounded-[20px] overflow-hidden flex flex-col"
-      style={{ border: '1px solid rgba(63,224,238,0.16)', background: domain.mapBgDark }}
+      style={{ border: '1px solid rgba(230,195,106,0.22)', background: domain.mapBgDark }}
     >
       {/* 浮岛原画放大虚化作为遗迹背景 */}
       <img
@@ -282,6 +290,7 @@ export function DomainMapCanvas({
                 strokeLinecap="round"
               />
               <path
+                data-map-path
                 d={s.d}
                 fill="none"
                 stroke={s.restored ? RELIC : CORRUPT}
@@ -308,7 +317,7 @@ export function DomainMapCanvas({
               style={{ left: `${node.x}%`, top: `${node.y}%` }}
               className="absolute -translate-x-1/2 -translate-y-1/2 z-10 group cursor-pointer focus:outline-none"
             >
-              <div className="relative flex items-center justify-center">
+              <div data-map-node className="relative flex items-center justify-center">
                 {/* 当前幕：悬浮 Boss 黑棋剪影 */}
                 {isRec && (
                   <span
