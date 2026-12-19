@@ -1,4 +1,6 @@
 import { Check, Compass, Mail, Sparkles, X } from 'lucide-react'
+import { animate, stagger } from 'animejs'
+import { prefersReducedMotion } from '../utils/animeMotion'
 import { useEffect, useState } from 'react'
 import {
   CONTINENT_ENDING_CHOICES,
@@ -6,6 +8,23 @@ import {
   type ContinentEndingChoice,
 } from '../data/storyScripts'
 import { AnimatedModal } from './AnimatedModal'
+
+function revealReunionStage(root: HTMLDivElement | null) {
+  if (!root || prefersReducedMotion()) return
+  const effects = [
+    animate(root.children, { y: [14, 0], opacity: [0, 1], duration: 420, delay: stagger(95), ease: 'outCubic' }),
+  ]
+  const cards = root.querySelectorAll('[data-reflection]')
+  if (cards.length) effects.push(animate(cards, {
+    scale: [.88, 1], y: [9, 0], opacity: [0, 1], duration: 460,
+    delay: stagger(75, { start: 160 }), ease: 'outBack',
+  }))
+  const seam = root.querySelector('[data-seam]')
+  if (seam) effects.push(animate(seam, {
+    scaleY: [0, 1, 1], opacity: [0, 1, .18], duration: 1450, ease: 'inOutSine',
+  }))
+  return () => effects.forEach(effect => effect.revert())
+}
 
 interface Props {
   alreadyUnified: boolean
@@ -96,7 +115,7 @@ export function ContinentReunionModal({
         </div>
 
         {/* Body Content */}
-        <div className="p-4 overflow-y-auto no-scrollbar space-y-3.5">
+        <div key={stage} ref={revealReunionStage} className="p-4 overflow-y-auto no-scrollbar space-y-3.5">
           {/* STAGE 1: Sequential 8-Nation True Light Ignition */}
           {stage === 'ignite' && (
             <>
@@ -114,7 +133,7 @@ export function ContinentReunionModal({
                   const isLit = idx < litCount
                   return (
                     <div
-                      key={d.code}
+                      data-reflection key={d.code}
                       className="rounded-[12px] p-2.5 border transition-all duration-300"
                       style={
                         isLit
@@ -174,14 +193,14 @@ export function ContinentReunionModal({
                 {/* Vertical Golden Closing Mirror Seam */}
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-gradient-to-b from-transparent via-[#fde68a] to-transparent shadow-[0_0_20px_#e6c36a]"
+                  data-seam className="pointer-events-none absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-gradient-to-b from-transparent via-[#fde68a] to-transparent shadow-[0_0_20px_#e6c36a]"
                 />
 
                 <div className="relative z-10 flex items-center justify-center gap-3">
                   <img
                     src="/assets/vn/xi_warm.png"
                     alt="本大陆唯一的汐"
-                    className="w-16 h-16 rounded-2xl object-cover object-top bg-[#0c1424] border-2 border-[#3fe0ee] shadow-[0_0_18px_rgba(63,224,238,0.55)]"
+                    className="w-16 h-16 shrink-0 rounded-2xl object-cover object-top bg-[#0c1424] border-2 border-[#3fe0ee] shadow-[0_0_18px_rgba(63,224,238,0.55)]"
                   />
                   <div className="text-left max-w-[230px]">
                     <div className="text-[10px] font-mono text-[#e6c36a]">RULE II · 一陆一汐 · 信息跨界不传人</div>
@@ -192,15 +211,15 @@ export function ContinentReunionModal({
                 </div>
 
                 {/* 8 Parallel Xi Reflections Across the Seam */}
-                <div className="relative z-10 grid grid-cols-4 gap-1.5 pt-1">
+                <div className="relative z-10 grid grid-cols-2 min-[440px]:grid-cols-4 gap-1.5 pt-1">
                   {PARALLEL_XI_DISPATCHES.map((d) => (
                     <div
-                      key={d.code}
+                      data-reflection key={d.code}
                       className="rounded-[10px] px-1.5 py-2 bg-black/65 border border-[#3fe0ee]/30 text-center space-y-0.5"
                     >
                       <div className="text-[9px] font-mono font-bold text-[#3fe0ee]">{d.code}</div>
-                      <div className="text-[10.5px] font-bold font-display text-white truncate">{d.subject}·汐</div>
-                      <div className="text-[8.5px] text-slate-400 truncate">{d.artifact}</div>
+                      <div className="text-[10.5px] font-bold font-display text-white">{d.subject}·汐</div>
+                      <div className="text-[10px] text-slate-300">{d.artifact}</div>
                     </div>
                   ))}
                 </div>
@@ -216,7 +235,7 @@ export function ContinentReunionModal({
                 className="w-full h-10 rounded-[12px] order-cta font-display text-[13px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Mail className="w-4 h-4" />
-                <span>走上重连的方舟大桥 · 查看渡界台八封真回信 →</span>
+                <span>走上方舟大桥 · 读八封回信 →</span>
               </button>
             </>
           )}
@@ -243,7 +262,7 @@ export function ContinentReunionModal({
               <div className="space-y-1.5 max-h-[210px] overflow-y-auto no-scrollbar pr-0.5">
                 {PARALLEL_XI_DISPATCHES.map((d) => (
                   <div
-                    key={d.code}
+                    data-reflection key={d.code}
                     className="rounded-[11px] p-2.5 bg-white/5 border border-white/10 text-[11px] space-y-0.5"
                   >
                     <div className="flex items-center justify-between gap-2">

@@ -96,6 +96,7 @@ export function GameForgeModal({
   const [step, setStep] = useState<1 | 2 | 3>(initialPlayGame ? 3 : 1)
 
   // Step 1 & 2 Wizard State
+  const [brief, setBrief] = useState({ 场景与角色: '', 训练目标: '', 玩法要求: '' })
   const [topicPrompt, setTopicPrompt] = useState(initialTopicDraft?.topicPrompt || '')
   const [worldId, setWorldId] = useState(initialTopicDraft?.worldId || 'axiom')
   const manualWorld = useRef(Boolean(initialTopicDraft?.worldId))
@@ -205,7 +206,10 @@ export function GameForgeModal({
     const useWorldId = override?.worldId || worldId
     const useTemplateId = override?.templateId || templateId
     const dom = AXIOMVERSE_DOMAINS.find((d) => d.worldId === useWorldId)
-    const cleanP = (override?.prompt ?? topicPrompt).trim() || `${dom?.subject || '微积分'}核心考点闯关`
+    const theme = (override?.prompt ?? topicPrompt).trim() || `${dom?.subject || '微积分'}核心考点闯关`
+    const requirements = Object.entries(brief).filter(([, value]) => value.trim())
+      .map(([key, value]) => key + '：' + value.trim())
+    const cleanP = [theme.slice(0, 3400), ...requirements].join('\n')
     setCompilingDsl(true)
     setSandboxScoreMsg(null)
     setSandboxErrorMsg(null)
@@ -433,10 +437,10 @@ export function GameForgeModal({
       coverDataUrl: finalCover || undefined,
       gameCode: code,
       tags: [updatedGame.subject, '自制游戏', '边玩边学'],
-      likes: 1,
-      bookmarks: 1,
-      likedByMe: true,
-      bookmarkedByMe: true,
+      likes: 0,
+      bookmarks: 0,
+      likedByMe: false,
+      bookmarkedByMe: false,
       createdAt: `今天 ${hh}:${mm}`,
       isMine: true,
     }
@@ -716,6 +720,20 @@ export function GameForgeModal({
                       className="w-full px-3 py-2.5 rounded-[12px] ui-input text-xs resize-none"
                     />
                   </div>
+
+                  <fieldset className="rounded-xl border border-cyan-400/25 p-3 grid gap-2 bg-cyan-400/5">
+                    <legend className="px-1 font-bold text-xs">定制任务 · 选填</legend>
+                    {Object.entries(brief).map(([key, value], i) => (
+                      <label key={key} className="grid gap-1 text-[11px] font-semibold">
+                        {key}
+                        <input className="ui-input rounded-lg px-2.5 py-2 font-normal text-xs w-full min-w-0"
+                          maxLength={160} value={value}
+                          placeholder={['如：扮演太空领航员，穿过四座星门', '如：分清二分查找与线性查找的复杂度', '如：先热身再挑战，错题给出反例'][i]}
+                          onChange={e => setBrief({ ...brief, [key]: e.target.value })} />
+                      </label>
+                    ))}
+                    <p className="text-[10px] opacity-70">AI 会在选定的玩法内设计关卡。离线题库仅支持预设内容。</p>
+                  </fieldset>
 
                   {/* Quick Import from Uploaded Courseware or Wrong Notebook */}
                   <div className="flex flex-wrap gap-1.5">

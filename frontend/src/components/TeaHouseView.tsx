@@ -242,22 +242,31 @@ export function TeaHouseView({
         // offline or backend unavailable — keep local curated videos cleanly
       })
 
-    void api
-      .getTeaHousePosts()
-      .then((remote) => {
-        if (!mounted || !Array.isArray(remote) || remote.length === 0) return
+    let syncing = false
+    const syncPosts = async () => {
+      if (syncing || document.hidden) return
+      syncing = true
+      try {
+        const remote = await api.getTeaHousePosts()
+        if (!mounted || !Array.isArray(remote) || !remote.length) return
         setPosts((prev) => {
           const merged = mergeRemoteTeaHousePosts(prev, remote)
           saveTeaHousePosts(merged)
           return merged
         })
-      })
-      .catch(() => {
-        // endpoint not yet deployed -> gracefully stay in local mode
-      })
-
+      } catch {
+        // Local drafts and cached posts stay available offline.
+      } finally {
+        syncing = false
+      }
+    }
+    void syncPosts()
+    const timer = window.setInterval(syncPosts, 15000)
+    document.addEventListener('visibilitychange', syncPosts)
     return () => {
       mounted = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', syncPosts)
     }
   }, [])
 
@@ -641,10 +650,10 @@ export function TeaHouseView({
         getDisciplineLabel(composeWorldId),
         composeCategory === 'video' ? '高分视频' : composeCategory === 'game' ? '自制游戏' : '高分秘籍',
       ],
-      likes: 1,
-      bookmarks: 1,
-      likedByMe: true,
-      bookmarkedByMe: true,
+      likes: 0,
+      bookmarks: 0,
+      likedByMe: false,
+      bookmarkedByMe: false,
       createdAt: `今天 ${hh}:${mm}`,
       isMine: true,
     }
@@ -654,8 +663,8 @@ export function TeaHouseView({
     onEngagementChanged?.()
     gameSfx.playStepClear()
 
-    // Best-effort sync to backend endpoint & persist returned serverId
-    void api
+    // IndexedDB-only videos cannot be played on a second device.
+    if (!newPost.localVideoId || newPost.videoUrl) void api
       .createTeaHousePost({
         author: newPost.author,
         worldId: newPost.worldId,

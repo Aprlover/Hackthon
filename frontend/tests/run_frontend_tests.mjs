@@ -781,10 +781,12 @@ await runTest('De-spoiler Audit: removed direct spoilers in History, English, Ge
   assert.ok(!phys.includes('setHudEnergy('), 'Per-frame setHudEnergy() call still present in PhysicsProjectileGame!')
 })
 
-await runTest('Req 8 Audit: build-apk.yml pauses on.push and retains workflow_dispatch', () => {
+await runTest('APK release requires explicit frontend publish marker or manual dispatch', () => {
   const yml = fs.readFileSync(path.resolve(FRONTEND_ROOT, '..', '.github/workflows/build-apk.yml'), 'utf8')
   assert.ok(yml.includes('workflow_dispatch:'))
-  assert.ok(!/^\s*push:\s*$/m.test(yml), 'Uncommented push trigger must be paused in build-apk.yml')
+  assert.ok(yml.includes('branches: [feat/frontend]'))
+  assert.ok(yml.includes("if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-apk]')"))
+  assert.ok(yml.includes("https://47.242.224.16"))
 })
 
 const qa = await loadTsModule('utils/courseQaEngine.ts')

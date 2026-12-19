@@ -434,6 +434,7 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
             {subtitle && (
               <div className="film-caption" lang="zh-CN">
                 <span>{subtitle}</span>
+                {english && <span lang="en">{english}</span>}
               </div>
             )}
 
@@ -499,12 +500,6 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
                 {speaker}
               </div>
             )}
-            <p className="text-[13.5px] md:text-[15px] font-display font-semibold text-white leading-relaxed tracking-wide">
-              {subtitle}
-            </p>
-            <p className="text-[10.5px] italic text-slate-400 leading-snug">
-              {english}
-            </p>
           </div>
 
           {/* Bottom Controls & Transition CTA */}

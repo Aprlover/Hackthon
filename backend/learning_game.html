@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>万象游戏工坊</title>
+<style>
+*{box-sizing:border-box}body{--ink:#72ecfa;--bg:#071427;background:var(--bg);color:#f5f8fe;font:14px/1.5 system-ui;margin:0;padding:14px;overflow-wrap:anywhere}
+body.parchment_codex{--bg:#302318;--ink:#ffdc90}body.lab_glass{--bg:#03252d;--ink:#8dffe0}
+body.pixel_arcade{--bg:#22133b;--ink:#d4b5ff;font-family:monospace}
+header{display:flex;gap:8px;justify-content:space-between;color:var(--ink)}
+canvas{width:100%;height:18px}h2{font-size:15px;margin:4px 0 10px}
+#question,#note{white-space:pre-wrap}#choices{display:grid;gap:7px}
+button,label{font:inherit;color:inherit;padding:9px 12px;border-radius:10px;background:#ffffff0c;border:1px solid #ffffff32;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+button{cursor:pointer}button:hover,button:focus-visible{border-color:var(--ink);background:#ffffff1f}
+button:active{transform:scale(.98)}input{width:100%;accent-color:var(--ink)}
+p{font-size:13px}#note{color:var(--ink)}#note.bad{color:#ffbeae}
+</style>
+</head>
+<body>
+<header><strong id="title"></strong><b id="points"></b></header>
+<canvas width="680" height="36" aria-label="闯关进度"></canvas>
+<h2 id="question"></h2>
+<div id="choices"></div>
+<p role="status" id="note"></p>
+<script id="level" type="application/json"><!--LEVEL--></script>
+<script>
+'use strict'
+const get = id => document.getElementById(id)
+const game = JSON.parse(get('level').textContent)
+document.body.className = game.style
+get('title').textContent = game.title
+const rows = game.terminalTasks || game.duelRounds || game.forensicsClues || game.sopSteps || [game.balanceSpec]
+const accent = getComputedStyle(document.body).getPropertyValue('--ink')
+const ctx = document.querySelector('canvas').getContext('2d')
+let turn = 0, score = 0, missed = false
+function progress() {
+  get('points').textContent = score + '分'
+  const w = 680 / rows.length
+  for (let i = 0; i < rows.length; i++) {
+    ctx.fillStyle = i < turn ? accent : i === turn ? '#ffe088' : '#ffffff36'
+    ctx.fillRect(w*i,14,w-6,8)
+  }
+}
+function button(label, action) {
+  const el = document.createElement('button')
+  el.textContent = label
+  el.onclick = action
+  get('choices').append(el)
+}
+function shuffle(list) {
+  const copy = list.slice()
+  for (let i=copy.length-1; i>0; i--) {
+    const j = Math.floor(Math.random()*(i+1))
+    ;[copy[i],copy[j]] = [copy[j],copy[i]]
+  }
+  return copy
+}
+function answer(ok, message) {
+  get('note').textContent = message
+  get('note').className = ok ? '' : 'bad'
+  if (!ok) { missed = true; return }
+  score += missed ? 50 : 100
+  turn++
+  missed = false
+  progress()
+  get('choices').replaceChildren()
+  if (turn < rows.length) {
+    button('下一关 →', render)
+    return
+  }
+  get('question').textContent = '全部完成 · ' + score + ' / ' + rows.length*100
+  window.parent.postMessage({type:'AXIOM_GAME_RESULT', score, maxScore:rows.length*100, passed:true, summary:game.title}, '*')
+  button('重新挑战', () => { turn=0; score=0; render() })
+}
+function slider(name) {
+  const label = document.createElement('label')
+  const output = document.createElement('output')
+  const input = document.createElement('input')
+  input.type = 'range'
+  input.value = 10
+  input.oninput = () => { output.textContent = input.value }
+  input.oninput()
+  label.append(name + '  ',output,input)
+  get('choices').append(label)
+  return input
+}
+function render() {
+  progress()
+  const row = rows[turn]
+  const question = get('question')
+  get('choices').replaceChildren()
+  get('note').textContent = game.ruleBanner
+  const prefix = (turn+1)+' / '+rows.length+' · '
+  if (game.terminalTasks) {
+    question.textContent = prefix+row.missionTitle+'\n'+row.codeTemplate+'\n期望输出 '+row.expectedOutput
+    for (const opt of shuffle(row.options)) button(opt.code,()=>answer(opt.isCorrect,'输出 '+opt.actualOutput+'\n'+opt.explanation))
+  } else if (game.duelRounds) {
+    question.textContent = prefix+row.prompt
+    for (const side of ['left','right']) button(row[side+'Label'],()=>answer(side===row.winner,row.ruleReason))
+  } else if (game.forensicsClues) {
+    question.textContent = prefix+row.label
+    get('note').textContent = row.inspectHint
+    button('发现错误',()=>answer(row.isFault,row.verdictReason))
+    button('判断正确',()=>answer(!row.isFault,row.verdictReason))
+  } else if (game.sopSteps) {
+    question.textContent = prefix+'选择下一步'
+    for (const step of shuffle(rows.slice(turn))) button(step.label,()=>answer(row===step,row===step?row.doneNote:step.hazardWarning))
+  } else {
+    question.textContent = row.targetZoneLabel+' · '+row.formulaText
+    const a = slider(row.paramALabel), b = slider(row.paramBLabel)
+    button('校验参数',()=>{
+      if (+a.value < row.targetA[0]) return answer(false,row.lowAHint)
+      if (+a.value > row.targetA[1]) return answer(false,row.highAHint)
+      if (+b.value < row.targetB[0] || +b.value > row.targetB[1]) return answer(false,row.badBHint)
+      answer(true,row.successReason)
+    })
+  }
+}
+render()
+</script>
+</body>
+</html>

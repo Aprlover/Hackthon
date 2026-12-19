@@ -5,7 +5,7 @@ import {
   type DslTerminalOption,
   type ForgedGameItem,
 } from '../../utils/gameForgeStore'
-import { captureCanvasElementCover } from '../../utils/coverCapture'
+import { captureCanvasElementCover, getDomainBackdropUrl } from '../../utils/coverCapture'
 import { gameSfx } from '../../utils/miniGameAudio'
 import { setupHiDpiCanvas } from '../minigames/types'
 
@@ -37,6 +37,14 @@ interface BurstParticle {
  *   5) sop_sim: step-by-step experimental SOP workbench with real out-of-order consequences
  */
 export function CanvasDslPlayer({ game, onFinish, onCaptureReady }: Props) {
+  const scene = useRef<HTMLImageElement | null>(null)
+  useEffect(() => {
+    const art = new Image()
+    art.onload = () => { scene.current = art }
+    art.src = getDomainBackdropUrl(game.worldId)
+    return () => { art.onload = null; scene.current = null }
+  }, [game.worldId])
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
@@ -453,10 +461,18 @@ export function CanvasDslPlayer({ game, onFinish, onCaptureReady }: Props) {
             shakeRef.current *= 0.85
           }
 
-          // Rich Atmospheric Radial Gradient Background
+          ctx.fillStyle = '#040916'
+          ctx.fillRect(0, 0, W, H)
+          const art = scene.current
+          if (art) {
+            const scale = Math.max(W / art.width, H / art.height)
+            ctx.globalAlpha = .6
+            ctx.drawImage(art, (W-art.width*scale)/2, (H-art.height*scale)/2, art.width*scale, art.height*scale)
+            ctx.globalAlpha = 1
+          }
           const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.42, 18, W * 0.5, H * 0.5, Math.max(W, H) * 0.78)
           bgGrad.addColorStop(0, `${styleMeta.accent}22`)
-          bgGrad.addColorStop(0.55, styleMeta.bg)
+          bgGrad.addColorStop(0.55, '#06142680')
           bgGrad.addColorStop(1, '#02050c')
           ctx.fillStyle = bgGrad
           ctx.fillRect(0, 0, W, H)
@@ -675,37 +691,48 @@ export function CanvasDslPlayer({ game, onFinish, onCaptureReady }: Props) {
                   onFinish?.(scoreRef.current, maxS, `顺序/复杂度对决完成，得分 ${scoreRef.current}/${maxS}`)
                 }
               } else {
-                const py = 32 + duelYRef.current * (dangerY - 78)
-                const bw = W * 0.43
-
-                // Speed trails behind descending cards
-                ctx.fillStyle = `${styleMeta.accent}18`
-                ctx.fillRect(W * 0.04 + 10, Math.max(30, py - 24), bw - 20, 24)
-                ctx.fillStyle = `${styleMeta.secondary}18`
-                ctx.fillRect(W * 0.53 + 10, Math.max(30, py - 24), bw - 20, 24)
-
-                // Left Track Card
-                ctx.fillStyle = `${styleMeta.accent}30`
-                ctx.strokeStyle = styleMeta.accent
-                ctx.lineWidth = 2
-                ctx.beginPath()
-                ctx.roundRect(W * 0.04, py, bw, 46, 10)
-                ctx.fill()
-                ctx.stroke()
-                ctx.fillStyle = '#ffffff'
-                ctx.font = '700 11px system-ui'
+                const progress = (duelYRef.current - .16) / .66
+                const py = 86 + progress * (dangerY - 142)
+                const bw = W * .43
                 ctx.textAlign = 'center'
-                ctx.fillText(cur.leftLabel.slice(0, 16), W * 0.04 + bw / 2, py + 27)
-
-                // Right Track Card
-                ctx.fillStyle = `${styleMeta.secondary}2e`
-                ctx.strokeStyle = styleMeta.secondary
-                ctx.beginPath()
-                ctx.roundRect(W * 0.53, py, bw, 46, 10)
-                ctx.fill()
-                ctx.stroke()
-                ctx.fillStyle = '#ffffff'
-                ctx.fillText(cur.rightLabel.slice(0, 16), W * 0.53 + bw / 2, py + 27)
+                ctx.fillStyle = '#091222db'
+                ctx.fillRect(0, 29, W, 48)
+                ctx.font = '600 10px monospace'
+                ctx.fillStyle = '#99f6e4'
+                ctx.fillText('STAGE  0' + (idx + 1) + ' / 0' + duelRounds.length, W/2, 43)
+                ctx.fillStyle = '#fff'
+                ctx.font = '600 13px system-ui'
+                ctx.fillText(cur.prompt, W/2, 63, W-20)
+                ctx.fillStyle = progress > .72 ? '#fb7185' : styleMeta.accent
+                ctx.fillRect(0, 75, W*(1-progress), 2)
+                for (const side of [0, 1]) {
+                  const x = W * (side ? .53 : .04)
+                  const color = side ? styleMeta.secondary : styleMeta.accent
+                  ctx.save()
+                  ctx.strokeStyle = color
+                  ctx.lineWidth = 1
+                  ctx.globalAlpha = .38
+                  ctx.beginPath()
+                  ctx.moveTo(x+bw/2, py+56)
+                  ctx.lineTo(x+bw/2, dangerY)
+                  ctx.stroke()
+                  ctx.globalAlpha = 1
+                  ctx.fillStyle = '#061225ed'
+                  ctx.shadowColor = color
+                  ctx.shadowBlur = 9
+                  ctx.beginPath()
+                  ctx.roundRect(x, py, bw, 56, 12)
+                  ctx.fill()
+                  ctx.stroke()
+                  ctx.shadowBlur = 0
+                  ctx.fillStyle = color
+                  ctx.font = 'bold 11px monospace'
+                  ctx.fillText(side ? 'B  /  右' : 'A  /  左', x+bw/2, py+17)
+                  ctx.fillStyle = '#fff'
+                  ctx.font = 'bold 15px system-ui'
+                  ctx.fillText(side ? cur.rightLabel : cur.leftLabel, x+bw/2, py+40, bw-14)
+                  ctx.restore()
+                }
               }
             } else {
               ctx.fillStyle = '#34d399'

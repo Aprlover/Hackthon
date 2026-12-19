@@ -8,21 +8,15 @@ on:
         required: false
         default: ''
         type: string
-  # [Req 8] 暂缓自动打包 APK：当前 Web 端全功能冲刺期间仅保留手动 workflow_dispatch 触发，
-  # 待全部功能打磨完整后再恢复 push 自动出包。
-  # push:
-  #   branches:
-  #     - feat/frontend
-  #     - main
-  #   paths:
-  #     - 'frontend/**'
-  #     - '.github/workflows/build-apk.yml'
+  push:
+    branches: [feat/frontend]
 
 permissions:
   contents: write
 
 jobs:
   build-android-apk:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publish-apk]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -70,7 +64,7 @@ jobs:
       - name: Build web assets for APK
         working-directory: frontend
         env:
-          VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.AXIOM_API_BASE_URL || '' }}
+          VITE_API_BASE_URL: ${{ inputs.api_base_url || (github.event_name == 'push' && 'https://47.242.224.16') || vars.AXIOM_API_BASE_URL || 'https://47.242.224.16' }}
           VITE_APP_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
           VITE_APP_VERSION_NAME: ${{ env.APP_VERSION_NAME }}
           VITE_APP_BUILD_COMMIT: ${{ env.APP_BUILD_COMMIT }}

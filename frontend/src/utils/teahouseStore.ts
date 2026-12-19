@@ -451,6 +451,7 @@ export function mergeRemoteTeaHousePosts(
     if (!remoteId) return
     const existing = byId.get(remoteId)
     const normalized = normalizePost({
+      ...existing,
       id: existing?.id || `srv-${remoteId}`,
       serverId: remoteId,
       author: String(r.author || '同学分享'),
@@ -464,8 +465,9 @@ export function mergeRemoteTeaHousePosts(
       gameCode: typeof r.gameCode === 'string' ? r.gameCode : undefined,
       likes: typeof r.likes === 'number' ? r.likes : existing?.likes || 1,
       bookmarks: typeof r.bookmarks === 'number' ? r.bookmarks : existing?.bookmarks || 0,
-      likedByMe: existing?.likedByMe,
-      bookmarkedByMe: existing?.bookmarkedByMe,
+      tags: Array.isArray(r.tags) ? r.tags.filter((t): t is string => typeof t === 'string') : existing?.tags,
+      likedByMe: typeof r.likedByMe === 'boolean' ? r.likedByMe : existing?.likedByMe,
+      bookmarkedByMe: typeof r.bookmarkedByMe === 'boolean' ? r.bookmarkedByMe : existing?.bookmarkedByMe,
       createdAt: typeof r.createdAt === 'string' ? r.createdAt : '云端同步',
     })
     byId.set(remoteId, normalized)

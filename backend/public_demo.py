@@ -17,9 +17,12 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from .config import VIDEO_REQUEST_LIMIT
 from .database import visitor_id
 
+APP_ORIGINS = ("http://localhost", "https://localhost", "capacitor://localhost")
 COOKIE = "gambit_visitor"
 IMAGE_REQUEST_LIMIT = 12 * 1024 * 1024
 JSON_REQUEST_LIMIT = 128 * 1024
+LEARNING_REQUEST_LIMIT = 512 * 1024
+LEARNING_ROUTES = {"/api/ai/generate-game", "/api/ai/summarize-courseware"}
 
 
 class PublicDemoMiddleware:
@@ -70,7 +73,8 @@ class PublicDemoMiddleware:
         if api:
             ip = request.client.host if request.client else "unknown"
             image = path.startswith("/api/vision/")
-            expensive = image or path in {"/api/stories", "/api/teacher/videos/generate-script"} or "/failure-comic" in path
+            learning = path.rstrip("/") in LEARNING_ROUTES
+            expensive = image or learning or path in {"/api/stories", "/api/teacher/videos/generate-script"} or "/failure-comic" in path
             category = "ai" if expensive else "game"
             ip_limit, guest_limit = (24, 12) if expensive else (240, 90)
             if path.startswith("/api/teacher/tasks/") and path.endswith("/start"):
@@ -89,14 +93,16 @@ class PublicDemoMiddleware:
             upload = path == "/api/teacher/videos" and request.headers.get("content-type", "").lower().startswith("multipart/form-data")
             if writes:
                 origin = request.headers.get("origin")
-                if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
+                if origin and origin not in APP_ORIGINS and origin != f"{request.url.scheme}://{request.headers.get('host')}":
                     await JSONResponse({"detail": "请从游戏页面发起请求。"}, status_code=403)(scope, receive, send)
                     return
                 limit = IMAGE_REQUEST_LIMIT if image else JSON_REQUEST_LIMIT
+                if learning:
+                    limit = LEARNING_REQUEST_LIMIT
                 if upload:
                     limit = VIDEO_REQUEST_LIMIT
                 declared_length = request.headers.get("content-length", "")
-                too_large = JSONResponse({"detail": "上传内容过大，请缩小图片后重试。"}, 413)
+                too_large = JSONResponse({"detail": "请求内容过大，请缩减后重试。"}, 413)
                 if declared_length.isdecimal() and int(declared_length) > limit:
                     await too_large(scope, receive, send)
                     return
@@ -130,7 +136,8 @@ class PublicDemoMiddleware:
                 headers = message.setdefault("headers", [])
                 headers.append((b"cache-control", b"no-store"))
                 if issue_cookie:
-                    cookie = f"{COOKIE}={guest}.{self._signature(guest)}; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite=Lax"
+                    same_site = "None" if request.headers.get("origin") in APP_ORIGINS else "Lax"
+                    cookie = f"{COOKIE}={guest}.{self._signature(guest)}; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite={same_site}"
                     headers.append((b"set-cookie", cookie.encode("ascii")))
             await send(message)
 

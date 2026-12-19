@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import classroom, teaching_media
+from . import classroom, learning_ai, teaching_media, teahouse
 from .config import (
     CONTENT_DIR, IMAGE_API_KEY, IMAGE_MODEL, PROJECT_ROOT, PUBLIC_DEMO,
     SESSION_SECRET, VISION_API_KEY, VISION_MODEL,
@@ -35,7 +35,7 @@ from .database import (
     select_theme,
 )
 from .math_worker import MathUnavailable, run_math
-from .public_demo import PublicDemoMiddleware
+from .public_demo import APP_ORIGINS, PublicDemoMiddleware
 from .schemas import (
     AdjustDifficultyRequest,
     BLACK_PIECE_META,
@@ -138,6 +138,7 @@ async def lifespan(_: FastAPI):
         raise RuntimeError("公网模式需要至少 32 字符的 GAMBIT_SESSION_SECRET 和已构建的前端。")
     init_db()
     classroom.init_classroom()
+    teahouse.init_teahouse()
     yield
 
 
@@ -151,9 +152,18 @@ app = FastAPI(
 )
 app.include_router(classroom.router)
 app.include_router(teaching_media.router)
+app.include_router(learning_ai.router)
+app.include_router(teahouse.router)
 
 if PUBLIC_DEMO:
     app.add_middleware(PublicDemoMiddleware, secret=SESSION_SECRET)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=APP_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["GET", "HEAD", "POST"],
+        allow_headers=["Content-Type", "X-Teacher-Key", "Authorization"],
+    )
 
     @app.exception_handler(RequestValidationError)
     async def public_validation_error(_request, _exc):
@@ -180,6 +190,7 @@ def health() -> dict[str, Any]:
         "version": "3.5.1",
         "sympyReady": True,
         "visionConfigured": bool(VISION_API_KEY),
+        "learningAiConfigured": bool(VISION_API_KEY),
         "visionModel": VISION_MODEL,
         "imageGenConfigured": bool(IMAGE_API_KEY),
         "imageModel": IMAGE_MODEL,
