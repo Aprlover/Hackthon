@@ -48,7 +48,7 @@ export function StoryTheaterModal({ open, onClose, onPlayFullSequence, onSelectE
             data-anime-stagger
             type="button"
             onClick={() => {
-              onClose()
+              requestClose()
               onPlayFullSequence()
             }}
             className="w-full rounded-[16px] p-3.5 bg-gradient-to-r from-[#0fb5c8]/25 via-[#18253c]/90 to-[#c9a24a]/28 border border-[#e6c36a]/45 hover:border-[#3fe0ee] text-left transition cursor-pointer group"
@@ -85,7 +85,7 @@ export function StoryTheaterModal({ open, onClose, onPlayFullSequence, onSelectE
                   data-anime-stagger
                   type="button"
                   onClick={() => {
-                    onClose()
+                    requestClose()
                     onSelectEpisode(item.id)
                   }}
                   className="w-full rounded-[14px] p-2.5 bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 hover:border-[#3fe0ee]/45 flex items-center gap-3 text-left transition cursor-pointer"

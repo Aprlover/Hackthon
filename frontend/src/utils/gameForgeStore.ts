@@ -1219,11 +1219,11 @@ export function validateAiDslSpec(
               .map((opt) => {
                 if (!opt || typeof opt !== 'object') return null
                 const x = opt as Record<string, unknown>
-                if (typeof x.code !== 'string' || typeof x.actualOutput !== 'string') return null
+                if (typeof x.code !== 'string' || !x.code.trim() || typeof x.actualOutput !== 'string' || typeof x.isCorrect !== 'boolean') return null
                 return {
                   code: x.code.trim().slice(0, 48),
-                  actualOutput: x.actualOutput.trim().slice(0, 64),
-                  isCorrect: Boolean(x.isCorrect),
+                  actualOutput: x.actualOutput.slice(0, 64),
+                  isCorrect: x.isCorrect,
                   explanation: typeof x.explanation === 'string' ? x.explanation.trim().slice(0, 110) : '观察终端运行输出差异！',
                 }
               })
@@ -1231,17 +1231,19 @@ export function validateAiDslSpec(
           : []
         if (
           typeof t.missionTitle !== 'string' ||
-          typeof t.codeTemplate !== 'string' ||
+          typeof t.codeTemplate !== 'string' || !t.codeTemplate.trim().slice(0, 80).includes('____') ||
           typeof t.expectedOutput !== 'string' ||
           options.length < 2 ||
-          !options.some((x) => x.isCorrect)
+          options.length > 3 ||
+          options.filter(x => x.isCorrect).length !== 1 ||
+          new Set(options.map(x => x.code)).size !== options.length
         ) {
           return null
         }
         return {
           missionTitle: t.missionTitle.trim().slice(0, 48),
           codeTemplate: t.codeTemplate.trim().slice(0, 80),
-          expectedOutput: t.expectedOutput.trim().slice(0, 64),
+          expectedOutput: t.expectedOutput.slice(0, 64),
           options: options.slice(0, 3),
         }
       })
@@ -2040,6 +2042,7 @@ export async function generateHtml5GameVariant(
   }
 
   // 3. Zero-config local HTML5 sandbox synthesizer (guaranteed playable for matched packs!)
+  if (game.isOfflineUnmatched) return game
   const refinedBase = refinementPrompt ? refineDeterministicGame(game, refinementPrompt) : game
   return {
     ...refinedBase,

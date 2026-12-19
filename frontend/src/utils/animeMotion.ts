@@ -143,15 +143,16 @@ export function animateModalOpen(
     )
   }
 
+  // Separate the quick fade from spring overshoot. Never keep a transform
+  // on the settled panel: it would trap fixed-position content.
+  panel.style.transformOrigin = useSheet ? '50% 100%' : '50% 45%'
   handles.push(
+    animate(panel, { opacity: [0, 1], duration: 170, ease: 'outQuad' }),
     animate(panel, {
-      opacity: [0, 1],
-      translateY: useSheet ? [48, 0] : [22, 0],
-      scale: useSheet ? [0.98, 1] : [0.93, 1],
-      ease: spring({ bounce: 0.24, duration: 460 }),
-      onComplete: () => {
-        panel.style.transform = ''
-      },
+      translateY: useSheet ? [Math.min(panel.offsetHeight * .32, 136), 0] : [26, 0],
+      scale: useSheet ? [1, 1] : [.955, 1],
+      ease: spring({ bounce: useSheet ? .16 : .21, duration: useSheet ? 480 : 420 }),
+      onComplete: () => { panel.style.transform = '' },
     }),
   )
 
@@ -187,18 +188,23 @@ export function animateModalOpen(
     )
   }
 
-  const staggerItems = panel.querySelectorAll<HTMLElement>('[data-anime-stagger]')
+  const tagged = panel.querySelectorAll<HTMLElement>('[data-anime-stagger]')
+  // Older panels without explicit cues still reveal header, body and actions.
+  const staggerItems = tagged.length ? tagged : panel.querySelectorAll<HTMLElement>(
+    ':scope > div:not(.absolute):not(.fixed):not(:only-child)',
+  )
   if (staggerItems.length > 0) {
     handles.push(
       animate(staggerItems, {
         opacity: [0, 1],
-        translateY: [14, 0],
-        duration: 380,
-        delay: stagger(staggerMs, { start: 80 }),
+        translateY: [10, 0],
+        duration: 275,
+        delay: stagger(Math.min(staggerMs, 160 / Math.max(1, staggerItems.length - 1)), { start: 55 }),
         ease: 'outCubic',
         onComplete: () => {
           staggerItems.forEach((el) => {
             el.style.transform = ''
+            el.style.opacity = ''
           })
         },
       }),
@@ -247,11 +253,12 @@ export function animateModalClose(
   const failsafe = window.setTimeout(finishOnce, 240)
 
   if (backdrop) {
-    backdrop.style.pointerEvents = 'none'
+    // Keep the backdrop hit-testable during exit to prevent click-through.
+    panel.style.pointerEvents = 'none'
     handles.push(
       animate(backdrop, {
-        opacity: [1, 0],
-        duration: 175,
+        opacity: 0,
+        duration: 190,
         ease: 'inQuad',
       }),
     )
@@ -259,9 +266,9 @@ export function animateModalClose(
 
   handles.push(
     animate(panel, {
-      opacity: [1, 0],
-      translateY: useSheet ? [0, 36] : [0, 14],
-      scale: useSheet ? [1, 0.98] : [1, 0.95],
+      opacity: 0,
+      translateY: useSheet ? 76 : 14,
+      scale: useSheet ? 1 : .965,
       duration: 175,
       ease: 'inQuad',
       onComplete: () => {
@@ -340,6 +347,7 @@ export function animateDomainMapEntrance(container: HTMLElement | null): () => v
         onComplete: () => {
           nodeEls.forEach((el) => {
             el.style.transform = ''
+            el.style.opacity = ''
           })
         },
       }),
@@ -414,4 +422,12 @@ export function animateFeedbackPop(el: HTMLElement | null, kind: 'ok' | 'err' | 
       // ignore
     }
   }
+}
+
+// Stable React 19 callback ref for standalone cinema layers; avoid moving
+// canvases, viewports or nested fixed controls during the fade.
+export function fadeOverlayIn(element: HTMLDivElement | null) {
+  if (!element || prefersReducedMotion()) return
+  const effect = animate(element, { opacity: [0, 1], duration: 260, ease: 'outCubic' })
+  return () => { effect.pause(); element.style.opacity = '' }
 }

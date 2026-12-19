@@ -1,3 +1,4 @@
+import { fadeOverlayIn } from '../utils/animeMotion'
 import {
   BookOpen,
   ChevronRight,
@@ -13,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { AnimatedModal } from './AnimatedModal'
 import { createPortal } from 'react-dom'
 import {
   VN_BG_SRC,
@@ -266,6 +268,7 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
   const node = (
     <div
       data-no-rubber="true"
+      ref={fadeOverlayIn}
       className="fixed inset-0 z-[102] bg-[#080d16] text-slate-100 overflow-hidden select-none"
     >
       <style>{`
@@ -671,17 +674,10 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
 
       {/* Dialogue History Log Modal */}
       {showLog && (
-        <div
-          onClick={(e) => {
-            e.stopPropagation()
-            setShowLog(false)
-          }}
-          className="fixed inset-0 z-[115] bg-black/78 backdrop-blur-md flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[78dvh] rounded-[20px] bg-[#0b101d] border border-[#f3d485]/30 shadow-2xl flex flex-col overflow-hidden"
-          >
+        <AnimatedModal onClose={() => setShowLog(false)} zIndexClass="z-[115]" sheetOnMobile={false}
+          panelClassName="force-dark w-full max-w-lg max-h-[78dvh] rounded-[20px] bg-[#0b101d] border border-[#f3d485]/30 shadow-2xl flex flex-col overflow-hidden">
+          {(requestClose) => (
+            <>
             <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold font-display text-[#fae3a4]">
                 <History className="w-4 h-4" />
@@ -689,7 +685,7 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
               </div>
               <button
                 type="button"
-                onClick={() => setShowLog(false)}
+                onClick={requestClose}
                 className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -697,7 +693,7 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
             </div>
             <div className="p-4 overflow-y-auto space-y-3">
               {logEntries.map((entry, idx) => (
-                <div key={idx} className="rounded-xl bg-white/5 border border-white/8 p-3 space-y-1">
+                <div data-anime-stagger key={idx} className="rounded-xl bg-white/5 border border-white/8 p-3 space-y-1">
                   <div className={`text-[11px] font-bold font-display ${ROLE_STYLES[entry.role].text}`}>
                     {entry.speakerName}
                   </div>
@@ -705,8 +701,9 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
                 </div>
               ))}
             </div>
-          </div>
-        </div>
+            </>
+          )}
+        </AnimatedModal>
       )}
     </div>
   )

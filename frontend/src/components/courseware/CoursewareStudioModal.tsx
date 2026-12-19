@@ -299,7 +299,7 @@ export function CoursewareStudioModal({
                   type="button"
                   onClick={() => {
                     stopPodcast()
-                    onClose()
+                    requestClose()
                     onJumpTeaHouse()
                   }}
                   className="underline font-bold cursor-pointer shrink-0"
@@ -866,7 +866,7 @@ export function CoursewareStudioModal({
                     type="button"
                     onClick={() => {
                       stopPodcast()
-                      onClose()
+                      requestClose()
                       onSendToGameForge({
                         topicPrompt: `把课件《${artifact.title}》的核心考点（${artifact.extractedKeywords.slice(0, 3).join('、')}）做成一款交互学习游戏`,
                         worldId: artifact.worldId,

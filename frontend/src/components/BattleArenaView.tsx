@@ -45,6 +45,7 @@ import { AxiomBoard3D } from './AxiomBoard3D'
 import { ExecutionFinisher } from './ExecutionFinisher'
 import { FailureComicModal } from './FailureComicModal'
 import { FormulaKeyboard } from './FormulaKeyboard'
+import { ProblemFolio } from './ProblemFolio'
 import { MathLatex } from './MathLatex'
 import { MicroTextbookModal } from './MicroTextbookModal'
 import { RubberBandViewport } from './RubberBandViewport'
@@ -549,8 +550,8 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
           src={arenaBackdropUrl}
           alt=""
           aria-hidden="true"
-          className="pointer-events-none select-none fixed inset-0 w-full h-full object-cover opacity-60 scale-[1.02] transition-opacity duration-500"
-          style={{ filter: 'saturate(1.1) brightness(0.86) contrast(1.05)' }}
+          className="pointer-events-none select-none fixed inset-0 w-full h-full object-cover opacity-90 scale-[1.02] transition-opacity duration-500"
+          style={{ filter: 'saturate(1.1) brightness(1.06) contrast(1.05)' }}
         />
         <div
           aria-hidden="true"
@@ -906,23 +907,15 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               </div>
             </div>
 
-            {/* Elevated Problem Folio Stage (Clear Directive + Recessed Grid KaTeX Plate) */}
-            <div className="space-y-1.5 md:space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-semibold text-[#e6c36a] md:hidden">
-                  {compactInstruction}
-                </div>
-                <div className="hidden md:block text-[15px] font-bold font-display ui-text-primary leading-snug">
-                  {formatHumanMathText(currentProb.stem)}
-                </div>
-                <span className="hidden md:inline-block text-[10.5px] font-medium text-[#e6c36a] shrink-0">
-                  {compactInstruction}
-                </span>
-              </div>
-              <div className="relative formula-stage px-3.5 py-2.5 md:px-5 md:py-3.5 rounded-[12px] overflow-x-auto overflow-y-hidden no-scrollbar ui-text-primary text-sm md:text-lg">
+            <ProblemFolio
+              domain={arenaDomain}
+              stem={formatHumanMathText(currentProb.stem)}
+              directive={compactInstruction}
+            >
+              <div className="formula-stage">
                 <MathLatex latex={displayFormulaLatex} displayMode />
               </div>
-            </div>
+            </ProblemFolio>
 
             {/* Zero-Penalty First-Step Thinking Scaffold */}
             {showScaffold && currentProb.hints[0] && (

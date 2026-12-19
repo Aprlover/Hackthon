@@ -1,6 +1,6 @@
 import { Camera, Delete, Keyboard, Send, Trash2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { AnimatedModal } from './AnimatedModal'
 import { normalizeHumanInputToSympy, sympyToHumanLatex } from '../utils/mathFormat'
 import { MathLatex } from './MathLatex'
 
@@ -265,17 +265,13 @@ export function FormulaKeyboard({
       {/* Native Mobile Floating Scientific Formula Keyboard Sheet (Zero System-Keyboard Clash!) */}
       {compactMobile &&
         sheetOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            data-no-rubber="true"
-            className="md:hidden fixed inset-0 z-[90] bg-black/60 backdrop-blur-xs flex flex-col justify-end"
-            onClick={() => setSheetOpen(false)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full ui-surface rounded-t-2xl p-4 space-y-2.5 shadow-2xl safe-bottom"
-            >
+        <AnimatedModal
+          onClose={() => setSheetOpen(false)}
+          zIndexClass="z-[90] md:hidden"
+          panelClassName="w-full ui-surface rounded-t-2xl p-4 space-y-2.5 shadow-2xl safe-bottom max-h-[92dvh] overflow-y-auto"
+        >
+          {(requestClose) => (
+            <>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold ui-text-primary flex items-center gap-1.5">
                   <Keyboard className="w-4 h-4" style={{ color: 'var(--accent)' }} strokeWidth={1.8} />
@@ -301,7 +297,7 @@ export function FormulaKeyboard({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSheetOpen(false)}
+                    onClick={requestClose}
                     className="px-2.5 py-1 rounded-[8px] ui-elevated text-xs ui-text-secondary flex items-center gap-1 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" /> 收起
@@ -401,10 +397,9 @@ export function FormulaKeyboard({
                   提交
                 </button>
               </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+            </>
+          )}
+        </AnimatedModal>}
     </div>
   )
 }

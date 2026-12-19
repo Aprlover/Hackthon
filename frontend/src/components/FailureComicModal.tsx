@@ -1,4 +1,5 @@
 import { Sparkles } from 'lucide-react'
+import { AnimatedModal } from './AnimatedModal'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { FailureComicPack } from '../types'
@@ -107,11 +108,10 @@ export function FailureComicModal({ battleId, episodeTitle, missedTopics, initia
   }
 
   return (
-    <div
-      onClick={advance}
-      className="fixed inset-0 z-50 bg-black/92 backdrop-blur-md flex flex-col items-center justify-center p-4 overflow-y-auto select-none"
-    >
-      <div className="w-full max-w-3xl space-y-4 my-auto" onClick={(e) => e.stopPropagation()}>
+    <AnimatedModal onClose={onDone} onBackdropAction={advance} zIndexClass="z-50" sheetOnMobile={false}
+      backdropClassName="bg-black/92" panelClassName="force-dark w-full max-w-3xl space-y-4 my-auto select-none">
+      {(requestClose) => (
+        <>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -138,7 +138,7 @@ export function FailureComicModal({ battleId, episodeTitle, missedTopics, initia
           </div>
           <button
             type="button"
-            onClick={onDone}
+            onClick={requestClose}
             className="px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-slate-300 hover:text-white cursor-pointer"
           >
             跳过漫画
@@ -186,14 +186,15 @@ export function FailureComicModal({ battleId, episodeTitle, missedTopics, initia
           ) : (
             <button
               type="button"
-              onClick={onDone}
+              onClick={requestClose}
               className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-bold text-sm cursor-pointer transition"
             >
               进入结算页 · 查看 SymPy 验算解析与红印错题本
             </button>
           )}
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AnimatedModal>
   )
 }

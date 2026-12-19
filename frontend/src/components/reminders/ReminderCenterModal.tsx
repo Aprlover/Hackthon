@@ -94,11 +94,11 @@ export function ReminderCenterModal({
     onSettingsChanged?.()
   }
 
-  const handleClickReminder = (item: StudyReminderItem) => {
+  const handleClickReminder = (item: StudyReminderItem, requestClose: () => void) => {
     const next = markReminderRead(item.id)
     setSettings(next)
     onSettingsChanged?.()
-    onClose()
+    requestClose()
     onNavigateTarget(item.actionTarget)
   }
 
@@ -204,7 +204,7 @@ export function ReminderCenterModal({
                       <div className="flex justify-end">
                         <button
                           type="button"
-                          onClick={() => handleClickReminder(item)}
+                          onClick={() => handleClickReminder(item, requestClose)}
                           className="h-7 px-3 rounded-[8px] text-[11px] font-bold text-white cursor-pointer"
                           style={{ background: accent }}
                         >

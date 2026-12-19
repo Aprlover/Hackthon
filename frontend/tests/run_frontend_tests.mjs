@@ -1157,6 +1157,73 @@ await runTest('Round 2 Review Hardening: Light-Mode .force-dark .formula-stage, 
   assert.ok(crossSrc.includes('#c084fc') && crossSrc.includes('useAppTheme'), 'CrossSubjectLabModal must use bright #c084fc accent text in dark mode for WCAG legibility')
 })
 
+await runTest('Cinema captions follow both audio tracks, including silent cuts and speaker changes', async () => {
+  const { captionAt, filmCues } = await loadTsModule('data/cinemaCaptions.ts')
+  for (const [film, cues] of Object.entries(filmCues)) {
+    let last = 0
+    for (const [start, end, speaker, line, english] of cues) {
+      assert.ok(start >= last && start < end && speaker && line && english)
+      assert.equal(captionAt(film, start)[3], line)
+      assert.notEqual(captionAt(film, end)?.[3], line)
+      last = end
+    }
+    assert.ok(last <= (film === 'prologue' ? 25.042 : 30.042))
+  }
+  assert.equal(captionAt('prologue', 4)[3], '把原本完整的大陆撕成九块，')
+  assert.equal(captionAt('finale', 7)[2], '岑舟')
+  assert.equal(captionAt('finale', 12)[2], '汐')
+  assert.equal(captionAt('finale', 19), undefined)
+  assert.equal(captionAt('finale', 29.5)[3], '正等我们落笔。')
+})
+
+await runTest('Game Forge v6 contract: DSL and HTML5 requests, validation and unavailable backend', async () => {
+  const input = {
+    topicPrompt: '教我 Python 中 print() 打印的用法',
+    templateId: 'terminal_lab', artStyle: 'cyber_neon', difficulty: 'standard',
+  }
+  const builtin = gameForge.compileDeterministicGame(input)
+  const original = globalThis.fetch
+  const requests = []
+  try {
+    globalThis.fetch = async (url, init) => {
+      const payload = JSON.parse(init.body)
+      requests.push([url, init.method, payload.outputFormat, payload.subject])
+      const response = payload.outputFormat === 'dsl_json'
+        ? { dslSpec: builtin.dslSpec }
+        : { htmlCode: '<html><canvas></canvas></html>' }
+      return Response.json(response)
+    }
+    const a = await gameForge.compileGameWithAi(input)
+    assert.equal(a.dslSource, 'backend_ai')
+    assert.equal(a.dslSpec.terminalTasks.length, 4)
+    const b = await gameForge.generateHtml5GameVariant(a)
+    assert.equal(b.htmlSource, 'backend_ai')
+    assert.match(b.htmlCode, /AXIOM_GAME_ERROR/)
+    assert.deepEqual(requests, ['dsl_json','html5'].map(f => ['/api/ai/generate-game','POST',f,'Python']))
+    globalThis.fetch = async () => new Response('Method Not Allowed', {status:405})
+    const fallback = await gameForge.compileGameWithAi(input)
+    assert.equal(fallback.dslSource, 'builtin_pack')
+    assert.equal((await gameForge.generateHtml5GameVariant(fallback)).htmlSource, 'local_synth')
+    const unmatched = await gameForge.compileGameWithAi({...input, topicPrompt:'教我弹吉他七和弦即兴伴奏', templateId:'order_duel'})
+    assert.equal(unmatched.isOfflineUnmatched, true)
+    assert.equal((await gameForge.generateHtml5GameVariant(unmatched)).htmlCode, undefined)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+await runTest('Terminal tasks cannot hide the correct choice or treat string false as true', () => {
+  const task = {
+    missionTitle:'空格', codeTemplate:'print(____)', expectedOutput:'  a',
+    options:[{code:'1', actualOutput:'x', isCorrect:false}, {code:'2', actualOutput:'  a', isCorrect:true}],
+  }
+  const validate = (t) => gameForge.validateAiDslSpec({objective:'空格',terminalTasks:[t,t]}, 'terminal_lab',1)
+  assert.equal(validate(task).terminalTasks[0].expectedOutput,'  a')
+  assert.equal(validate({...task,codeTemplate:'print()'}), null)
+  assert.equal(validate({...task,options:[...task.options.map(o=>({...o,isCorrect:'false'}))]}), null)
+  assert.equal(validate({...task,options:[...Array(3).fill(task.options[0]),task.options[1]]}),null)
+})
+
 // Clean up tmp dir
 fs.rmSync(TMP_DIR, { recursive: true, force: true })
 

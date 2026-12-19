@@ -1,3 +1,4 @@
+import { fadeOverlayIn } from '../utils/animeMotion'
 import {
   ChevronRight,
   Film,
@@ -14,6 +15,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CinemaFilmScript, CinemaShot } from '../data/visualNovelScripts'
+import { captionAt } from '../data/cinemaCaptions'
 import { cinemaAudio } from '../utils/cinemaAudio'
 
 interface Props {
@@ -40,6 +42,7 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
   const [landscapeMode, setLandscapeMode] = useState(false)
   const [cinemaScope, setCinemaScope] = useState(false)
   const [hasRealMp4, setHasRealMp4] = useState(false)
+  const [cue, setCue] = useState<ReturnType<typeof captionAt>>()
   const videoRef = useRef<HTMLVideoElement | null>(null)
 
   const totalDurationMs = useMemo(
@@ -63,6 +66,11 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
   useEffect(() => {
     let alive = true
     setHasRealMp4(false)
+    setCue(undefined)
+    setFinished(false)
+    setPaused(false)
+    setShotIdx(0)
+    setShotProgress(0)
     fetch(film.mp4Url, { method: 'HEAD' })
       .then((res) => {
         if (!alive) return
@@ -136,10 +144,25 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
     }
   }, [hasRealMp4, film.mp4Url])
 
-  // Sync subtitles automatically during real MP4 playback using cumulative shot weights
+  // timeupdate may fire just four times per second. Follow the media clock
+  // between events, and also resync immediately on seeks while paused.
+  useEffect(() => {
+    const video = videoRef.current
+    if (!hasRealMp4 || !video || paused || finished) return
+    let frame = 0
+    const sync = () => {
+      setCue(captionAt(film.mood, video.currentTime))
+      frame = requestAnimationFrame(sync)
+    }
+    sync()
+    return () => cancelAnimationFrame(frame)
+  }, [hasRealMp4, paused, finished, film.mood])
+
+  // Shot weights are for the chapter bar only.
   const handleVideoTimeUpdate = () => {
     const v = videoRef.current
     if (!v || !v.duration || !Number.isFinite(v.duration)) return
+    setCue(captionAt(film.mood, v.currentTime))
     const ratio = Math.min(0.9999, Math.max(0, v.currentTime / v.duration))
     let idx = shotBounds.findIndex((b) => ratio >= b.start && ratio < b.end)
     if (idx < 0) idx = film.shots.length - 1
@@ -150,6 +173,7 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
 
   const handleTogglePlay = () => {
     if (finished) {
+      setCue(undefined)
       setShotIdx(0)
       setShotProgress(0)
       setFinished(false)
@@ -202,9 +226,14 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
   const accentBorder = film.mood === 'finale' ? 'border-[#e6c36a]/35' : 'border-[#3fe0ee]/30'
   const accentText = film.mood === 'finale' ? 'text-[#f3dc98]' : 'text-[#7be9f5]'
 
+  const subtitle = hasRealMp4 ? cue?.[3] : currentShot.subtitle
+  const speaker = hasRealMp4 ? cue?.[2] : currentShot.speakerTag
+  const english = hasRealMp4 ? cue?.[4] : currentShot.subEnglish
+
   const stageContent = (
     <div
       data-no-rubber="true"
+      ref={fadeOverlayIn}
       className="fixed inset-0 z-[105] bg-[#04070e] text-slate-100 overflow-hidden select-none"
     >
       {/* Inline Cinema Ken Burns & Particle Keyframes */}
@@ -248,10 +277,10 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
 
       {/* Main Container (supports Portrait Ambient Theater OR One-Tap Rotated Landscape Fullscreen!) */}
       <div
-        className={`relative z-10 flex flex-col justify-between transition-all duration-300 ${
+        className={`film-layout z-10 flex flex-col justify-between transition-all duration-300 ${
           landscapeMode
-            ? 'fixed top-1/2 left-1/2 w-[100dvh] h-[100vw] -translate-x-1/2 -translate-y-1/2 rotate-90 p-3'
-            : 'w-full h-full max-w-2xl mx-auto px-3.5 pt-3.5 pb-4 safe-top safe-bottom'
+            ? 'film-turned absolute top-1/2 left-1/2 w-[100dvh] h-[100vw] -translate-x-1/2 -translate-y-1/2 rotate-90 p-3'
+            : 'relative w-full h-full max-w-2xl mx-auto px-3.5 pt-3.5 pb-4 safe-top safe-bottom'
         }`}
       >
         {/* Top Cinema Header */}
@@ -308,7 +337,7 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
         </div>
 
         {/* Center 16:9 Cinema Screen Frame */}
-        <div className={`relative my-auto w-full ${landscapeMode ? 'max-h-[68%] flex-1 flex items-center justify-center' : ''}`}>
+        <div className="film-screen relative my-auto w-full">
           <div
             onClick={handleTogglePlay}
             className={`relative w-full ${
@@ -323,7 +352,9 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
                 playsInline
                 muted={muted}
                 onTimeUpdate={handleVideoTimeUpdate}
-                onEnded={() => setFinished(true)}
+                onSeeked={handleVideoTimeUpdate}
+                onEnded={() => { setCue(undefined); setFinished(true) }}
+                onError={() => { setHasRealMp4(false); setPaused(false) }}
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -400,10 +431,16 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
               </>
             )}
 
+            {subtitle && (
+              <div className="film-caption" lang="zh-CN">
+                <span>{subtitle}</span>
+              </div>
+            )}
+
             {/* Top-left Shot Code Badge inside screen */}
             <div className="pointer-events-none absolute top-2.5 left-2.5 z-30 flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-[10px] font-bold text-white">
               <span className={accentText}>{currentShot.shotCode}</span>
-              <span className="text-slate-300">{currentShot.title}</span>
+              <span className="text-slate-300">{hasRealMp4 ? film.title : currentShot.title}</span>
             </div>
 
             {/* Subtle MP4-ready indicator */}
@@ -455,18 +492,18 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
 
         {/* Dedicated Poetic Cinema Subtitle Stage (Zero Overlap With Faces!) */}
         <div className="shrink-0 space-y-3 pt-1">
-          <div className="rounded-[16px] bg-black/45 backdrop-blur-md border border-white/12 px-4 py-3.5 min-h-[108px] flex flex-col justify-center space-y-1.5">
-            {currentShot.speakerTag && (
+          <div className="film-transcript flex flex-col justify-center space-y-1">
+            {speaker && (
               <div className={`inline-flex items-center gap-1 text-[11px] font-bold font-display ${accentText}`}>
                 <Sparkles className="w-3 h-3" />
-                {currentShot.speakerTag}
+                {speaker}
               </div>
             )}
             <p className="text-[13.5px] md:text-[15px] font-display font-semibold text-white leading-relaxed tracking-wide">
-              {currentShot.subtitle}
+              {subtitle}
             </p>
             <p className="text-[10.5px] italic text-slate-400 leading-snug">
-              {currentShot.subEnglish}
+              {english}
             </p>
           </div>
 

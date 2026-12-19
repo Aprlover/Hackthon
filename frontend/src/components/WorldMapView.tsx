@@ -600,7 +600,7 @@ export function WorldMapView({
     <RubberBandViewport>
         {/* Unified Celestial Obsidian Shell across ALL 4 Tabs (Zero White-to-Dark Flash!) */}
       <div
-        className={`h-full md:h-auto max-w-[960px] w-full mx-auto flex flex-col justify-between md:min-h-screen relative ${
+        className={`${isMapImmersive ? 'rift-page' : ''} h-full md:h-auto max-w-[960px] w-full mx-auto flex flex-col justify-between md:min-h-screen relative ${
           isAtlasFullBleed
             ? 'px-0 md:px-6 pt-0 md:py-5'
             : 'px-3.5 md:px-6 pt-2 md:py-5 safe-top'
@@ -621,23 +621,23 @@ export function WorldMapView({
                   type="button"
                   onClick={() => setMapViewLevel('atlas')}
                   className="h-8 px-2.5 rounded-[10px] ui-surface-interactive flex items-center gap-1 text-xs font-bold ui-text-primary cursor-pointer shrink-0 whitespace-nowrap"
-                  title="返回万象裂陆全屏地图"
+                  title="返回万象裂陆全屏地图" aria-label="返回万象裂陆全屏地图"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>裂陆</span>
+                  <span className="hidden min-[420px]:inline">裂陆</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowWorldSwitcher(true)}
-                  className="h-8 px-2 rounded-[10px] hover:bg-[var(--bg-elevated)] flex items-center gap-1 min-w-0 cursor-pointer transition"
+                  className="h-8 px-0.5 sm:px-2 rounded-[10px] hover:bg-[var(--bg-elevated)] flex items-center gap-1 min-w-0 cursor-pointer transition"
                   title="切换九界领域"
                 >
                   <span
-                    className="w-2 h-2 rounded-full shrink-0"
+                    className="hidden min-[420px]:block w-2 h-2 rounded-full shrink-0"
                     style={{ background: activeDomain.accent }}
                   />
                   <span className="text-[13px] font-bold font-display ui-text-primary truncate max-w-[116px] sm:max-w-[170px]">
-                    {activeDomain.subject}·{activeDomain.name}
+                    {activeDomain.subject}<span className="hidden sm:inline">·{activeDomain.name}</span>
                   </span>
                   <ChevronDown className="w-3 h-3 ui-text-muted shrink-0" />
                 </button>
@@ -1016,7 +1016,7 @@ export function WorldMapView({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span
-                              className="px-1.5 py-0.5 rounded text-[9.5px] font-bold font-display shrink-0"
+                              className="chapter-status px-1.5 py-0.5 rounded text-[9.5px] font-bold font-display shrink-0"
                               style={{
                                 background:
                                   continentUnified || activeWorldPct >= 100
@@ -1039,7 +1039,7 @@ export function WorldMapView({
                             </span>
                           </div>
                           <span
-                            className="text-[10px] font-bold shrink-0 tabular-nums"
+                            className="chapter-status text-[10px] font-bold shrink-0 tabular-nums"
                             style={{
                               color: isActiveWorldShrouded
                                 ? '#94a3b8'
@@ -1140,6 +1140,10 @@ export function WorldMapView({
                           </span>
                         </button>
                       )}
+                      {!isActiveWorldShrouded && activeDomain.worldId !== 'axiom' && (
+                        <button type="button" className="atlas-route h-10 rounded-[11px] px-2.5 text-xs font-bold shrink-0 cursor-pointer"
+                          onClick={() => setMapViewLevel('domain')}>关卡</button>
+                      )}
                       {!isActiveWorldShrouded && activeDomain.worldId === 'entropy' ? (
                         <button
                           type="button"
@@ -1170,7 +1174,7 @@ export function WorldMapView({
                   {/* LEVEL 2: Entered Domain-Specific Interactive Map Canvas */}
                   <DomainMapCanvas
                     domain={activeDomain}
-                    isDark={true}
+                    isDark={isDark}
                     clearedNodeIds={clearedNodeIds}
                     recommendedNodeId={recommendedNodeId}
                     onSelectNode={(node) => {

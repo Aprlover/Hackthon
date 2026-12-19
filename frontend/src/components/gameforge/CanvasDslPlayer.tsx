@@ -573,7 +573,7 @@ export function CanvasDslPlayer({ game, onFinish, onCaptureReady }: Props) {
               const tk = terminalTasks[termIdxRef.current]
               const picked = termPickedRef.current
               const blink = Math.floor(now / 480) % 2 === 0 ? '▌' : ''
-              const slotText = picked ? picked.code : ` [ 选下方代码填入 ]${blink}`
+              const slotText = picked ? picked.code : `____${blink}`
               const fullCode = tk.codeTemplate.replace('____', slotText)
 
               // Code Line Display Box
@@ -591,7 +591,7 @@ export function CanvasDslPlayer({ game, onFinish, onCaptureReady }: Props) {
               ctx.fillText('>>>', padX + 18, topY + 51)
               ctx.fillStyle = picked ? (picked.isCorrect ? '#6ee7b7' : '#fda4af') : '#67e8f9'
               ctx.font = '700 11px ui-monospace, monospace'
-              ctx.fillText(fullCode.slice(0, W < 360 ? 34 : 46), padX + 44, topY + 51)
+              ctx.fillText(fullCode, padX + 44, topY + 51, boxW - 60)
 
               // Expected Output Row
               const expY = topY + 74
@@ -603,7 +603,7 @@ export function CanvasDslPlayer({ game, onFinish, onCaptureReady }: Props) {
               ctx.stroke()
               ctx.fillStyle = '#6ee7b7'
               ctx.font = '700 10px ui-monospace, monospace'
-              ctx.fillText(`期望输出: ${tk.expectedOutput}`, padX + 18, expY + 19)
+              ctx.fillText(`期望输出: ${tk.expectedOutput}`, padX + 18, expY + 19, boxW - 36)
 
               // Live Actual Stdout Row
               const actY = topY + 112

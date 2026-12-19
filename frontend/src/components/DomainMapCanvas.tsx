@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { getDomainBackdropUrl } from '../utils/coverCapture'
+import { type CSSProperties, useEffect, useRef } from 'react'
 import type { AxiomverseDomain, DomainMapNode } from '../data/axiomverseDomains'
 import { animateDomainMapEntrance } from '../utils/animeMotion'
 
@@ -16,7 +17,7 @@ interface Props {
  * Distinct SVG terrain & architectural background layer for each of the 9 Axiomverse domains.
  * Theme-aware: crisp architectural light blueprint in Pure-White Light Mode, glowing star-chart in Dark Mode.
  */
-function BiomeBackdropSvg({ domain, isDark }: { domain: AxiomverseDomain; isDark: boolean }) {
+export function BiomeBackdropSvg({ domain, isDark }: { domain: AxiomverseDomain; isDark: boolean }) {
   const strokeMain = domain.accent
   const lineAlpha = isDark ? 0.22 : 0.14
   const subtleAlpha = isDark ? 0.11 : 0.08
@@ -156,20 +157,16 @@ function bossGlyph(name: string): string {
   return '♚'
 }
 
-const RELIC = '#e6c36a'
-const ORDER = '#3fe0ee'
-const CORRUPT = '#ff5a4e'
-
-/**
- * 领域地图「遗迹攀登」：沉浸场景固定暗色。
- * 节点三态 —— 被侵蚀（黑曜裂纹 + 熔岩红微光）/ 当前幕（秩序青脉冲 + 悬浮 Boss 黑棋）/ 已净化（典金镶边）。
- */
 export function DomainMapCanvas({
   domain,
+  isDark,
   clearedNodeIds,
   recommendedNodeId,
   onSelectNode,
 }: Props) {
+  const RELIC = isDark ? '#f6d184' : '#87540c'
+  const ORDER = isDark ? '#86f8ff' : '#006670'
+  const CORRUPT = isDark ? '#ff9c8c' : '#992e23'
   const containerRef = useRef<HTMLDivElement | null>(null)
   const clearedSet = new Set(clearedNodeIds)
   const clearedCount = domain.nodes.filter((n) => clearedSet.has(n.id)).length
@@ -181,6 +178,7 @@ export function DomainMapCanvas({
   }, [domain.worldId])
 
   const nodes = domain.nodes
+  const currentId = recommendedNodeId || nodes.find(n => !clearedSet.has(n.id) && n.playable)?.id
   const segments = nodes.slice(1).map((pt, i) => {
     const idx = i + 1
     const prev = nodes[i]
@@ -196,25 +194,25 @@ export function DomainMapCanvas({
   return (
     <div
       ref={containerRef}
-      className="force-dark relative flex-1 min-h-[380px] rounded-[20px] overflow-hidden flex flex-col"
-      style={{ border: '1px solid rgba(230,195,106,0.22)', background: domain.mapBgDark }}
+      className="chapter-map relative flex-1 min-h-[470px] rounded-[20px] overflow-hidden flex flex-col"
+      style={{
+        '--plate': isDark ? '#071522ee' : '#fffcf5f5',
+        '--letter': isDark ? '#fffaf0' : '#162c40',
+        border: '1px solid var(--border-subtle)',
+        background: isDark ? domain.mapBgDark : domain.mapBgLight,
+      } as CSSProperties}
     >
-      {/* 浮岛原画放大虚化作为遗迹背景 */}
-      <img
-        src={`/assets/islands/${domain.worldId}.png`}
-        alt=""
-        aria-hidden="true"
-        className="absolute left-1/2 top-[52%] w-[150%] max-w-none -translate-x-1/2 -translate-y-1/2 pointer-events-none select-none"
-        style={{ filter: 'blur(3px) saturate(0.85) brightness(0.55)', opacity: 0.75 }}
-      />
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(90% 55% at 50% 45%, rgba(5,8,15,0.15) 0%, rgba(5,8,15,0.72) 70%, rgba(5,8,15,0.92) 100%)',
-        }}
-      />
-      <BiomeBackdropSvg domain={domain} isDark />
+      <img key={domain.worldId} src={getDomainBackdropUrl(domain.worldId)}
+        className="chapter-art" alt="" style={{ opacity: isDark ? .94 : .74 }} />
+      <div className="absolute inset-0 pointer-events-none" style={{
+        background: isDark
+          ? 'linear-gradient(#030d1dd6, #0414261a 38%, #05122033 64%, #031220a8)'
+          : 'linear-gradient(#fffcf5d9, #fffdfa26 42%, #fff6e633 70%, #fffcf5cc)',
+      }} />
+      {domain.worldId !== 'axiom' && (
+        <img className="chapter-island" alt="" src={`/assets/islands/${domain.worldId}.png`} />
+      )}
+      <BiomeBackdropSvg domain={domain} isDark={isDark} />
 
       {/* 章节横幅：主角 + 台词 + 大号环形修复进度 */}
       <div className="relative z-10 p-3 pb-0">
@@ -237,15 +235,15 @@ export function DomainMapCanvas({
             )}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="text-[13px] font-bold font-display text-white">{domain.heroName}</span>
+                <span title={domain.heroName} className="text-[13px] font-bold font-display text-white">{domain.heroName.split('（')[0]}</span>
                 <span
-                  className="px-1.5 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap"
+                  className="px-1.5 py-0.5 rounded-full text-[10px] font-bold truncate"
                   style={{ background: 'rgba(63,224,238,0.12)', color: ORDER }}
                 >
-                  {domain.heroRole}
+                  {domain.name} · {domain.heroRole}
                 </span>
               </div>
-              <p className="text-[10.5px] text-[#b3bccb] line-clamp-2 mt-0.5 leading-snug">{domain.heroQuote}</p>
+              <p className="text-[11.5px] text-[#b3bccb] line-clamp-2 mt-0.5 leading-snug">{domain.heroQuote}</p>
             </div>
           </div>
 
@@ -277,16 +275,16 @@ export function DomainMapCanvas({
       </div>
 
       {/* 遗迹攀登路径 + 节点 */}
-      <div className="relative flex-1 min-h-[300px] w-full">
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
+      <div className="chapter-route relative flex-1 w-full">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="chapter-path absolute inset-0 w-full h-full pointer-events-none">
           {segments.map((s, i) => (
             <g key={i}>
               <path
                 d={s.d}
                 fill="none"
-                stroke={s.restored ? RELIC : CORRUPT}
-                strokeOpacity={s.restored ? 0.3 : 0.12}
-                strokeWidth="2.2"
+                stroke={isDark ? '#051023' : '#fff8e6'}
+                strokeOpacity={0.8}
+                strokeWidth="1.2"
                 strokeLinecap="round"
               />
               <path
@@ -294,8 +292,8 @@ export function DomainMapCanvas({
                 d={s.d}
                 fill="none"
                 stroke={s.restored ? RELIC : CORRUPT}
-                strokeOpacity={s.restored ? 0.95 : 0.5}
-                strokeWidth={s.restored ? 0.8 : 0.55}
+                strokeOpacity={1}
+                strokeWidth={s.restored ? 0.5 : 0.38}
                 strokeDasharray={s.restored ? undefined : '1.4 2.2'}
                 strokeLinecap="round"
               />
@@ -305,7 +303,7 @@ export function DomainMapCanvas({
 
         {nodes.map((node) => {
           const isCleared = clearedSet.has(node.id)
-          const isRec = recommendedNodeId === node.id && !isCleared
+          const isRec = currentId === node.id && !isCleared && node.playable
           const alignRight = node.x > 62
 
           return (
@@ -314,84 +312,20 @@ export function DomainMapCanvas({
               type="button"
               onClick={() => onSelectNode(node)}
               aria-label={`${node.code} ${node.name}${isCleared ? '（已净化）' : isRec ? '（当前幕）' : '（被侵蚀）'}`}
-              style={{ left: `${node.x}%`, top: `${node.y}%` }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 z-10 group cursor-pointer focus:outline-none"
+              aria-current={isRec ? 'step' : undefined}
+              style={{
+                left: node.x + '%', top: node.y + '%',
+                '--ink': isCleared ? RELIC : isRec ? ORDER : CORRUPT,
+              } as CSSProperties}
+              className="chapter-node absolute -translate-x-1/2 -translate-y-1/2 z-10 cursor-pointer"
             >
-              <div data-map-node className="relative flex items-center justify-center">
-                {/* 当前幕：悬浮 Boss 黑棋剪影 */}
-                {isRec && (
-                  <span
-                    className="absolute left-1/2 -top-[34px] text-[26px] leading-none animate-boss-hover pointer-events-none"
-                    style={{
-                      color: '#0b0d12',
-                      textShadow: `0 0 6px ${CORRUPT}, 0 0 14px rgba(255,90,78,0.55)`,
-                      WebkitTextStroke: `0.6px ${CORRUPT}`,
-                    }}
-                    aria-hidden="true"
-                  >
-                    {bossGlyph(node.bossOrHazard || '')}
-                  </span>
-                )}
-
-                {/* 节点石碑（菱形） */}
-                <div
-                  className={`relative w-[38px] h-[38px] rotate-45 rounded-[9px] flex items-center justify-center transition-transform group-active:scale-90 ${
-                    isRec ? 'animate-order-pulse' : ''
-                  }`}
-                  style={
-                    isCleared
-                      ? {
-                          background: 'linear-gradient(135deg, #2a2312 0%, #14110a 100%)',
-                          border: `1.5px solid ${RELIC}`,
-                          boxShadow: '0 0 14px rgba(230,195,106,0.45)',
-                        }
-                      : isRec
-                        ? {
-                            background: 'linear-gradient(135deg, #0d3a42 0%, #071a1f 100%)',
-                            border: `2px solid ${ORDER}`,
-                            boxShadow: '0 0 18px rgba(63,224,238,0.6)',
-                          }
-                        : {
-                            background: 'linear-gradient(135deg, #15161c 0%, #08090c 100%)',
-                            border: '1.5px solid rgba(255,90,78,0.55)',
-                            boxShadow: '0 0 10px rgba(255,90,78,0.25)',
-                          }
-                  }
-                >
-                  <span
-                    className={`-rotate-45 font-display font-black text-[12px] leading-none ${!isCleared && !isRec ? 'animate-corrupt-flicker' : ''}`}
-                    style={{ color: isCleared ? RELIC : isRec ? ORDER : CORRUPT }}
-                  >
-                    {node.code}
-                  </span>
-                  {/* 侵蚀裂纹 */}
-                  {!isCleared && !isRec && (
-                    <svg viewBox="0 0 20 20" className="absolute inset-0 w-full h-full -rotate-0 pointer-events-none" aria-hidden="true">
-                      <path d="M3 4 L8 9 L6 12 L11 17 M8 9 L13 7 L17 3" fill="none" stroke={CORRUPT} strokeOpacity="0.45" strokeWidth="0.7" />
-                    </svg>
-                  )}
-                </div>
-
-                {/* 名称（只显示设施名，不截断） */}
-                <div
-                  className={`absolute top-1/2 -translate-y-1/2 pointer-events-none px-2 py-[3px] rounded-[7px] whitespace-nowrap ${
-                    alignRight ? 'right-[30px]' : 'left-[30px]'
-                  }`}
-                  style={{
-                    background: 'rgba(6,10,18,0.78)',
-                    border: `1px solid ${isCleared ? 'rgba(230,195,106,0.35)' : isRec ? 'rgba(63,224,238,0.45)' : 'rgba(255,90,78,0.22)'}`,
-                    backdropFilter: 'blur(6px)',
-                  }}
-                >
-                  <span
-                    className="text-[11.5px] font-bold font-display"
-                    style={{ color: isCleared ? '#f3e2b0' : isRec ? '#e8fbfd' : '#c9ced8' }}
-                  >
-                    {node.name}
-                  </span>
-                  {isCleared && <span className="ml-1 text-[9px]" style={{ color: RELIC }}>★</span>}
-                  {isRec && <span className="ml-1 text-[9px] font-bold" style={{ color: ORDER }}>迎战</span>}
-                </div>
+              <div data-map-node className="relative flex items-center justify-center w-full h-full">
+                {isRec && <i className="chapter-halo" aria-hidden />}
+                <span className="chapter-seal font-display">{node.code}</span>
+                <span className="chapter-label font-display" style={alignRight ? {right: 48} : {left: 48}}>
+                  {node.name}
+                  <small>{isCleared ? '✓' : isRec ? '迎战' : bossGlyph(node.bossOrHazard || '')}</small>
+                </span>
               </div>
             </button>
           )
@@ -399,7 +333,7 @@ export function DomainMapCanvas({
       </div>
 
       {/* 图例 */}
-      <div className="relative z-10 flex items-center justify-center gap-3 pb-2 text-[9.5px] text-[#7d8899]">
+      <div className="chapter-legend relative z-10 flex items-center justify-center gap-4">
         <span className="flex items-center gap-1"><i className="block w-2 h-2 rotate-45" style={{ border: `1px solid ${CORRUPT}` }} />被侵蚀</span>
         <span className="flex items-center gap-1"><i className="block w-2 h-2 rotate-45" style={{ border: `1px solid ${ORDER}`, background: 'rgba(63,224,238,0.3)' }} />当前幕</span>
         <span className="flex items-center gap-1"><i className="block w-2 h-2 rotate-45" style={{ border: `1px solid ${RELIC}` }} />已净化</span>

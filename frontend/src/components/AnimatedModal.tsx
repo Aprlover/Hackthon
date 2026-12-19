@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { animateModalClose, animateModalOpen } from '../utils/animeMotion'
 
@@ -37,6 +37,7 @@ export interface AnimatedModalProps {
   onClose?: () => void
   /** Allow clicking the dark backdrop to trigger animated close (default true) */
   closeOnBackdrop?: boolean
+  onBackdropAction?: () => void
   /** Allow pressing Escape to trigger animated close (default true) */
   closeOnEscape?: boolean
   /** Portal into document.body (default true) */
@@ -65,6 +66,7 @@ export interface AnimatedModalProps {
 export function AnimatedModal({
   onClose,
   closeOnBackdrop = true,
+  onBackdropAction,
   closeOnEscape = true,
   portal = true,
   zIndexClass = 'z-[85]',
@@ -77,6 +79,7 @@ export function AnimatedModal({
 }: AnimatedModalProps) {
   const backdropRef = useRef<HTMLDivElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
+  const cancelOpenRef = useRef<(() => void) | null>(null)
   const closingRef = useRef(false)
   const cancelCloseRef = useRef<(() => void) | null>(null)
   const onCloseRef = useRef(onClose)
@@ -86,6 +89,7 @@ export function AnimatedModal({
     const closeFn = onCloseRef.current
     if (!closeFn || closingRef.current) return
     closingRef.current = true
+    cancelOpenRef.current?.()
     cancelCloseRef.current?.()
     cancelCloseRef.current = animateModalClose(
       backdropRef.current,
@@ -98,14 +102,14 @@ export function AnimatedModal({
     )
   }, [sheetOnMobile])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     closingRef.current = false
-    const cancelOpen = animateModalOpen(backdropRef.current, panelRef.current, {
+    cancelOpenRef.current = animateModalOpen(backdropRef.current, panelRef.current, {
       sheetOnMobile,
       staggerMs,
     })
     return () => {
-      cancelOpen()
+      cancelOpenRef.current?.()
       cancelCloseRef.current?.()
       cancelCloseRef.current = null
     }
@@ -121,16 +125,23 @@ export function AnimatedModal({
     <div
       ref={backdropRef}
       data-no-rubber="true"
-      onClick={closeOnBackdrop && hasOnClose ? requestClose : undefined}
+      onClick={(event) => {
+        event.stopPropagation()
+        if (event.target !== event.currentTarget || closingRef.current) return
+        if (onBackdropAction) onBackdropAction()
+        else if (closeOnBackdrop && hasOnClose) requestClose()
+      }}
       className={`fixed inset-0 ${zIndexClass} bg-[#030812]/78 backdrop-blur-md flex ${
         sheetOnMobile ? 'items-end sm:items-center p-0 sm:p-4' : 'items-center justify-center p-3 sm:p-4'
       } justify-center overflow-y-auto ${backdropClassName}`}
     >
       <div
+        role="dialog"
+        aria-modal="true"
         ref={panelRef}
         onClick={(e) => e.stopPropagation()}
         style={panelStyle}
-        className={`relative will-change-transform ${panelClassName}`}
+        className={`motion-panel relative ${panelClassName}`}
       >
         {typeof children === 'function' ? children(requestClose) : children}
       </div>

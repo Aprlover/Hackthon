@@ -137,8 +137,9 @@ export function ShatteredContinentMap({
 
   const focusNation = (domain: AxiomverseDomain) => {
     onFocusWorld(domain.worldId)
-    const stageW = stageRef.current?.clientWidth || 390
-    const stageH = stageRef.current?.clientHeight || 760
+    const plane = stageRef.current?.querySelector<HTMLElement>('.atlas-plane')
+    const stageW = plane?.clientWidth || 390
+    const stageH = plane?.clientHeight || 760
     const targetScale = Math.max(view.scale, 1.24)
     // Shift smoothly so selected nation sits nicely in the upper-middle clear window above bottom drawer
     const dxPct = (50 - domain.continentPos.x) / 100
@@ -219,6 +220,7 @@ export function ShatteredContinentMap({
     setView((prev) => clampView(prev.scale + delta, prev.tx, prev.ty))
   }
 
+  const focus = AXIOMVERSE_DOMAINS.find(d => d.worldId === focusedWorldId)
   const axiomPct = restorationByWorld.axiom ?? 0
 
   return (
@@ -232,13 +234,29 @@ export function ShatteredContinentMap({
       onWheel={onWheel}
       className={
         fullBleed
-          ? 'relative flex-1 min-h-[380px] w-full max-w-full rounded-none md:rounded-[20px] overflow-hidden md:border md:border-[var(--border-subtle)] bg-[#071018] select-none touch-none cursor-grab active:cursor-grabbing'
-          : 'relative flex-1 min-h-[360px] w-full max-w-full rounded-[20px] overflow-hidden border border-[var(--border-subtle)] bg-[#071018] select-none touch-none cursor-grab active:cursor-grabbing'
+          ? 'relative flex-1 min-h-[380px] w-full max-w-full rounded-none md:rounded-[20px] overflow-hidden md:border md:border-[var(--border-subtle)] atlas-base bg-[#071018] select-none touch-none cursor-grab active:cursor-grabbing'
+          : 'relative flex-1 min-h-[360px] w-full max-w-full rounded-[20px] overflow-hidden border border-[var(--border-subtle)] atlas-base bg-[#071018] select-none touch-none cursor-grab active:cursor-grabbing'
       }
     >
+      {focus && view.scale <= 1 && !dragging && (
+        <div className="atlas-margins" aria-hidden="true" key={focus.worldId}>
+          <div>
+            <div className="atlas-seal">
+              <img alt="" src={`/assets/islands/${focus.worldId}.png`} />
+            </div>
+            <strong className="font-display">{focus.name}</strong>
+            <small>{focus.enTitle}</small>
+          </div>
+          <div>
+            <small>{focus.dispatchCode} · {focus.subject}</small>
+            <strong className="font-display">{focus.testimonyTitle}</strong>
+            <p>{focus.tagline}</p>
+          </div>
+        </div>
+      )}
       {/* Subtle Top-Left World Lore Status Pill */}
       <div
-        className={`pointer-events-none absolute left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur-md ${
+        className={`atlas-status pointer-events-none absolute left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur-md ${
           fullBleed ? 'top-[54px] md:top-3' : 'top-3'
         }`}
         style={{
@@ -257,7 +275,7 @@ export function ShatteredContinentMap({
 
       {/* Top-Right Map Controls: Reunion Finale Cinema + Panoramic Reset + Back-of-Codex Easter Egg */}
       <div
-        className={`absolute right-3 z-20 flex items-center gap-1.5 ${
+        className={`atlas-tools absolute right-3 z-20 flex items-center gap-1.5 ${
           fullBleed ? 'top-[54px] md:top-3' : 'top-3'
         }`}
       >
@@ -303,7 +321,7 @@ export function ShatteredContinentMap({
       </div>
 
       {/* Compact Right-Side Pinch/Zoom Helpers (Desktop & 1-Hand Mobile Convenience) */}
-      <div className="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1">
+      <div className="atlas-tools absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1">
         <button
           type="button"
           onClick={() => adjustZoom(0.28)}
@@ -329,7 +347,7 @@ export function ShatteredContinentMap({
          ===================================================================== */}
       <div className="absolute inset-0 flex items-start justify-center overflow-hidden">
         <div
-          className="relative w-full max-w-[490px] aspect-[9/16] shrink-0 origin-center will-change-transform"
+          className="atlas-plane relative w-full max-w-[490px] aspect-[9/16] shrink-0 origin-center will-change-transform"
           style={{
             transform: `translate3d(${view.tx}px, ${view.ty}px, 0) scale(${view.scale})`,
             transition: dragging ? 'none' : 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -340,7 +358,7 @@ export function ShatteredContinentMap({
             src="/assets/continent_map_shattered.jpg"
             alt="万象裂陆全屏手绘大地图"
             draggable={false}
-            className="w-full h-full object-cover select-none pointer-events-none transition-all duration-1000"
+            className="atlas-art w-full h-full object-cover select-none pointer-events-none transition-all duration-1000"
             style={{
               filter: continentUnified
                 ? 'saturate(1.14) brightness(1.06) contrast(1.02)'
@@ -350,7 +368,7 @@ export function ShatteredContinentMap({
 
           {/* Subtle Atmospheric Top/Bottom Vignette so floating chrome stays legible */}
           <div
-            className="pointer-events-none absolute inset-0"
+            className="atlas-edge pointer-events-none absolute inset-0"
             style={{
               background:
                 'linear-gradient(180deg, rgba(5,10,18,0.52) 0%, transparent 16%, transparent 76%, rgba(5,10,18,0.68) 100%)',
@@ -415,7 +433,7 @@ export function ShatteredContinentMap({
 
           {/* Outer Drifting Cartographer Fog-of-War (Dense before reunion, sweeps back after reunion!) */}
           <div
-            className="pointer-events-none absolute inset-0 transition-all duration-1000 ease-out"
+            className="atlas-haze pointer-events-none absolute inset-0 transition-all duration-1000 ease-out"
             style={{
               opacity: continentUnified ? 0.22 : 0.68,
               transform: continentUnified ? 'scale(1.18)' : 'scale(1)',
@@ -507,7 +525,7 @@ export function ShatteredContinentMap({
 
                   {/* Compass Diamond Node */}
                   <span
-                    className={`relative w-5 h-5 rotate-45 rounded-[5px] flex items-center justify-center transition-transform group-hover:scale-110 group-active:scale-95 ${
+                    className={`atlas-compass relative w-5 h-5 rotate-45 rounded-[5px] flex items-center justify-center transition-transform group-hover:scale-110 group-active:scale-95 ${
                       isFocused && !isShrouded ? 'scale-115 animate-order-pulse' : isFocused ? 'scale-110' : ''
                     }`}
                     style={{
@@ -532,7 +550,7 @@ export function ShatteredContinentMap({
 
                   {/* Crisp High-Contrast Nation Nameplate */}
                   <div
-                    className="mt-1 px-2 py-[2px] rounded-full whitespace-nowrap flex items-center gap-1 border shadow-[0_3px_10px_rgba(0,0,0,0.7)] transition-all"
+                    data-active={isFocused} className="atlas-pin mt-1 px-2 py-[2px] rounded-full whitespace-nowrap flex items-center gap-1 border shadow-[0_3px_10px_rgba(0,0,0,0.7)] transition-all"
                     style={
                       isFocused
                         ? isShrouded

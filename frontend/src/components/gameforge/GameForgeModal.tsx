@@ -35,6 +35,7 @@ import {
   GAME_MECHANIC_META,
   SAMPLE_FORGE_PROMPTS,
   compileGameWithAi,
+  detectSubjectFromPrompt,
   decodeGameForgeCode,
   deleteForgedGame,
   deriveShortGameTopic,
@@ -57,6 +58,7 @@ import {
   saveTeaHousePosts,
   sortTeaHousePostsByHeat,
 } from '../../utils/teahouseStore'
+import { animateProblemCardTransition } from '../../utils/animeMotion'
 import { AnimatedModal } from '../AnimatedModal'
 import { CanvasDslPlayer } from './CanvasDslPlayer'
 
@@ -96,6 +98,13 @@ export function GameForgeModal({
   // Step 1 & 2 Wizard State
   const [topicPrompt, setTopicPrompt] = useState(initialTopicDraft?.topicPrompt || '')
   const [worldId, setWorldId] = useState(initialTopicDraft?.worldId || 'axiom')
+  const manualWorld = useRef(Boolean(initialTopicDraft?.worldId))
+  const stageRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (stageRef.current) stageRef.current.scrollTop = 0
+    return animateProblemCardTransition(stageRef.current)
+  }, [step, tab])
+
   const [seedKeywords, setSeedKeywords] = useState<string[]>(initialTopicDraft?.seedKeywords || [])
   const [templateId, setTemplateId] = useState<GameMechanicId>('order_duel')
   const [artStyle, setArtStyle] = useState<GameArtStyleId>('cyber_neon')
@@ -154,7 +163,7 @@ export function GameForgeModal({
   // Listen to Engine B sandboxed `<iframe sandbox="allow-scripts">` postMessage score & error reports!
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
-      if (sandboxIframeRef.current && ev.source !== sandboxIframeRef.current.contentWindow) return
+      if (!sandboxIframeRef.current || ev.source !== sandboxIframeRef.current.contentWindow) return
       const data = ev.data as { type?: string; score?: number; maxScore?: number; summary?: string; message?: string } | null
       if (!data) return
       if (data.type === 'AXIOM_GAME_ERROR') {
@@ -237,6 +246,11 @@ export function GameForgeModal({
     setSandboxErrorMsg(null)
     try {
       const next = await generateHtml5GameVariant(activeGame, refineText)
+      if (next.isOfflineUnmatched) {
+        setEngineView('canvas_dsl')
+        showToast('未获取到 HTML5 游戏，请补充考点或配置模型后重试。')
+        return
+      }
       setActiveGame(next)
       setEngineView('ai_html5')
       saveForgedGame(next)
@@ -353,6 +367,7 @@ export function GameForgeModal({
     setPublishCover(initialCover)
     setShowPublishCard(true)
     window.requestAnimationFrame(() => {
+      animateProblemCardTransition(publishDrawerRef.current)
       publishDrawerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     })
   }
@@ -497,14 +512,14 @@ export function GameForgeModal({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h3 className="text-sm md:text-base font-bold font-display text-white truncate">
-                  万象游戏工坊 · Game Forge
+                  万象游戏工坊<span className="hidden md:inline"> · Game Forge</span>
                 </h3>
-                <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35">
+                <span className="hidden md:inline px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35">
                   把知识直接做成游戏规则
                 </span>
               </div>
               <p className="text-[10.5px] text-slate-300 truncate">
-                一句话描述想学的内容 → 1 轮引导问答 → 双引擎实时试玩与自然语言迭代
+                选主题、定玩法、试玩
               </p>
             </div>
           </div>
@@ -517,7 +532,7 @@ export function GameForgeModal({
                   ? 'bg-emerald-500/18 border-emerald-400/50 text-emerald-200'
                   : 'bg-amber-500/15 border-amber-400/45 text-amber-200'
               }`}
-              title="配置任意 OpenAI 兼容 API Key，解锁任意冷门主题 3 秒 AI 现编游戏"
+              title="配置任意 OpenAI 兼容 API Key，使用自配模型生成游戏"
             >
               <KeyRound className="w-3 h-3" />
               <span>{byoReady ? 'AI 已就绪' : '配 AI Key'}</span>
@@ -535,10 +550,10 @@ export function GameForgeModal({
 
         {/* Inline Quick BYO AI Key Configuration Drawer */}
         {showAiKeyDrawer && (
-          <div className="shrink-0 px-4 py-3 border-b border-amber-400/25 bg-[#0b1322] space-y-2 text-[11px]">
+          <div ref={animateProblemCardTransition} className="shrink-0 px-4 py-3 border-b border-amber-400/25 bg-[#0b1322] space-y-2 text-[11px]">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-amber-200">
-                接入任意 OpenAI 兼容大模型（仅存你本机浏览器，零泄露）
+                自配模型密钥保存在本机，请确认服务地址可信
               </span>
               <button
                 type="button"
@@ -621,7 +636,7 @@ export function GameForgeModal({
               <button
                 type="button"
                 onClick={() => {
-                  onClose()
+                  requestClose()
                   onGoTeaHouse()
                 }}
                 className="underline font-bold cursor-pointer shrink-0 text-[#fef08a]"
@@ -633,7 +648,7 @@ export function GameForgeModal({
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
+        <div ref={stageRef} className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
 
           {tab === 'create' && (
             <>
@@ -670,7 +685,7 @@ export function GameForgeModal({
                         <button
                           key={d.worldId}
                           type="button"
-                          onClick={() => setWorldId(d.worldId)}
+                          onClick={() => { manualWorld.current = true; setWorldId(d.worldId) }}
                           className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap cursor-pointer border ${
                             worldId === d.worldId
                               ? 'text-white border-transparent'
@@ -690,7 +705,12 @@ export function GameForgeModal({
                     </label>
                     <textarea
                       value={topicPrompt}
-                      onChange={(e) => setTopicPrompt(e.target.value)}
+                      onChange={(e) => {
+                        const value = e.target.value
+                        setTopicPrompt(value)
+                        if (!value.trim()) manualWorld.current = false
+                        if (!manualWorld.current) setWorldId(detectSubjectFromPrompt(value).worldId)
+                      }}
                       rows={3}
                       placeholder="例如：帮我做一款练习算法时间复杂度大小对比的快节奏判定游戏；或：合成氨勒夏特列平衡温压调控..."
                       className="w-full px-3 py-2.5 rounded-[12px] ui-input text-xs resize-none"
@@ -746,6 +766,7 @@ export function GameForgeModal({
                           key={sp.prompt}
                           type="button"
                           onClick={() => {
+                            manualWorld.current = false
                             setWorldId(sp.worldId)
                             setTemplateId(sp.templateId)
                             setTopicPrompt(sp.prompt)
@@ -938,6 +959,19 @@ export function GameForgeModal({
                     </div>
                   </div>
 
+                  <div className="text-[11px] flex items-center gap-1.5 text-cyan-100">
+                    <span className="inline-block rounded-full bg-current size-1.5" />
+                    {engineView === 'ai_html5'
+                      ? activeGame.htmlSource === 'backend_ai' ? '服务端 AI · HTML5'
+                        : activeGame.htmlSource === 'byo_ai' ? '自配模型 · HTML5'
+                        : activeGame.htmlSource === 'local_synth' ? '本地规则合成 · HTML5' : '导入的 HTML5'
+                      : activeGame.isOfflineUnmatched ? '缺少可用规则'
+                        : activeGame.dslSource === 'backend_ai' ? '服务端 AI · 规则生成'
+                        : activeGame.dslSource === 'byo_ai' ? '自配模型 · 规则生成'
+                        : activeGame.dslSource === 'builtin_pack' ? '内置题库 · 离线可玩'
+                        : activeGame.dslSource === 'custom_manual' ? '手动录入' : '导入的规则'}
+                  </div>
+
                   {/* Playable Viewport OR Honest Offline Unmatched Guardrail (ZERO Generic Filler!) */}
                   {activeGame.isOfflineUnmatched && engineView === 'canvas_dsl' ? (
                     <div className="rounded-[15px] border border-amber-400/45 bg-amber-500/10 p-4 space-y-3">
@@ -948,7 +982,7 @@ export function GameForgeModal({
                             诚实提示：离线题库暂未收录「{activeGame.title}」的专属规则
                           </div>
                           <p className="text-[11px] text-amber-100/80 leading-relaxed">
-                            我们坚守《万象裂陆》“绝不造假绿灯”原则——绝不用无关的万金油套话糊弄你！你可以选择以下任一方式 3 秒生成真内容：
+                            当前没有收到可用的 AI 规则。可以配置模型、手动录入考点，或选择内置专题。
                           </p>
                         </div>
                       </div>
@@ -959,7 +993,7 @@ export function GameForgeModal({
                           className="h-9 px-3 rounded-[10px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <KeyRound className="w-3.5 h-3.5" />
-                          填入 AI Key，3 秒现编真玩法
+                          配置 AI Key 后重试
                         </button>
                         <button
                           type="button"
@@ -979,6 +1013,7 @@ export function GameForgeModal({
                               type="button"
                               onClick={() => {
                                 setTopicPrompt(sp.prompt)
+                                manualWorld.current = false
                                 setWorldId(sp.worldId)
                                 setTemplateId(sp.templateId)
                                 void handleCompileGame({
@@ -1065,7 +1100,7 @@ export function GameForgeModal({
                               }}
                               className="h-8 px-3 rounded-[8px] bg-white/10 text-slate-200 text-[11px] font-semibold cursor-pointer"
                             >
-                              切回零报错引擎 A
+                              切回引擎 A
                             </button>
                           </div>
                         </div>
@@ -1119,7 +1154,7 @@ export function GameForgeModal({
                     </div>
 
                     {showRuleEditor && (
-                      <div className="pt-2 border-t border-white/10 space-y-2">
+                      <div ref={animateProblemCardTransition} className="pt-2 border-t border-white/10 space-y-2">
                         <input
                           type="text"
                           value={newRulePrompt}

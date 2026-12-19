@@ -44,6 +44,7 @@ import {
 } from '../utils/teahouseStore'
 import { saveArchivedNote } from '../utils/v5LearningStore'
 import { AnimatedModal } from './AnimatedModal'
+import { ProblemFolio } from './ProblemFolio'
 import { MathLatex } from './MathLatex'
 
 interface CropRect {
@@ -423,13 +424,13 @@ export function HomeworkUploadModal({
             src={activeBackdropUrl}
             alt=""
             aria-hidden="true"
-            className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover opacity-[0.14] scale-110 blur-sm transition-all duration-700"
+            className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover opacity-[0.65] scale-105 transition-all duration-700"
           />
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
             style={{
-              background: `radial-gradient(95% 42% at 50% 0%, ${activeDomain.accent}24 0%, rgba(6, 13, 23, 0.92) 52%, rgba(5, 10, 18, 0.98) 100%)`,
+              background: `radial-gradient(95% 42% at 50% 0%, ${activeDomain.accent}24 0%, rgba(6, 13, 23, 0.61) 52%, rgba(5, 10, 18, 0.78) 100%)`,
             }}
           />
 
@@ -438,14 +439,14 @@ export function HomeworkUploadModal({
             <img
               src={activeBackdropUrl}
               alt={`${activeDomain.name}场景背景`}
-              className="absolute inset-0 w-full h-full object-cover opacity-55 transition-all duration-700"
-              style={{ filter: 'saturate(0.95) brightness(0.65)' }}
+              className="absolute inset-0 w-full h-full object-cover opacity-100 transition-all duration-700"
+              style={{ filter: 'saturate(1.1)' }}
             />
             <div
               className="absolute inset-0"
               style={{
                 background:
-                  'linear-gradient(180deg, rgba(5, 11, 20, 0.45) 0%, rgba(7, 15, 27, 0.88) 72%, rgba(7, 17, 30, 0.99) 100%)',
+                  'linear-gradient(90deg, rgba(5, 11, 20, 0.95) 0%, rgba(7, 15, 27, 0.68) 54%, rgba(7, 17, 30, 0.12) 100%)',
               }}
             />
 
@@ -724,7 +725,7 @@ export function HomeworkUploadModal({
                     className="relative rounded-[18px] overflow-hidden border p-7 sm:p-9 text-center space-y-4"
                     style={{
                       borderColor: `${activeDomain.accent}52`,
-                      background: 'rgba(6, 14, 25, 0.72)',
+                      background: `linear-gradient(180deg, #04102444, #041023d9 50%, #040c19ed), url(${activeBackdropUrl}) center / cover`,
                     }}
                   >
                     {/* Viewfinder Corner Reticles */}
@@ -752,7 +753,7 @@ export function HomeworkUploadModal({
                     <div
                       className="w-14 h-14 mx-auto rounded-[15px] rotate-45 flex items-center justify-center"
                       style={{
-                        background: `linear-gradient(135deg, ${activeDomain.accent}33, rgba(230,195,106,0.18))`,
+                        background: `linear-gradient(135deg, ${activeDomain.accent}b0, #051522de)`,
                         border: `1.5px solid ${activeDomain.accent}88`,
                         boxShadow: `0 0 28px ${activeDomain.accent}33`,
                       }}
@@ -982,10 +983,14 @@ export function HomeworkUploadModal({
                             placeholder="核心公式 / 定理（可选，支持自动 KaTeX 渲染，如 F = m*a）"
                             className="w-full px-3 py-2 rounded-[10px] ui-input font-mono text-xs"
                           />
-                          {liveSubjectFormulaLatex && (
-                            <div className="formula-stage rounded-[10px] px-3 py-2 overflow-x-auto no-scrollbar">
-                              <MathLatex latex={liveSubjectFormulaLatex} className="text-xs text-white" />
-                            </div>
+                          {(liveSubjectFormulaLatex || subjectTitleDraft) && (
+                            <ProblemFolio domain={activeDomain} directive="" stem={subjectTitleDraft || activeDomain.heroArtifact}>
+                              {liveSubjectFormulaLatex && (
+                                <div className="formula-stage">
+                                  <MathLatex latex={liveSubjectFormulaLatex} displayMode />
+                                </div>
+                              )}
+                            </ProblemFolio>
                           )}
                           <textarea
                             value={subjectNoteDraft}
@@ -1305,22 +1310,13 @@ export function HomeworkUploadModal({
                             </div>
                           </div>
 
-                          {/* Task Directive + Stem */}
-                          <div className="flex items-center justify-between gap-2 text-[11px] px-0.5">
-                            <span className="font-semibold text-slate-200 truncate">
-                              {formatHumanMathText(p.stem) || typeMeta.directive}
-                            </span>
-                            <span className="text-[10px] text-slate-400 shrink-0">{typeMeta.directive}</span>
-                          </div>
-
-                          {/* Hero Recessed Formula Stage */}
-                          <div className="formula-stage rounded-[12px] px-4 py-3 overflow-x-auto overflow-y-hidden no-scrollbar text-white text-base">
-                            {previewLatex ? (
-                              <MathLatex latex={previewLatex} displayMode />
-                            ) : (
-                              <span className="text-xs text-slate-300">{formatHumanMathText(p.stem)}</span>
+                          <ProblemFolio domain={activeDomain} stem={formatHumanMathText(p.stem)} directive={typeMeta.directive}>
+                            {previewLatex && (
+                              <div className="formula-stage">
+                                <MathLatex latex={previewLatex} displayMode />
+                              </div>
                             )}
-                          </div>
+                          </ProblemFolio>
 
                           {/* Atmospheric Boss Challenge Strip */}
                           {p.openingTaunt && !isEditing && (

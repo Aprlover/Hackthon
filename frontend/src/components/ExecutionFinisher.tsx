@@ -1,3 +1,4 @@
+import { fadeOverlayIn } from '../utils/animeMotion'
 import { useEffect, useRef, useState } from 'react'
 import type { SpeedMode } from '../types'
 import { soundEngine } from '../utils/soundEngine'
@@ -389,6 +390,7 @@ function CinemaVideoFinisher({
       onClick={() => {
         if (showStats || ended) onDone()
       }}
+      ref={fadeOverlayIn}
       className="fixed inset-0 z-50 bg-[#03050c] flex items-center justify-center overflow-hidden select-none"
     >
       {/* Top-left subtle Unmute pill (only shown if browser forced muted autoplay) */}
@@ -1523,6 +1525,7 @@ function CanvasFallbackFinisher({ totalSolved, totalProblems, maxCombo, episodeT
       onClick={() => {
         if (beat === 7 && showStats) onDone()
       }}
+      ref={fadeOverlayIn}
       className="fixed inset-0 z-50 bg-[#03050c] flex items-center justify-center overflow-hidden select-none"
     >
       {/* Top-right subtle Skip button */}

@@ -94,7 +94,7 @@ export function DisciplineArcadeModal({ worldId, onClose, onCompleted, onSwitchT
               <button
                 type="button"
                 onClick={() => {
-                  onClose()
+                  requestClose()
                   onSwitchToPhysicsSensor()
                 }}
                 className="h-8 px-2.5 rounded-[9px] bg-orange-500/20 hover:bg-orange-500/30 border border-orange-400/50 text-orange-200 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition"
@@ -145,7 +145,7 @@ export function DisciplineArcadeModal({ worldId, onClose, onCompleted, onSwitchT
               </div>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={requestClose}
                 className="h-8 px-3 rounded-[9px] bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-bold text-xs flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />

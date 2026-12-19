@@ -20,7 +20,7 @@ export function WorldSwitcherModal({ activeWorldId, isDark, onSelectWorld, onClo
       onClose={onClose}
       zIndexClass="z-[75]"
       staggerMs={28}
-      panelClassName="force-dark obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/28 overflow-hidden shadow-[0_28px_80px_rgba(0,0,0,0.82)] max-h-[86dvh] flex flex-col"
+      panelClassName="realm-dialog realm-switch realm-body obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/28 overflow-hidden shadow-[0_28px_80px_rgba(0,0,0,0.82)] max-h-[86dvh] flex flex-col"
     >
       {(requestClose) => (
         <>
@@ -160,6 +160,7 @@ interface NodeModalProps {
 export function DomainNodeDetailModal({
   domain,
   node,
+  isDark,
   mode,
   loading,
   isCleared,
@@ -181,24 +182,24 @@ export function DomainNodeDetailModal({
       onClose={onClose}
       zIndexClass="z-[78]"
       staggerMs={46}
-      panelClassName="force-dark obsidian-glass w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] overflow-hidden shadow-[0_30px_90px_rgba(0,0,0,0.88)] border border-[#e6c36a]/30"
+      panelClassName="realm-dialog obsidian-glass w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] max-h-[92dvh] overflow-y-auto shadow-[0_30px_90px_rgba(0,0,0,0.88)] border border-[#e6c36a]/30"
     >
       {(requestClose) => (
         <div className="relative">
           {/* Atmospheric Continent Backdrop & Anime.js Drawn Astrolabe Rings */}
-          <div className="relative h-28 overflow-hidden border-b border-white/10">
+          <div className="relative h-36 overflow-hidden border-b border-white/10">
             <img
               src={backdropUrl}
               alt=""
               aria-hidden="true"
-              className="absolute inset-0 w-full h-full object-cover scale-105 opacity-45"
-              style={{ filter: 'saturate(0.9) brightness(0.65)' }}
+              className="absolute inset-0 w-full h-full object-cover scale-105 opacity-100"
+              style={{ filter: 'saturate(1.1)' }}
             />
             <div
               className="absolute inset-0"
               style={{
                 background:
-                  'linear-gradient(180deg, rgba(6, 13, 23, 0.35) 0%, rgba(7, 14, 25, 0.88) 78%, rgba(8, 15, 27, 0.99) 100%)',
+                  'linear-gradient(180deg, rgba(6, 13, 23, 0.02) 0%, rgba(7, 14, 25, 0.18) 43%, rgba(8, 15, 27, 0.94) 100%)',
               }}
             />
 
@@ -310,13 +311,13 @@ export function DomainNodeDetailModal({
           </div>
 
           {/* Staggered Body Content */}
-          <div className="p-4 md:p-5 space-y-3">
+          <div className="realm-body p-4 md:p-5 space-y-3">
             {/* Protagonist & Lore Card */}
             <div
               data-anime-stagger
               className="rounded-[14px] p-3.5 space-y-1.5 border"
               style={{
-                background: 'linear-gradient(135deg, rgba(34,211,238,0.08) 0%, rgba(10,18,31,0.7) 100%)',
+                background: !isDark ? '#eaf7f7' : 'linear-gradient(135deg, rgba(34,211,238,0.08) 0%, rgba(10,18,31,0.7) 100%)',
                 borderColor: 'rgba(63,224,238,0.22)',
               }}
             >
@@ -335,7 +336,7 @@ export function DomainNodeDetailModal({
                 data-anime-stagger
                 className="rounded-[14px] p-3.5 border space-y-1"
                 style={{
-                  background: 'linear-gradient(135deg, rgba(255,90,78,0.11) 0%, rgba(22,10,14,0.8) 100%)',
+                  background: !isDark ? '#fff0eb' : 'linear-gradient(135deg, rgba(255,90,78,0.11) 0%, rgba(22,10,14,0.8) 100%)',
                   borderColor: 'rgba(255,90,78,0.34)',
                 }}
               >
