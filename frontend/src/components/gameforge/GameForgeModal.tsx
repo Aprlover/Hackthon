@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   BookOpen,
   Check,
   Code2,
@@ -7,6 +8,7 @@ import {
   Copy,
   Download,
   Gamepad2,
+  KeyRound,
   MapPinPlus,
   Play,
   Plus,
@@ -24,18 +26,21 @@ import { AXIOMVERSE_DOMAINS } from '../../data/axiomverseDomains'
 import type { UnchartedFrontierSpot } from '../../data/storyScripts'
 import type { WrongNotebookItem } from '../../types'
 import { recordAchievementEvent } from '../../utils/achievementStore'
+import { isByoAiReady, loadByoAiConfig, saveByoAiConfig } from '../../utils/aiClientConfig'
 import { loadSavedCoursewareArtifacts } from '../../utils/coursewareSummarizer'
 import {
   GAME_ART_STYLE_META,
   GAME_MECHANIC_META,
   SAMPLE_FORGE_PROMPTS,
-  compileDeterministicGame,
+  compileGameWithAi,
   decodeGameForgeCode,
   deleteForgedGame,
+  deriveShortGameTopic,
   encodeGameForgeCode,
   generateHtml5GameVariant,
   loadForgedGames,
-  refineDeterministicGame,
+  recommendMechanicForPrompt,
+  refineGameDslWithAi,
   saveForgedGame,
   truncateCleanly,
   type ForgedGameItem,
@@ -99,14 +104,23 @@ export function GameForgeModal({
     initialPlayGame?.engineMode === 'ai_html5' ? 'ai_html5' : 'canvas_dsl',
   )
   const [tweakInput, setTweakInput] = useState('')
+  const [compilingDsl, setCompilingDsl] = useState(false)
   const [buildingHtml5, setBuildingHtml5] = useState(false)
   const [sandboxScoreMsg, setSandboxScoreMsg] = useState<string | null>(null)
+  const [sandboxErrorMsg, setSandboxErrorMsg] = useState<string | null>(null)
   const [showRuleEditor, setShowRuleEditor] = useState(false)
   const [newRulePrompt, setNewRulePrompt] = useState('')
   const [newRuleLeft, setNewRuleLeft] = useState('')
   const [newRuleRight, setNewRuleRight] = useState('')
   const [newRuleWinner, setNewRuleWinner] = useState<'left' | 'right'>('left')
   const sandboxIframeRef = useRef<HTMLIFrameElement | null>(null)
+
+  // Quick Inline BYO AI Config Drawer (Zero hunting in Profile!)
+  const [showAiKeyDrawer, setShowAiKeyDrawer] = useState(false)
+  const [byoReady, setByoReady] = useState(() => isByoAiReady())
+  const [byoBaseUrl, setByoBaseUrl] = useState(() => loadByoAiConfig().baseUrl || 'https://api.deepseek.com/v1')
+  const [byoApiKey, setByoApiKey] = useState(() => loadByoAiConfig().apiKey)
+  const [byoModel, setByoModel] = useState(() => loadByoAiConfig().model || 'deepseek-chat')
 
   // Personal Library & Share Code Import
   const [library, setLibrary] = useState<ForgedGameItem[]>(() => loadForgedGames())
@@ -125,12 +139,20 @@ export function GameForgeModal({
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800)
   }
 
-  // Listen to Engine B sandboxed `<iframe sandbox="allow-scripts">` postMessage score reports!
+  // Listen to Engine B sandboxed `<iframe sandbox="allow-scripts">` postMessage score & error reports!
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
       if (sandboxIframeRef.current && ev.source !== sandboxIframeRef.current.contentWindow) return
-      const data = ev.data as { type?: string; score?: number; maxScore?: number; summary?: string } | null
-      if (!data || data.type !== 'AXIOM_GAME_RESULT') return
+      const data = ev.data as { type?: string; score?: number; maxScore?: number; summary?: string; message?: string } | null
+      if (!data) return
+      if (data.type === 'AXIOM_GAME_ERROR') {
+        const errText = typeof data.message === 'string' ? data.message.slice(0, 180) : '脚本执行异常'
+        setSandboxErrorMsg(errText)
+        gameSfx.playError()
+        return
+      }
+      if (data.type !== 'AXIOM_GAME_RESULT') return
+      setSandboxErrorMsg(null)
       const rawScore = Number(data.score)
       const rawMax = Number(data.maxScore)
       const maxScore = Number.isFinite(rawMax) && rawMax > 0 ? Math.min(10000, Math.round(rawMax)) : 100
@@ -154,32 +176,53 @@ export function GameForgeModal({
     return () => window.removeEventListener('message', onMessage)
   }, [])
 
-  const handleCompileGame = () => {
-    const dom = AXIOMVERSE_DOMAINS.find((d) => d.worldId === worldId)
-    const compiled = compileDeterministicGame({
-      topicPrompt: topicPrompt.trim() || `${dom?.subject || '微积分'}核心考点闯关`,
-      worldId: dom?.worldId,
-      subject: dom?.subject,
-      templateId,
-      artStyle,
-      difficulty,
-      seedKeywords,
-    })
-    setActiveGame(compiled)
-    setEngineView('canvas_dsl')
+  const handleCompileGame = async (override?: {
+    prompt?: string
+    worldId?: string
+    templateId?: GameMechanicId
+  }) => {
+    const useWorldId = override?.worldId || worldId
+    const useTemplateId = override?.templateId || templateId
+    const dom = AXIOMVERSE_DOMAINS.find((d) => d.worldId === useWorldId)
+    const cleanP = (override?.prompt ?? topicPrompt).trim() || `${dom?.subject || '微积分'}核心考点闯关`
+    setCompilingDsl(true)
     setSandboxScoreMsg(null)
-    setStep(3)
-    saveForgedGame(compiled)
-    setLibrary(loadForgedGames())
-    recordAchievementEvent('game_forge_created', 1)
-    gameSfx.playStepClear()
-    onLibraryChanged?.()
+    setSandboxErrorMsg(null)
+    try {
+      const compiled = await compileGameWithAi({
+        topicPrompt: cleanP,
+        worldId: dom?.worldId,
+        subject: dom?.subject,
+        templateId: useTemplateId,
+        artStyle,
+        difficulty,
+        seedKeywords,
+      })
+      setActiveGame(compiled)
+      setEngineView('canvas_dsl')
+      setStep(3)
+      if (!compiled.isOfflineUnmatched) {
+        saveForgedGame(compiled)
+        setLibrary(loadForgedGames())
+        recordAchievementEvent('game_forge_created', 1)
+        gameSfx.playStepClear()
+        onLibraryChanged?.()
+        if (compiled.dslSource === 'backend_ai' || compiled.dslSource === 'byo_ai') {
+          showToast('✨ AI 已为你生成专属学科知识规则并编译至 Canvas！')
+        }
+      } else {
+        gameSfx.playTap(440)
+      }
+    } finally {
+      setCompilingDsl(false)
+    }
   }
 
   const handleSwitchToHtml5Engine = async (refineText?: string) => {
     if (!activeGame) return
     setBuildingHtml5(true)
     setSandboxScoreMsg(null)
+    setSandboxErrorMsg(null)
     try {
       const next = await generateHtml5GameVariant(activeGame, refineText)
       setActiveGame(next)
@@ -191,8 +234,8 @@ export function GameForgeModal({
         next.htmlSource === 'backend_ai'
           ? '已通过后端 AI 生成独立 HTML5 沙箱游戏！'
           : next.htmlSource === 'byo_ai'
-            ? '已通过自定义 API 生成独立 HTML5 沙箱游戏！'
-            : '已离线合成可运行单文件 HTML5 沙箱游戏（配置后端/自定义 AI Key 后支持自由创意变体）！',
+            ? '已通过自定义 AI Key 生成独立 HTML5 沙箱游戏！'
+            : '已离线合成可运行单文件 HTML5 沙箱游戏（配置 AI Key 后支持自由创意代码生成）！',
       )
     } finally {
       setBuildingHtml5(false)
@@ -207,21 +250,57 @@ export function GameForgeModal({
       await handleSwitchToHtml5Engine(prompt)
       return
     }
-    const next = refineDeterministicGame(activeGame, prompt)
-    setActiveGame(next)
-    saveForgedGame(next)
-    setLibrary(loadForgedGames())
-    gameSfx.playStepClear()
-    showToast(`已根据「${truncateCleanly(prompt, 16) || '最新微调'}」实时迭代 Canvas 游戏规则！`)
+    setCompilingDsl(true)
+    try {
+      const next = await refineGameDslWithAi(activeGame, prompt)
+      setActiveGame(next)
+      saveForgedGame(next)
+      setLibrary(loadForgedGames())
+      gameSfx.playStepClear()
+      showToast(`已根据「${truncateCleanly(prompt, 16) || '最新微调'}」实时迭代 Canvas 游戏规则！`)
+    } finally {
+      setCompilingDsl(false)
+    }
+  }
+
+  const handleSaveByoKeyInline = async () => {
+    const saved = saveByoAiConfig({
+      enabled: true,
+      baseUrl: byoBaseUrl,
+      apiKey: byoApiKey,
+      model: byoModel,
+    })
+    const ready = Boolean(saved.enabled && saved.apiKey.length >= 6)
+    setByoReady(ready)
+    setShowAiKeyDrawer(false)
+    if (ready) {
+      showToast('✅ AI Key 已保存至本机浏览器！正在为你重新用 AI 现编游戏...')
+      if (step === 3 && activeGame) {
+        await handleCompileGame({
+          prompt: activeGame.topicPrompt,
+          worldId: activeGame.worldId,
+          templateId: activeGame.templateId,
+        })
+      }
+    } else {
+      showToast('请填写完整的 API Base URL（http/https）与 API Key')
+    }
   }
 
   const handleAddCustomDuelRound = () => {
     if (!activeGame || !newRulePrompt.trim() || !newRuleLeft.trim() || !newRuleRight.trim()) return
     const next: ForgedGameItem = {
       ...activeGame,
+      templateId: activeGame.isOfflineUnmatched ? 'order_duel' : activeGame.templateId,
+      isOfflineUnmatched: false,
+      dslSource: 'custom_manual',
       htmlCode: undefined,
       dslSpec: {
         ...activeGame.dslSpec,
+        objective: activeGame.isOfflineUnmatched
+          ? `由你亲手录入的「${activeGame.title}」专属知识判定挑战！`
+          : activeGame.dslSpec.objective,
+        ruleBanner: `${activeGame.subject} · 创作者自定知识规则`,
         duelRounds: [
           ...(activeGame.dslSpec.duelRounds || []),
           {
@@ -360,15 +439,83 @@ export function GameForgeModal({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭万象游戏工坊"
-            className="w-8 h-8 rounded-[9px] bg-white/8 hover:bg-white/15 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowAiKeyDrawer((v) => !v)}
+              className={`h-8 px-2.5 rounded-[9px] border text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                byoReady
+                  ? 'bg-emerald-500/18 border-emerald-400/50 text-emerald-200'
+                  : 'bg-amber-500/15 border-amber-400/45 text-amber-200'
+              }`}
+              title="配置任意 OpenAI 兼容 API Key，解锁任意冷门主题 3 秒 AI 现编游戏"
+            >
+              <KeyRound className="w-3 h-3" />
+              <span>{byoReady ? 'AI 已就绪' : '配 AI Key'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="关闭万象游戏工坊"
+              className="w-8 h-8 rounded-[9px] bg-white/8 hover:bg-white/15 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
+
+        {/* Inline Quick BYO AI Key Configuration Drawer */}
+        {showAiKeyDrawer && (
+          <div className="shrink-0 px-4 py-3 border-b border-amber-400/25 bg-[#0b1322] space-y-2 text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-amber-200">
+                接入任意 OpenAI 兼容大模型（仅存你本机浏览器，零泄露）
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAiKeyDrawer(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                收起
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+              <input
+                type="url"
+                value={byoBaseUrl}
+                onChange={(e) => setByoBaseUrl(e.target.value)}
+                placeholder="Base URL (如 https://api.deepseek.com/v1)"
+                className="px-2.5 py-1.5 rounded-[8px] ui-input text-[11px] font-mono"
+              />
+              <input
+                type="text"
+                value={byoModel}
+                onChange={(e) => setByoModel(e.target.value)}
+                placeholder="模型名 (如 deepseek-chat / qwen-plus)"
+                className="px-2.5 py-1.5 rounded-[8px] ui-input text-[11px] font-mono"
+              />
+              <input
+                type="password"
+                value={byoApiKey}
+                onChange={(e) => setByoApiKey(e.target.value)}
+                placeholder="API Key (sk-...)"
+                className="px-2.5 py-1.5 rounded-[8px] ui-input text-[11px] font-mono"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] text-slate-400">
+                配置后：引擎 A 自动用 AI 生成任意冷门主题的专属知识剧本，引擎 B 支持自由写 HTML5 沙箱与报错自修复！
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleSaveByoKeyInline()}
+                className="h-7 px-3 rounded-[8px] bg-emerald-500 text-slate-950 font-bold text-[11px] shrink-0 cursor-pointer"
+              >
+                保存并启用 AI
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Mode Tabs */}
         <div className="shrink-0 px-4 pt-3 flex items-center gap-1.5">
@@ -544,10 +691,13 @@ export function GameForgeModal({
                   <button
                     type="button"
                     onClick={() => {
+                      const nextPrompt = topicPrompt.trim() || SAMPLE_FORGE_PROMPTS[0].prompt
+                      const nextWorld = topicPrompt.trim() ? worldId : SAMPLE_FORGE_PROMPTS[0].worldId
                       if (!topicPrompt.trim()) {
-                        setTopicPrompt(SAMPLE_FORGE_PROMPTS[0].prompt)
-                        setWorldId(SAMPLE_FORGE_PROMPTS[0].worldId)
+                        setTopicPrompt(nextPrompt)
+                        setWorldId(nextWorld)
                       }
+                      setTemplateId(recommendMechanicForPrompt(nextPrompt, nextWorld))
                       setStep(2)
                       gameSfx.playTap(620)
                     }}
@@ -660,11 +810,12 @@ export function GameForgeModal({
                     </button>
                     <button
                       type="button"
-                      onClick={handleCompileGame}
-                      className="flex-1 h-10 rounded-[11px] order-cta font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      disabled={compilingDsl}
+                      onClick={() => void handleCompileGame()}
+                      className="flex-1 h-10 rounded-[11px] order-cta font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                     >
                       <Sparkles className="w-4 h-4" />
-                      立即熔铸可玩学科小游戏 →
+                      {compilingDsl ? 'AI 正在编译专属学科游戏规则...' : '立即熔铸可玩学科小游戏 →'}
                     </button>
                   </div>
                 </div>
@@ -713,8 +864,64 @@ export function GameForgeModal({
                     </div>
                   </div>
 
-                  {/* Playable Viewport */}
-                  {engineView === 'canvas_dsl' ? (
+                  {/* Playable Viewport OR Honest Offline Unmatched Guardrail (ZERO Generic Filler!) */}
+                  {activeGame.isOfflineUnmatched && engineView === 'canvas_dsl' ? (
+                    <div className="rounded-[15px] border border-amber-400/45 bg-amber-500/10 p-4 space-y-3">
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+                        <div className="space-y-1">
+                          <div className="text-[13px] font-bold text-amber-100">
+                            诚实提示：离线题库暂未收录「{activeGame.title}」的专属规则
+                          </div>
+                          <p className="text-[11px] text-amber-100/80 leading-relaxed">
+                            我们坚守《万象裂陆》“绝不造假绿灯”原则——绝不用无关的万金油套话糊弄你！你可以选择以下任一方式 3 秒生成真内容：
+                          </p>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowAiKeyDrawer(true)}
+                          className="h-9 px-3 rounded-[10px] bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <KeyRound className="w-3.5 h-3.5" />
+                          填入 AI Key，3 秒现编真玩法
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowRuleEditor(true)}
+                          className="h-9 px-3 rounded-[10px] bg-white/10 hover:bg-white/16 border border-white/15 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          手动录入 1 条考点立即开玩
+                        </button>
+                      </div>
+                      <div className="pt-1 border-t border-white/10 space-y-1.5">
+                        <div className="text-[10.5px] text-slate-300">或立即试玩离线已内置的高含金量学科专题：</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {SAMPLE_FORGE_PROMPTS.slice(0, 4).map((sp) => (
+                            <button
+                              key={sp.prompt}
+                              type="button"
+                              onClick={() => {
+                                setTopicPrompt(sp.prompt)
+                                setWorldId(sp.worldId)
+                                setTemplateId(sp.templateId)
+                                void handleCompileGame({
+                                  prompt: sp.prompt,
+                                  worldId: sp.worldId,
+                                  templateId: sp.templateId,
+                                })
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-cyan-500/16 border border-cyan-400/40 text-cyan-100 text-[10.5px] font-semibold cursor-pointer hover:bg-cyan-500/28"
+                            >
+                              {sp.subject} · {deriveShortGameTopic(sp.prompt, 14)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  ) : engineView === 'canvas_dsl' ? (
                     <CanvasDslPlayer
                       game={activeGame}
                       onFinish={(score, maxScore, summary) => {
@@ -733,7 +940,7 @@ export function GameForgeModal({
                     <div className="space-y-2">
                       <div className="flex items-center justify-between text-[10.5px] text-amber-200/90 px-1">
                         <span>
-                          安全隔离运行中：<code>sandbox=&quot;allow-scripts&quot;</code>（严格禁止同源访问）
+                          安全隔离运行中：<code>sandbox=&quot;allow-scripts&quot;</code>（已挂载报错自检桥接）
                         </span>
                         <button
                           type="button"
@@ -754,6 +961,38 @@ export function GameForgeModal({
                           className="w-full h-full border-0 block"
                         />
                       </div>
+                      {sandboxErrorMsg && (
+                        <div className="rounded-[11px] p-2.5 bg-rose-500/18 border border-rose-400/45 space-y-2">
+                          <div className="text-[11px] font-bold text-rose-200 flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>检测到沙箱运行时异常：{sandboxErrorMsg}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={buildingHtml5}
+                              onClick={() =>
+                                void handleSwitchToHtml5Engine(
+                                  `修复上一版 HTML5 沙箱报错「${sandboxErrorMsg}」，确保全部变量/函数完整定义、按钮可响应且零语法错误`,
+                                )
+                              }
+                              className="h-8 px-3 rounded-[8px] bg-amber-400 text-slate-950 font-bold text-[11px] cursor-pointer disabled:opacity-50"
+                            >
+                              把报错喂回 AI 自动修复重跑
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSandboxErrorMsg(null)
+                                setEngineView('canvas_dsl')
+                              }}
+                              className="h-8 px-3 rounded-[8px] bg-white/10 text-slate-200 text-[11px] font-semibold cursor-pointer"
+                            >
+                              切回零报错引擎 A
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -770,15 +1009,16 @@ export function GameForgeModal({
                         <Wand2 className="w-3.5 h-3.5" />
                         自然语言迭代微调（边玩边改）
                       </span>
-                      {engineView === 'canvas_dsl' && activeGame.templateId === 'order_duel' && (
-                        <button
-                          type="button"
-                          onClick={() => setShowRuleEditor((v) => !v)}
-                          className="text-[10.5px] text-amber-300 underline cursor-pointer"
-                        >
-                          {showRuleEditor ? '收起题库编辑' : '+ 手动加一题规则'}
-                        </button>
-                      )}
+                      {engineView === 'canvas_dsl' &&
+                        (activeGame.templateId === 'order_duel' || activeGame.isOfflineUnmatched) && (
+                          <button
+                            type="button"
+                            onClick={() => setShowRuleEditor((v) => !v)}
+                            className="text-[10.5px] text-amber-300 underline cursor-pointer"
+                          >
+                            {showRuleEditor ? '收起题库编辑' : '+ 手动加一题规则'}
+                          </button>
+                        )}
                     </div>
                     <div className="flex items-center gap-2">
                       <input

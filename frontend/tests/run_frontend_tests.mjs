@@ -209,20 +209,92 @@ await runTest('TeaHouse Security: blocks javascript:/data: XSS URLs in share cod
 // 3. Game Forge Store: 4 Deterministic Mechanics, Natural-Language Iteration, HTML5 Sandbox & Share Code
 const gameForge = await loadTsModule('utils/gameForgeStore.ts')
 
-await runTest('Game Forge: compiles all 4 knowledge-in-rules mechanics cleanly including empty prompt edge case', () => {
-  for (const templateId of ['order_duel', 'param_balance', 'forensics_scan', 'sop_sim']) {
+await runTest('Game Forge: compiles all 5 knowledge-in-rules mechanics cleanly with authentic subject packs', () => {
+  const cases = [
+    { templateId: 'terminal_lab', topicPrompt: '教我Python中print(打印的用法)' },
+    { templateId: 'order_duel', topicPrompt: '' },
+    { templateId: 'param_balance', topicPrompt: '合成氨勒夏特列平衡温压调控' },
+    { templateId: 'forensics_scan', topicPrompt: '微积分导数与极限高频陷阱鉴证' },
+    { templateId: 'sop_sim', topicPrompt: 'PCR 基因扩增热循环操作' },
+  ]
+  for (const tc of cases) {
     const g = gameForge.compileDeterministicGame({
-      topicPrompt: templateId === 'order_duel' ? '' : '合成氨平衡与算法复杂度演练',
-      templateId,
+      topicPrompt: tc.topicPrompt,
+      templateId: tc.templateId,
       artStyle: 'cyber_neon',
       difficulty: 'standard',
     })
     assert.ok(g.id && g.title && g.dslSpec.objective)
-    if (templateId === 'order_duel') assert.ok(g.dslSpec.duelRounds.length >= 3)
-    if (templateId === 'param_balance') assert.ok(g.dslSpec.balanceSpec.targetA.length === 2)
-    if (templateId === 'forensics_scan') assert.ok(g.dslSpec.forensicsClues.filter((c) => c.isFault).length >= 2)
-    if (templateId === 'sop_sim') assert.ok(g.dslSpec.sopSteps.length >= 4)
+    assert.equal(g.isOfflineUnmatched, false, `Expected matched builtin pack for ${tc.templateId}`)
+    if (tc.templateId === 'terminal_lab') {
+      assert.ok(g.dslSpec.terminalTasks.length >= 4)
+      assert.ok(g.dslSpec.terminalTasks.some((t) => /sep=/.test(t.options.map((o) => o.code).join(' '))))
+    }
+    if (tc.templateId === 'order_duel') assert.ok(g.dslSpec.duelRounds.length >= 3)
+    if (tc.templateId === 'param_balance') assert.ok(g.dslSpec.balanceSpec.targetA.length === 2)
+    if (tc.templateId === 'forensics_scan') assert.ok(g.dslSpec.forensicsClues.filter((c) => c.isFault).length >= 2)
+    if (tc.templateId === 'sop_sim') assert.ok(g.dslSpec.sopSteps.length >= 4)
   }
+})
+
+await runTest('Game Forge Honesty Guardrail: Python print() recommends terminal_lab & unknown offline niche topic NEVER emits generic filler', () => {
+  assert.equal(gameForge.recommendMechanicForPrompt('教我Python中print(打印的用法)', 'cybermatrix'), 'terminal_lab')
+  const printDuel = gameForge.compileDeterministicGame({
+    topicPrompt: '教我打印的用法',
+    worldId: 'cybermatrix',
+    subject: 'Python',
+    templateId: 'order_duel',
+    artStyle: 'cyber_neon',
+    difficulty: 'standard',
+  })
+  assert.equal(printDuel.isOfflineUnmatched, false)
+  assert.ok(printDuel.dslSpec.duelRounds.some((r) => /sep/.test(r.leftLabel)))
+
+  const niche = gameForge.compileDeterministicGame({
+    topicPrompt: '教我弹吉他七和弦即兴伴奏',
+    templateId: 'order_duel',
+    artStyle: 'cyber_neon',
+    difficulty: 'standard',
+  })
+  assert.equal(niche.isOfflineUnmatched, true)
+  const serialized = JSON.stringify(niche.dslSpec)
+  assert.equal(/仅凭单一特例|控制变量/.test(serialized), false, 'MUST NEVER emit generic boilerplate filler for unmatched topics')
+})
+
+await runTest('Game Forge AI JSON Validator & Sandbox Error Bridge: validates terminal_lab JSON and injects AXIOM_GAME_ERROR', () => {
+  const valid = gameForge.validateAiDslSpec(
+    {
+      objective: '练习 Python 字符串格式化',
+      ruleBanner: 'f-string 实时终端',
+      terminalTasks: [
+        {
+          missionTitle: '任务1',
+          codeTemplate: 'print(____)',
+          expectedOutput: 'Hi-Py',
+          options: [
+            { code: '"Hi", "Py", sep="-"', actualOutput: 'Hi-Py', isCorrect: true, explanation: 'sep控制分隔' },
+            { code: '"Hi", "Py", end="-"', actualOutput: 'Hi Py-', isCorrect: false, explanation: 'end控制结尾' },
+          ],
+        },
+        {
+          missionTitle: '任务2',
+          codeTemplate: 'print(____)',
+          expectedOutput: '3.14',
+          options: [
+            { code: 'f"{3.1415:.2f}"', actualOutput: '3.14', isCorrect: true, explanation: '保留两位小数' },
+            { code: '"{3.1415:.2f}"', actualOutput: '{3.1415:.2f}', isCorrect: false, explanation: '缺少f前缀' },
+          ],
+        },
+      ],
+    },
+    'terminal_lab',
+    1.0,
+  )
+  assert.ok(valid && valid.terminalTasks.length === 2)
+
+  const wrapped = gameForge.injectSandboxErrorBridge('<!doctype html><html><head><title>T</title></head><body></body></html>')
+  assert.ok(wrapped.includes('AXIOM_GAME_ERROR'))
+  assert.ok(wrapped.includes('unhandledrejection'))
 })
 
 await runTest('Game Forge: natural-language refinement updates difficulty, art style & adds duel rule', () => {
@@ -250,18 +322,28 @@ await runTest('Game Forge: Engine B local HTML5 synthesizer escapes </script> an
   assert.ok(html.includes('AXIOM_GAME_RESULT'))
   assert.ok(!html.includes('</script><script>alert(1)'), 'Must escape embedded </script> sequences in JSON payload')
 
-  // Verify Engine B preserves all 4 mechanics & generic SOP has no 步骤一/二/三/四 spoilers + refine clears stale htmlCode
+  // Verify Engine B preserves sop_sim & terminal_lab & has no 步骤一/二/三/四 spoilers + refine clears stale htmlCode
   const sopGame = gameForge.compileDeterministicGame({
-    topicPrompt: '有机蒸馏提纯操作流程',
+    topicPrompt: '酸碱滴定规范实验操作流程',
     worldId: 'elementia',
     subject: '化学',
     templateId: 'sop_sim',
     artStyle: 'lab_glass',
     difficulty: 'standard',
   })
-  assert.ok(sopGame.dslSpec.sopSteps.every((s) => !/^步骤[一二三四]/.test(s.label)), 'Generic SOP labels must not spoil sequence')
+  assert.ok(sopGame.dslSpec.sopSteps.every((s) => !/^步骤[一二三四]/.test(s.label)), 'SOP labels must not spoil sequence')
   const sopHtml = gameForge.synthesizeStandaloneHtml5Game(sopGame)
   assert.ok(sopHtml.includes('"templateId":"sop_sim"') && sopHtml.includes('分步实验操作台'))
+  const termGame = gameForge.compileDeterministicGame({
+    topicPrompt: '教我 Python print 打印的用法',
+    worldId: 'cybermatrix',
+    subject: 'Python',
+    templateId: 'terminal_lab',
+    artStyle: 'cyber_neon',
+    difficulty: 'standard',
+  })
+  const termHtml = gameForge.synthesizeStandaloneHtml5Game(termGame)
+  assert.ok(termHtml.includes('"templateId":"terminal_lab"') && termHtml.includes('live_runner.py'))
   const refined = gameForge.refineDeterministicGame({ ...sopGame, htmlCode: '<html>stale</html>' }, '加难')
   assert.equal(refined.htmlCode, undefined, 'Refining Engine A must invalidate stale Engine B htmlCode')
 })

@@ -1,7 +1,8 @@
-import { CheckCircle2, RotateCcw, Sparkles } from 'lucide-react'
+import { CheckCircle2, Play, RotateCcw, Sparkles, Terminal } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {
   GAME_ART_STYLE_META,
+  type DslTerminalOption,
   type ForgedGameItem,
 } from '../../utils/gameForgeStore'
 import { gameSfx } from '../../utils/miniGameAudio'
@@ -12,35 +13,63 @@ interface Props {
   onFinish?: (score: number, maxScore: number, summary: string) => void
 }
 
+interface BurstParticle {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  life: number
+  r: number
+  color: string
+}
+
 /**
- * Engine A — Deterministic Rule-Compiled Canvas 2D Player
- * Supports 4 distinct knowledge-in-rules mechanics:
- *   1) order_duel: real-time descending comparison/order duel on tracks
- *   2) param_balance: coupled 2-slider dynamic equilibrium curve oscilloscope
- *   3) forensics_scan: draggable magnifying scanner revealing neutral clues (zero spoilers!)
- *   4) sop_sim: step-by-step experimental SOP workbench with real out-of-order consequences
+ * Engine A — Upgraded Arcade Canvas 2D Player (v6.1)
+ * Supports ALL 5 knowledge-in-rules mechanics with live Shield HP, Combo Flames,
+ * hit particle bursts, screen-shake feedback, and realistic live Terminal Runner:
+ *   1) terminal_lab: live code/expression terminal output comparator (e.g. Python print sep/end/f-string)
+ *   2) order_duel: descending comparison/order duel with danger floor & timeout penalty
+ *   3) param_balance: coupled 2-slider calibrated equilibrium wave oscilloscope
+ *   4) forensics_scan: draggable magnifying scanner revealing neutral clues (zero spoilers!)
+ *   5) sop_sim: step-by-step experimental SOP workbench with real out-of-order consequences
  */
 export function CanvasDslPlayer({ game, onFinish }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const styleMeta =
     GAME_ART_STYLE_META.find((s) => s.id === game.artStyle) || GAME_ART_STYLE_META[0]
 
-  // Shared run counter for restart
   const [runKey, setRunKey] = useState(0)
   const [msg, setMsg] = useState(game.dslSpec.objective)
   const [msgKind, setMsgKind] = useState<'idle' | 'ok' | 'err'>('idle')
   const [completed, setCompleted] = useState(false)
 
+  // Shared Arcade HUD State
+  const [hp, setHp] = useState(3)
+  const [score, setScore] = useState(0)
+  const [combo, setCombo] = useState(0)
+  const hpRef = useRef(3)
+  const scoreRef = useRef(0)
+  const comboRef = useRef(0)
+  const completedRef = useRef(false)
+  const flashRef = useRef(0)
+  const shakeRef = useRef(0)
+  const laserSweepRef = useRef(0)
+  const particlesRef = useRef<BurstParticle[]>([])
+
+  // Mode 0: terminal_lab state
+  const terminalTasks = game.dslSpec.terminalTasks || []
+  const [termIdx, setTermIdx] = useState(0)
+  const [termPicked, setTermPicked] = useState<DslTerminalOption | null>(null)
+  const [termOutput, setTermOutput] = useState('等待选择代码片段并点击运行...')
+  const termIdxRef = useRef(0)
+  const termPickedRef = useRef<DslTerminalOption | null>(null)
+  const termOutputRef = useRef('等待选择代码片段并点击运行...')
+
   // Mode 1: order_duel state
   const duelRounds = game.dslSpec.duelRounds || []
   const [duelIdx, setDuelIdx] = useState(0)
-  const [duelScore, setDuelScore] = useState(0)
-  const [duelCombo, setDuelCombo] = useState(0)
-  const duelYRef = useRef(0.14)
+  const duelYRef = useRef(0.16)
   const duelIdxRef = useRef(0)
-  const duelScoreRef = useRef(0)
-  const completedRef = useRef(false)
-  const flashRef = useRef(0)
 
   // Mode 2: param_balance state
   const balSpec = game.dslSpec.balanceSpec
@@ -60,14 +89,44 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
   const [sopDoneIds, setSopDoneIds] = useState<string[]>([])
   const [sopMistakes, setSopMistakes] = useState(0)
 
+  const spawnBurst = (nx: number, ny: number, color: string, count = 22) => {
+    const canvas = canvasRef.current
+    const W = canvas ? canvas.getBoundingClientRect().width || 340 : 340
+    const H = canvas ? canvas.getBoundingClientRect().height || 210 : 210
+    const cx = nx * W
+    const cy = ny * H
+    for (let i = 0; i < count; i++) {
+      const a = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4
+      const spd = 45 + Math.random() * 115
+      particlesRef.current.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 1,
+        r: 2 + Math.random() * 2.6,
+        color,
+      })
+    }
+  }
+
   // Reset when game spec, iteration history, or restart changes
   useEffect(() => {
+    setHp(3)
+    hpRef.current = 3
+    setScore(0)
+    scoreRef.current = 0
+    setCombo(0)
+    comboRef.current = 0
+    setTermIdx(0)
+    termIdxRef.current = 0
+    setTermPicked(null)
+    termPickedRef.current = null
+    setTermOutput('等待选择代码片段并点击运行...')
+    termOutputRef.current = '等待选择代码片段并点击运行...'
     setDuelIdx(0)
     duelIdxRef.current = 0
-    duelYRef.current = 0.14
-    setDuelScore(0)
-    duelScoreRef.current = 0
-    setDuelCombo(0)
+    duelYRef.current = 0.16
     setParamA(26)
     setParamB(80)
     setFoundFaults([])
@@ -78,17 +137,41 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
     completedRef.current = false
     setMsgKind('idle')
     setMsg(game.dslSpec.objective)
-  }, [game.id, game.templateId, game.dslSpec.objective, game.iterationHistory.length, duelRounds.length, runKey])
+    particlesRef.current = []
+  }, [
+    game.id,
+    game.templateId,
+    game.dslSpec.objective,
+    game.iterationHistory.length,
+    duelRounds.length,
+    terminalTasks.length,
+    runKey,
+  ])
 
   useEffect(() => {
-    duelIdxRef.current = duelIdx
-  }, [duelIdx])
+    hpRef.current = hp
+  }, [hp])
   useEffect(() => {
-    duelScoreRef.current = duelScore
-  }, [duelScore])
+    scoreRef.current = score
+  }, [score])
+  useEffect(() => {
+    comboRef.current = combo
+  }, [combo])
   useEffect(() => {
     completedRef.current = completed
   }, [completed])
+  useEffect(() => {
+    termIdxRef.current = termIdx
+  }, [termIdx])
+  useEffect(() => {
+    termPickedRef.current = termPicked
+  }, [termPicked])
+  useEffect(() => {
+    termOutputRef.current = termOutput
+  }, [termOutput])
+  useEffect(() => {
+    duelIdxRef.current = duelIdx
+  }, [duelIdx])
   useEffect(() => {
     paramARef.current = paramA
   }, [paramA])
@@ -99,29 +182,94 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
     foundRef.current = foundFaults
   }, [foundFaults])
 
-  // Handlers
+  // Mode 0 Handler: Terminal Runner
+  const handleRunTerminalOption = (opt: DslTerminalOption) => {
+    if (completed || termIdx >= terminalTasks.length) return
+    setTermPicked(opt)
+    termPickedRef.current = opt
+    setTermOutput(opt.actualOutput)
+    termOutputRef.current = opt.actualOutput
+
+    if (opt.isCorrect) {
+      const nextScore = score + 100
+      const nextCombo = combo + 1
+      setScore(nextScore)
+      scoreRef.current = nextScore
+      setCombo(nextCombo)
+      comboRef.current = nextCombo
+      flashRef.current = 1
+      laserSweepRef.current = 1
+      spawnBurst(0.5, 0.62, '#34d399', 26)
+      gameSfx.playStepClear()
+      setMsgKind('ok')
+      setMsg(`✓ 终端输出完全匹配！${opt.explanation}`)
+
+      const nextIdx = termIdx + 1
+      if (nextIdx >= terminalTasks.length) {
+        completedRef.current = true
+        setCompleted(true)
+        const maxS = terminalTasks.length * 100
+        gameSfx.playVictory()
+        onFinish?.(nextScore, maxS, `终端实操通关，得分 ${nextScore}/${maxS}`)
+      } else {
+        window.setTimeout(() => {
+          setTermIdx(nextIdx)
+          termIdxRef.current = nextIdx
+          setTermPicked(null)
+          termPickedRef.current = null
+          setTermOutput('等待选择下一关代码片段运行...')
+          termOutputRef.current = '等待选择下一关代码片段运行...'
+        }, 850)
+      }
+    } else {
+      const nextHp = Math.max(1, hp - 1)
+      setHp(nextHp)
+      hpRef.current = nextHp
+      setCombo(0)
+      comboRef.current = 0
+      flashRef.current = -1
+      shakeRef.current = 1
+      spawnBurst(0.5, 0.72, '#f43f5e', 18)
+      gameSfx.playError()
+      setMsgKind('err')
+      setMsg(`✕ 输出不符！实际输出「${opt.actualOutput}」｜${opt.explanation}`)
+    }
+  }
+
+  // Mode 1 Handler: Order Duel
   const handleDuelPick = (side: 'left' | 'right') => {
     if (completed || duelIdx >= duelRounds.length) return
     const cur = duelRounds[duelIdx]
     const correct = side === cur.winner
-    const nextScore = duelScore + (correct ? 100 : 0)
-    const nextCombo = correct ? duelCombo + 1 : 0
-    setDuelScore(nextScore)
-    setDuelCombo(nextCombo)
+    const nextScore = score + (correct ? 100 : 0)
+    const nextCombo = correct ? combo + 1 : 0
+    setScore(nextScore)
+    scoreRef.current = nextScore
+    setCombo(nextCombo)
+    comboRef.current = nextCombo
     flashRef.current = correct ? 1 : -1
+
     if (correct) {
+      spawnBurst(side === 'left' ? 0.25 : 0.75, 0.5, styleMeta.accent, 26)
       gameSfx.playStepClear()
       setMsgKind('ok')
-      setMsg(`✓ 精准决断！${cur.ruleReason}`)
+      setMsg(`✓ 精准拦截！${cur.ruleReason}`)
     } else {
+      const nextHp = Math.max(1, hp - 1)
+      setHp(nextHp)
+      hpRef.current = nextHp
+      shakeRef.current = 1
+      spawnBurst(side === 'left' ? 0.25 : 0.75, 0.5, '#f43f5e', 18)
       gameSfx.playError()
       setMsgKind('err')
-      setMsg(`✕ 规则偏差：${cur.ruleReason}`)
+      setMsg(`✕ 护盾受损：${cur.ruleReason}`)
     }
     const nextIdx = duelIdx + 1
     setDuelIdx(nextIdx)
-    duelYRef.current = 0.14
+    duelIdxRef.current = nextIdx
+    duelYRef.current = 0.16
     if (nextIdx >= duelRounds.length) {
+      completedRef.current = true
       setCompleted(true)
       const maxS = duelRounds.length * 100
       gameSfx.playVictory()
@@ -129,17 +277,28 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
     }
   }
 
+  // Mode 2 Handler: Param Balance
   const handleLockBalance = () => {
     if (!balSpec) return
     const okA = paramA >= balSpec.targetA[0] && paramA <= balSpec.targetA[1]
     const okB = paramB >= balSpec.targetB[0] && paramB <= balSpec.targetB[1]
     if (okA && okB) {
+      setScore(100)
+      scoreRef.current = 100
+      completedRef.current = true
       setCompleted(true)
+      flashRef.current = 1
+      spawnBurst(0.5, 0.5, '#34d399', 30)
       setMsgKind('ok')
       setMsg(`★ 稳态锁死！${balSpec.successReason}`)
       gameSfx.playVictory()
       onFinish?.(100, 100, `参数动态平衡校准达标（X=${paramA}, Y=${paramB}）`)
     } else {
+      const nextHp = Math.max(1, hp - 1)
+      setHp(nextHp)
+      hpRef.current = nextHp
+      shakeRef.current = 1
+      flashRef.current = -1
       setMsgKind('err')
       setMsg(
         paramA < balSpec.targetA[0]
@@ -152,13 +311,14 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
     }
   }
 
+  // Mode 3 Handler: Forensics Scanner
   const handleForensicsPointer = (clientX: number, clientY: number, isClick: boolean) => {
     if (game.templateId !== 'forensics_scan') return
     const canvas = canvasRef.current
     if (!canvas) return
     const rect = canvas.getBoundingClientRect()
     const nx = Math.max(0.08, Math.min(0.92, (clientX - rect.left) / rect.width))
-    const ny = Math.max(0.12, Math.min(0.88, (clientY - rect.top) / rect.height))
+    const ny = Math.max(0.14, Math.min(0.88, (clientY - rect.top) / rect.height))
     lensRef.current = { x: nx, y: ny }
     if (!isClick || completed) return
 
@@ -175,8 +335,16 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
           if (!foundFaults.includes(clue.id)) {
             const next = [...foundFaults, clue.id]
             setFoundFaults(next)
+            foundRef.current = next
+            const nextScore = Math.round((next.length / Math.max(1, totalFaults)) * 100)
+            setScore(nextScore)
+            scoreRef.current = nextScore
+            setCombo((c) => c + 1)
+            flashRef.current = 1
+            spawnBurst(clue.x, clue.y, '#34d399', 24)
             gameSfx.playStepClear()
             if (next.length >= totalFaults) {
+              completedRef.current = true
               setCompleted(true)
               setMsgKind('ok')
               setMsg(`★ 全部 ${totalFaults} 处漏洞揪出！${clue.verdictReason}`)
@@ -188,6 +356,11 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
             }
           }
         } else {
+          setHp((h) => Math.max(1, h - 1))
+          setCombo(0)
+          shakeRef.current = 1
+          flashRef.current = -1
+          spawnBurst(clue.x, clue.y, '#f43f5e', 16)
           setMsgKind('err')
           setMsg(`误判啦！${clue.verdictReason}`)
           gameSfx.playError()
@@ -197,6 +370,7 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
     }
   }
 
+  // Mode 4 Handler: SOP Sim
   const handleSopStep = (stepId: string) => {
     if (completed || sopDoneIds.includes(stepId)) return
     const step = sopSteps.find((s) => s.id === stepId)
@@ -205,30 +379,50 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
     if (step.safeOrder === expectedOrder) {
       const next = [...sopDoneIds, stepId]
       setSopDoneIds(next)
+      const nextScore = Math.round((next.length / Math.max(1, sopSteps.length)) * 100)
+      setScore(nextScore)
+      scoreRef.current = nextScore
+      setCombo((c) => c + 1)
+      flashRef.current = 1
+      spawnBurst(0.15 + (next.length / Math.max(1, sopSteps.length)) * 0.7, 0.56, '#34d399', 22)
       gameSfx.playStepClear()
       if (next.length >= sopSteps.length) {
+        completedRef.current = true
         setCompleted(true)
-        const score = Math.max(60, 100 - sopMistakes * 15)
+        const finalSc = Math.max(60, 100 - sopMistakes * 15)
+        setScore(finalSc)
+        scoreRef.current = finalSc
         setMsgKind('ok')
-        setMsg(`★ 实验 SOP 全流程规范完成！（失误 ${sopMistakes} 次 · 规范分 ${score}）`)
+        setMsg(`★ 实验 SOP 全流程规范完成！（失误 ${sopMistakes} 次 · 规范分 ${finalSc}）`)
         gameSfx.playVictory()
-        onFinish?.(score, 100, `分步实验 SOP 完成（规范分 ${score}/100）`)
+        onFinish?.(finalSc, 100, `分步实验 SOP 完成（规范分 ${finalSc}/100）`)
       } else {
         setMsgKind('ok')
         setMsg(`${step.doneNote}（已完成 ${next.length}/${sopSteps.length} 步）`)
       }
     } else {
       setSopMistakes((m) => m + 1)
+      setHp((h) => Math.max(1, h - 1))
+      setCombo(0)
+      shakeRef.current = 1
+      flashRef.current = -1
+      spawnBurst(0.5, 0.55, '#f43f5e', 18)
       setMsgKind('err')
       setMsg(`⚠ 违规预警：${step.hazardWarning}`)
       gameSfx.playError()
     }
   }
 
-  // Animated 60fps Canvas 2D Loop
+  // Animated 60fps Arcade Canvas 2D Loop (with Ambient Glow, Shield HP HUD, Particles & Shake!)
   useEffect(() => {
     let raf = 0
     let lastTs = performance.now()
+    const stars = Array.from({ length: 24 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 0.8 + Math.random() * 1.4,
+      v: 0.008 + Math.random() * 0.018,
+    }))
 
     const loop = (now: number) => {
       const dt = Math.min(0.04, (now - lastTs) / 1000)
@@ -237,15 +431,40 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
       if (canvas) {
         const rect = canvas.getBoundingClientRect()
         const W = Math.max(280, rect.width)
-        const H = Math.max(195, rect.height)
+        const H = Math.max(200, rect.height)
         const ctx = setupHiDpiCanvas(canvas, W, H)
         if (ctx) {
-          // Styled background
-          ctx.fillStyle = styleMeta.bg
+          ctx.save()
+          // Subtle screen-shake on hit/error
+          if (shakeRef.current > 0.02) {
+            const amp = shakeRef.current * 6
+            ctx.translate((Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp)
+            shakeRef.current *= 0.85
+          }
+
+          // Rich Atmospheric Radial Gradient Background
+          const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.42, 18, W * 0.5, H * 0.5, Math.max(W, H) * 0.78)
+          bgGrad.addColorStop(0, `${styleMeta.accent}22`)
+          bgGrad.addColorStop(0.55, styleMeta.bg)
+          bgGrad.addColorStop(1, '#02050c')
+          ctx.fillStyle = bgGrad
           ctx.fillRect(0, 0, W, H)
 
-          // Style-specific grid / texture
-          ctx.strokeStyle = `${styleMeta.accent}1f`
+          // Moving Ambient Star / Spark Field
+          stars.forEach((st) => {
+            st.y -= st.v * dt
+            if (st.y < -0.02) {
+              st.y = 1.02
+              st.x = Math.random()
+            }
+            ctx.fillStyle = `${styleMeta.secondary}44`
+            ctx.beginPath()
+            ctx.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2)
+            ctx.fill()
+          })
+
+          // Styled Energy Grid
+          ctx.strokeStyle = `${styleMeta.accent}18`
           ctx.lineWidth = 1
           const step = game.artStyle === 'pixel_arcade' ? 20 : 28
           for (let x = 0; x < W; x += step) {
@@ -254,26 +473,164 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
             ctx.lineTo(x, H)
             ctx.stroke()
           }
-          for (let y = 0; y < H; y += step) {
+          for (let y = 28; y < H; y += step) {
             ctx.beginPath()
             ctx.moveTo(0, y)
             ctx.lineTo(W, y)
             ctx.stroke()
           }
 
-          // Top diegetic rule banner
-          ctx.fillStyle = 'rgba(0,0,0,0.45)'
-          ctx.fillRect(0, 0, W, 24)
-          ctx.fillStyle = styleMeta.secondary
-          ctx.font = '700 10px system-ui'
-          ctx.textAlign = 'center'
-          ctx.fillText(game.dslSpec.ruleBanner, W / 2, 16)
+          // Top Arcade HUD Strip (Shield HP + Rule Banner + Combo Flame + Score)
+          ctx.fillStyle = 'rgba(4, 9, 18, 0.78)'
+          ctx.fillRect(0, 0, W, 28)
+          ctx.strokeStyle = `${styleMeta.accent}44`
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(0, 28)
+          ctx.lineTo(W, 28)
+          ctx.stroke()
 
-          if (game.templateId === 'order_duel') {
-            // Danger floor line
-            const dangerY = H - 24
-            ctx.strokeStyle = 'rgba(244, 63, 94, 0.7)'
-            ctx.setLineDash([5, 5])
+          // Shield Hearts (Left)
+          ctx.textAlign = 'left'
+          ctx.font = '700 11px system-ui'
+          const curHp = hpRef.current
+          ctx.fillStyle = curHp <= 1 ? '#fb7185' : '#34d399'
+          ctx.fillText('♥'.repeat(curHp) + '♡'.repeat(Math.max(0, 3 - curHp)), 10, 18)
+
+          // Rule Banner (Center)
+          ctx.fillStyle = styleMeta.secondary
+          ctx.font = '700 9.5px system-ui'
+          ctx.textAlign = 'center'
+          ctx.fillText(game.dslSpec.ruleBanner.slice(0, W < 360 ? 22 : 34), W / 2, 18)
+
+          // Score & Combo Flame (Right)
+          ctx.textAlign = 'right'
+          ctx.font = '800 10.5px ui-monospace, monospace'
+          ctx.fillStyle = comboRef.current >= 2 ? '#fbbf24' : '#e2e8f0'
+          ctx.fillText(
+            comboRef.current >= 2 ? `🔥x${comboRef.current} · ${scoreRef.current}` : `${scoreRef.current} PT`,
+            W - 10,
+            18,
+          )
+
+          // ===== MODE 0: LIVE CODE / FORMULA TERMINAL RUNNER =====
+          if (game.templateId === 'terminal_lab') {
+            const padX = 12
+            const topY = 36
+            const boxW = W - padX * 2
+            const boxH = H - topY - 10
+
+            // IDE Terminal Bezel
+            ctx.fillStyle = 'rgba(7, 12, 24, 0.92)'
+            ctx.strokeStyle = `${styleMeta.accent}88`
+            ctx.lineWidth = 1.6
+            ctx.beginPath()
+            ctx.roundRect(padX, topY, boxW, boxH, 11)
+            ctx.fill()
+            ctx.stroke()
+
+            // Traffic-Light Titlebar
+            ctx.fillStyle = 'rgba(255,255,255,0.05)'
+            ctx.beginPath()
+            ctx.roundRect(padX, topY, boxW, 22, [11, 11, 0, 0])
+            ctx.fill()
+            ;[
+              { cx: padX + 14, col: '#f43f5e' },
+              { cx: padX + 26, col: '#f59e0b' },
+              { cx: padX + 38, col: '#10b981' },
+            ].forEach((dot) => {
+              ctx.fillStyle = dot.col
+              ctx.beginPath()
+              ctx.arc(dot.cx, topY + 11, 3.6, 0, Math.PI * 2)
+              ctx.fill()
+            })
+            ctx.fillStyle = '#94a3b8'
+            ctx.font = '700 9.5px ui-monospace, monospace'
+            ctx.textAlign = 'left'
+            ctx.fillText(`>_ ${game.subject.toLowerCase()}_live_runner`, padX + 52, topY + 14.5)
+
+            if (completedRef.current || termIdxRef.current >= terminalTasks.length) {
+              ctx.fillStyle = '#34d399'
+              ctx.font = '800 15px system-ui'
+              ctx.textAlign = 'center'
+              ctx.fillText(
+                `★ 终端实操全部通关 · ${scoreRef.current}/${terminalTasks.length * 100}`,
+                W / 2,
+                topY + boxH * 0.56,
+              )
+            } else {
+              const tk = terminalTasks[termIdxRef.current]
+              const picked = termPickedRef.current
+              const blink = Math.floor(now / 480) % 2 === 0 ? '▌' : ''
+              const slotText = picked ? picked.code : ` [ 选下方代码填入 ]${blink}`
+              const fullCode = tk.codeTemplate.replace('____', slotText)
+
+              // Code Line Display Box
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.95)'
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)'
+              ctx.lineWidth = 1.1
+              ctx.beginPath()
+              ctx.roundRect(padX + 10, topY + 30, boxW - 20, 34, 7)
+              ctx.fill()
+              ctx.stroke()
+
+              ctx.fillStyle = '#34d399'
+              ctx.font = '800 11px ui-monospace, monospace'
+              ctx.textAlign = 'left'
+              ctx.fillText('>>>', padX + 18, topY + 51)
+              ctx.fillStyle = picked ? (picked.isCorrect ? '#6ee7b7' : '#fda4af') : '#67e8f9'
+              ctx.font = '700 11px ui-monospace, monospace'
+              ctx.fillText(fullCode.slice(0, W < 360 ? 34 : 46), padX + 44, topY + 51)
+
+              // Expected Output Row
+              const expY = topY + 74
+              ctx.fillStyle = 'rgba(16, 185, 129, 0.12)'
+              ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)'
+              ctx.beginPath()
+              ctx.roundRect(padX + 10, expY, boxW - 20, 30, 7)
+              ctx.fill()
+              ctx.stroke()
+              ctx.fillStyle = '#6ee7b7'
+              ctx.font = '700 10px ui-monospace, monospace'
+              ctx.fillText(`期望输出: ${tk.expectedOutput}`, padX + 18, expY + 19)
+
+              // Live Actual Stdout Row
+              const actY = topY + 112
+              const isOk = Boolean(picked?.isCorrect)
+              const isErr = Boolean(picked && !picked.isCorrect)
+              ctx.fillStyle = isOk
+                ? 'rgba(16, 185, 129, 0.2)'
+                : isErr
+                  ? 'rgba(244, 63, 94, 0.2)'
+                  : 'rgba(255, 255, 255, 0.05)'
+              ctx.strokeStyle = isOk ? '#34d399' : isErr ? '#fb7185' : 'rgba(148, 163, 184, 0.3)'
+              ctx.beginPath()
+              ctx.roundRect(padX + 10, actY, boxW - 20, 32, 7)
+              ctx.fill()
+              ctx.stroke()
+              ctx.fillStyle = isOk ? '#a7f3d0' : isErr ? '#fecdd3' : '#cbd5e1'
+              ctx.font = '700 10.5px ui-monospace, monospace'
+              ctx.fillText(`运行输出: ${termOutputRef.current.slice(0, W < 360 ? 30 : 42)}`, padX + 18, actY + 20)
+
+              // Compile Laser Sweep Beam on Success
+              if (laserSweepRef.current > 0.02) {
+                const sweepX = padX + (1 - laserSweepRef.current) * boxW
+                const lg = ctx.createLinearGradient(sweepX - 30, 0, sweepX + 12, 0)
+                lg.addColorStop(0, 'rgba(52, 211, 153, 0)')
+                lg.addColorStop(0.7, 'rgba(52, 211, 153, 0.45)')
+                lg.addColorStop(1, 'rgba(255, 255, 255, 0.7)')
+                ctx.fillStyle = lg
+                ctx.fillRect(sweepX - 30, topY + 22, 42, boxH - 22)
+                laserSweepRef.current *= 0.88
+              }
+            }
+          } else if (game.templateId === 'order_duel') {
+            // Danger shield laser floor
+            const dangerY = H - 22
+            const pulse = 0.5 + 0.5 * Math.sin(now * 0.008)
+            ctx.strokeStyle = `rgba(244, 63, 94, ${0.55 + pulse * 0.35})`
+            ctx.lineWidth = 2
+            ctx.setLineDash([6, 4])
             ctx.beginPath()
             ctx.moveTo(0, dangerY)
             ctx.lineTo(W, dangerY)
@@ -285,32 +642,39 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
               const cur = duelRounds[idx]
               duelYRef.current += dt * 0.052 * (game.dslSpec.speedFactor || 1)
               if (duelYRef.current >= 0.82) {
-                // Real timeout penalty: combo breaks, red flash, show rule explanation, advance round!
-                duelYRef.current = 0.14
+                duelYRef.current = 0.16
                 const nextIdx = idx + 1
                 duelIdxRef.current = nextIdx
                 flashRef.current = -1
+                shakeRef.current = 1
+                const nextHp = Math.max(1, hpRef.current - 1)
+                hpRef.current = nextHp
+                setHp(nextHp)
+                comboRef.current = 0
+                setCombo(0)
+                spawnBurst(0.5, 0.85, '#f43f5e', 20)
                 gameSfx.playError()
-                setDuelCombo(0)
                 setMsgKind('err')
-                setMsg(`⏱ 超时失守！${cur.ruleReason}`)
+                setMsg(`⏱ 护盾被撞穿！${cur.ruleReason}`)
                 setDuelIdx(nextIdx)
                 if (nextIdx >= duelRounds.length) {
                   completedRef.current = true
                   setCompleted(true)
                   const maxS = duelRounds.length * 100
-                  onFinish?.(
-                    duelScoreRef.current,
-                    maxS,
-                    `顺序/复杂度对决完成，得分 ${duelScoreRef.current}/${maxS}`,
-                  )
+                  onFinish?.(scoreRef.current, maxS, `顺序/复杂度对决完成，得分 ${scoreRef.current}/${maxS}`)
                 }
               } else {
-                const py = 28 + duelYRef.current * (dangerY - 68)
+                const py = 32 + duelYRef.current * (dangerY - 78)
                 const bw = W * 0.43
 
+                // Speed trails behind descending cards
+                ctx.fillStyle = `${styleMeta.accent}18`
+                ctx.fillRect(W * 0.04 + 10, Math.max(30, py - 24), bw - 20, 24)
+                ctx.fillStyle = `${styleMeta.secondary}18`
+                ctx.fillRect(W * 0.53 + 10, Math.max(30, py - 24), bw - 20, 24)
+
                 // Left Track Card
-                ctx.fillStyle = `${styleMeta.accent}28`
+                ctx.fillStyle = `${styleMeta.accent}30`
                 ctx.strokeStyle = styleMeta.accent
                 ctx.lineWidth = 2
                 ctx.beginPath()
@@ -323,7 +687,7 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
                 ctx.fillText(cur.leftLabel.slice(0, 16), W * 0.04 + bw / 2, py + 27)
 
                 // Right Track Card
-                ctx.fillStyle = `${styleMeta.secondary}26`
+                ctx.fillStyle = `${styleMeta.secondary}2e`
                 ctx.strokeStyle = styleMeta.secondary
                 ctx.beginPath()
                 ctx.roundRect(W * 0.53, py, bw, 46, 10)
@@ -336,28 +700,17 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
               ctx.fillStyle = '#34d399'
               ctx.font = '800 16px system-ui'
               ctx.textAlign = 'center'
-              ctx.fillText(`★ 对决通关 · 得分 ${duelScoreRef.current}/${duelRounds.length * 100}`, W / 2, H * 0.54)
-            }
-
-            if (Math.abs(flashRef.current) > 0.02) {
-              ctx.fillStyle =
-                flashRef.current > 0
-                  ? `rgba(16,185,129,${flashRef.current * 0.25})`
-                  : `rgba(244,63,94,${-flashRef.current * 0.25})`
-              ctx.fillRect(0, 0, W, H)
-              flashRef.current *= 0.88
+              ctx.fillText(`★ 对决通关 · 得分 ${scoreRef.current}/${duelRounds.length * 100}`, W / 2, H * 0.56)
             }
           } else if (game.templateId === 'param_balance' && balSpec) {
             const padX = 24
-            const padY = 34
+            const padY = 38
             const gw = W - padX * 2
-            const gh = H - padY - 18
-
-            // Target green equilibrium band (normalized: curves enter band iff param ∈ [target[0], target[1]]!)
+            const gh = H - padY - 16
             const bandTop = padY + gh * 0.32
             const bandH = gh * 0.36
-            ctx.fillStyle = 'rgba(16, 185, 129, 0.16)'
-            ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)'
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.18)'
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.7)'
             ctx.setLineDash([4, 4])
             ctx.fillRect(padX, bandTop, gw, bandH)
             ctx.strokeRect(padX, bandTop, gw, bandH)
@@ -367,18 +720,14 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
             ctx.textAlign = 'right'
             ctx.fillText(balSpec.targetZoneLabel.slice(0, 26), padX + gw - 6, bandTop + 14)
 
-            const a = paramARef.current
-            const b = paramBRef.current
-
             const drawCalibratedCurve = (col: string, val: number, target: [number, number], phase: number) => {
               const mid = (target[0] + target[1]) / 2
               const half = Math.max(4, (target[1] - target[0]) / 2)
-              // norm ∈ [-1, 1] strictly iff val ∈ [target[0], target[1]]!
               const norm = (val - mid) / half
               const base = Math.max(0.1, Math.min(0.9, 0.5 + norm * 0.14))
               const amp = Math.abs(norm) <= 1 ? 0.032 : Math.min(0.18, 0.045 + (Math.abs(norm) - 1) * 0.048)
               ctx.strokeStyle = col
-              ctx.lineWidth = 2.6
+              ctx.lineWidth = 2.8
               ctx.beginPath()
               for (let i = 0; i <= 72; i++) {
                 const u = i / 72
@@ -390,8 +739,8 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
               }
               ctx.stroke()
             }
-            drawCalibratedCurve(styleMeta.accent, a, balSpec.targetA, 0)
-            drawCalibratedCurve(styleMeta.secondary, b, balSpec.targetB, 1.9)
+            drawCalibratedCurve(styleMeta.accent, paramARef.current, balSpec.targetA, 0)
+            drawCalibratedCurve(styleMeta.secondary, paramBRef.current, balSpec.targetB, 1.9)
           } else if (game.templateId === 'forensics_scan') {
             const lx = lensRef.current.x * W
             const ly = lensRef.current.y * H
@@ -410,14 +759,12 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
               ctx.roundRect(cx - cardW / 2, cy - cardH / 2, cardW, cardH, 8)
               ctx.fill()
               ctx.stroke()
-
               ctx.fillStyle = found ? '#fca5a5' : '#f8fafc'
               ctx.font = '700 9.5px system-ui'
               ctx.textAlign = 'center'
               ctx.fillText(c.label.slice(0, W < 360 ? 16 : 22), cx, cy + 3)
             })
 
-            // Scanner lens reveals NEUTRAL forensic hints only (never says "wrong/correct")!
             ctx.save()
             ctx.beginPath()
             ctx.arc(lx, ly, lensR, 0, Math.PI * 2)
@@ -440,11 +787,10 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
             ctx.arc(lx, ly, lensR, 0, Math.PI * 2)
             ctx.stroke()
           } else if (game.templateId === 'sop_sim') {
-            // Visual bench progress nodes — NEVER spoils uncompleted step labels!
             const total = Math.max(1, sopSteps.length)
             const gap = (W * 0.78) / Math.max(1, total - 1)
             const startX = W * 0.11
-            const cy = H * 0.54
+            const cy = H * 0.56
             ctx.strokeStyle = `${styleMeta.accent}44`
             ctx.lineWidth = 3
             ctx.beginPath()
@@ -462,17 +808,46 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
               ctx.arc(sx, cy, 18, 0, Math.PI * 2)
               ctx.fill()
               ctx.stroke()
-
               ctx.fillStyle = done ? '#04120e' : '#ffffff'
               ctx.font = '800 11px ui-monospace, monospace'
               ctx.textAlign = 'center'
               ctx.fillText(done ? '✓' : '?', sx, cy + 4)
-
               ctx.fillStyle = done ? '#6ee7b7' : '#94a3b8'
               ctx.font = '600 9px system-ui'
               ctx.fillText(done ? st.label.slice(0, 8) : `工序 #${idx + 1}`, sx, cy + 34)
             })
           }
+
+          // Update & Draw Celebration / Damage Particle Bursts
+          particlesRef.current = particlesRef.current
+            .map((p) => ({
+              ...p,
+              x: p.x + p.vx * dt,
+              y: p.y + p.vy * dt,
+              vy: p.vy + 180 * dt,
+              life: p.life - dt * 1.9,
+            }))
+            .filter((p) => p.life > 0)
+          particlesRef.current.forEach((p) => {
+            ctx.globalAlpha = Math.max(0, p.life)
+            ctx.fillStyle = p.color
+            ctx.beginPath()
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+            ctx.fill()
+          })
+          ctx.globalAlpha = 1
+
+          // Screen Flash Overlay
+          if (Math.abs(flashRef.current) > 0.02) {
+            ctx.fillStyle =
+              flashRef.current > 0
+                ? `rgba(16,185,129,${flashRef.current * 0.22})`
+                : `rgba(244,63,94,${-flashRef.current * 0.24})`
+            ctx.fillRect(0, 0, W, H)
+            flashRef.current *= 0.86
+          }
+
+          ctx.restore()
         }
       }
       raf = requestAnimationFrame(loop)
@@ -480,11 +855,11 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
 
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [game, styleMeta, duelRounds, duelScore, balSpec, clues, sopSteps, sopDoneIds])
+  }, [game, styleMeta, terminalTasks, duelRounds, balSpec, clues, sopSteps, sopDoneIds])
 
   return (
     <div className="space-y-2.5">
-      <div className="relative w-full aspect-[16/10] rounded-[14px] overflow-hidden border border-white/15 bg-[#040812] select-none touch-none">
+      <div className="relative w-full aspect-[16/10] rounded-[14px] overflow-hidden border border-white/15 bg-[#040812] select-none touch-none shadow-lg">
         <canvas
           ref={canvasRef}
           onPointerDown={(e) => handleForensicsPointer(e.clientX, e.clientY, true)}
@@ -493,7 +868,48 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
         />
       </div>
 
-      {/* Mode-Specific Controls */}
+      {/* Mode 0: Terminal Runner Controls */}
+      {game.templateId === 'terminal_lab' && termIdx < terminalTasks.length && !completed && (
+        <div className="space-y-2">
+          <div className="text-xs font-bold text-cyan-200 flex items-center justify-center gap-1.5 text-center">
+            <Terminal className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span>{terminalTasks[termIdx].missionTitle}</span>
+          </div>
+          <div className="grid grid-cols-1 gap-1.5">
+            {terminalTasks[termIdx].options.map((opt) => {
+              const isPicked = termPicked?.code === opt.code
+              return (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => handleRunTerminalOption(opt)}
+                  className="w-full px-3 py-2 rounded-[10px] border text-left font-mono text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition active:scale-[0.98]"
+                  style={{
+                    background: isPicked
+                      ? opt.isCorrect
+                        ? 'rgba(16,185,129,0.24)'
+                        : 'rgba(244,63,94,0.22)'
+                      : `${styleMeta.accent}18`,
+                    borderColor: isPicked
+                      ? opt.isCorrect
+                        ? '#34d399'
+                        : '#fb7185'
+                      : `${styleMeta.accent}66`,
+                    color: '#f8fafc',
+                  }}
+                >
+                  <span className="truncate">{opt.code}</span>
+                  <span className="text-[10.5px] font-sans font-semibold text-cyan-200 shrink-0 flex items-center gap-1">
+                    <Play className="w-3 h-3 fill-current" /> 运行比对
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Mode 1: Order Duel Controls */}
       {game.templateId === 'order_duel' && duelIdx < duelRounds.length && (
         <div className="space-y-2">
           <div className="text-xs font-bold text-amber-200 text-center">
@@ -520,6 +936,7 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
         </div>
       )}
 
+      {/* Mode 2: Param Balance Controls */}
       {game.templateId === 'param_balance' && balSpec && (
         <div className="space-y-2">
           <div className="text-[11px] font-mono text-cyan-200 text-center">{balSpec.formulaText}</div>
@@ -565,10 +982,13 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
         </div>
       )}
 
+      {/* Mode 4: SOP Sim Controls */}
       {game.templateId === 'sop_sim' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-          {([2, 0, 3, 1].filter((i) => i < sopSteps.length).concat(sopSteps.map((_, i) => i).filter((i) => i >= 4))).map(
-            (origIdx) => {
+          {[2, 0, 3, 1]
+            .filter((i) => i < sopSteps.length)
+            .concat(sopSteps.map((_, i) => i).filter((i) => i >= 4))
+            .map((origIdx) => {
               const step = sopSteps[origIdx]
               const done = sopDoneIds.includes(step.id)
               return (
@@ -588,8 +1008,7 @@ export function CanvasDslPlayer({ game, onFinish }: Props) {
                   <span className="truncate">{step.label}</span>
                 </button>
               )
-            },
-          )}
+            })}
         </div>
       )}
 

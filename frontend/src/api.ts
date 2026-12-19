@@ -455,9 +455,11 @@ export const api = {
     templateId: string
     artStyle: string
     difficulty: string
+    outputFormat?: 'dsl_json' | 'html5'
     refinementPrompt?: string
     previousHtml?: string
-  }): Promise<{ title?: string; htmlCode?: string; summary?: string }> => {
+    previousDsl?: unknown
+  }): Promise<{ title?: string; htmlCode?: string; dslSpec?: unknown; summary?: string }> => {
     return req('/api/ai/generate-game', {
       method: 'POST',
       body: JSON.stringify(payload),
