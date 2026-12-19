@@ -223,9 +223,9 @@ export const AXIOMVERSE_DOMAINS: AxiomverseDomain[] = [
     testimonyTitle: '《没有响的那一声》',
     evidenceQuote: '已分离有效性与数值并补全来源校验，无出处镜页回执全部转入待核实。',
     dispatchCode: 'AX-03',
-    status: 'upcoming',
-    statusLabel: '裂隙阻隔',
-    coreGameplay: '代码填空对战 / 断点可视化追踪 / 算法复杂度博弈',
+    status: 'lab',
+    statusLabel: '实证原型可试玩',
+    coreGameplay: 'None 与真零值排错断言 / 循环终止边界修复 / 算法复杂度博弈',
     nodes: [
       {
         id: 'cyber-1',
@@ -299,9 +299,9 @@ export const AXIOMVERSE_DOMAINS: AxiomverseDomain[] = [
     testimonyTitle: '《两瓶同色的水》',
     evidenceQuote: '已撤销跨界错配的放行单，仅发放批次号与本地复检吻合的储水。',
     dispatchCode: 'AX-04',
-    status: 'upcoming',
-    statusLabel: '裂隙阻隔',
-    coreGameplay: '方程式闪电配平 / 分子键拼装 / 虚拟安全实验模拟',
+    status: 'lab',
+    statusLabel: '实证原型可试玩',
+    coreGameplay: '原子守恒实时方程式配平 / 本地批次滴定识破假绿灯 / 虚拟安全实验',
     nodes: [
       {
         id: 'elem-1',

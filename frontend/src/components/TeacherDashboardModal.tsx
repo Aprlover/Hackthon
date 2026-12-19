@@ -38,6 +38,13 @@ import type {
   TeacherTaskCode,
   VerifyQueueItem,
 } from '../types'
+import {
+  buildDemoGeneratedLecture,
+  getDemoTeacherAnalytics,
+  loadLocalLectures,
+  loadLocalTasks,
+  loadLocalVerifyQueue,
+} from '../data/v4DemoStore'
 import { formatHumanMathText, sympyToHumanLatex } from '../utils/mathFormat'
 import { loadSessionTeacherTasks, saveSessionTeacherTasks } from '../utils/v5LearningStore'
 import { MathLatex } from './MathLatex'
@@ -83,8 +90,10 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
   const [keyDraft, setKeyDraft] = useState<string>(() => getSessionTeacherKey())
   const [showKeyText, setShowKeyText] = useState(false)
   const [unlocked, setUnlocked] = useState(false)
+  const [demoSandbox, setDemoSandbox] = useState(false)
   const [unlocking, setUnlocking] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
+  const canViewDashboard = unlocked || demoSandbox
 
   const [includeDemoClass, setIncludeDemoClass] = useState(true)
   const [analytics, setAnalytics] = useState<TeacherAnalytics | null>(null)
@@ -143,6 +152,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
         setVerifyQueue(v)
         setLectures(l)
         setSelectedLectureId((prev) => (prev && l.some((x) => x.videoId === prev) ? prev : l[0]?.videoId || ''))
+        setDemoSandbox(false)
         setUnlocked(true)
         setTeacherKey(keyToUse)
         setSessionTeacherKey(keyToUse)
@@ -168,8 +178,12 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Reload analytics when includeDemoClass toggles while unlocked
+  // Reload analytics when includeDemoClass toggles while unlocked or in judge demo sandbox
   useEffect(() => {
+    if (demoSandbox) {
+      setAnalytics(getDemoTeacherAnalytics(includeDemoClass))
+      return
+    }
     if (!unlocked || !teacherKey) return
     let mounted = true
     api
@@ -185,7 +199,25 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
     return () => {
       mounted = false
     }
-  }, [includeDemoClass, unlocked, teacherKey, handleAuthFailure])
+  }, [includeDemoClass, unlocked, demoSandbox, teacherKey, handleAuthFailure])
+
+  const enterJudgeDemoSandbox = () => {
+    setAuthError(null)
+    setUnlocked(false)
+    setDemoSandbox(true)
+    setAnalytics(getDemoTeacherAnalytics(includeDemoClass))
+    const demoVerify = loadLocalVerifyQueue()
+    const demoLectures = loadLocalLectures()
+    const demoTasks = loadLocalTasks()
+    setVerifyQueue(demoVerify)
+    setLectures(demoLectures)
+    setTasks(demoTasks)
+    setSelectedLectureId(demoLectures[0]?.videoId || '')
+    setBanner({
+      kind: 'ok',
+      text: '已进入「评审免密示范舱」（42 人脱敏教学样本 · 本地交互演练，不写入真实班级库）。',
+    })
+  }
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -209,6 +241,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
     setTeacherKey('')
     setKeyDraft('')
     setUnlocked(false)
+    setDemoSandbox(false)
     setAnalytics(null)
     setVerifyQueue([])
     setLectures([])
@@ -220,6 +253,24 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
   const activeLecture = lectures.find((l) => l.videoId === selectedLectureId) || lectures[0] || null
 
   const handleCreateTask = async () => {
+    if (demoSandbox) {
+      const code = String(Math.floor(100000 + Math.random() * 900000))
+      const created: TeacherTaskCode = {
+        taskCode: code,
+        title: taskTitle.trim() || '课堂随堂微积分挑战',
+        problemTypes: taskTypes,
+        count: taskCount,
+        mode: taskMode,
+        teacherNote: taskNote.trim(),
+        createdAt: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+      }
+      setTasks((prev) => [created, ...prev])
+      setBanner({
+        kind: 'ok',
+        text: `【示范舱预览】已生成演练口令 ${created.taskCode}，可点击「大屏二维码」预览课堂投影效果（真实发卷请用教师密钥登录）。`,
+      })
+      return
+    }
     setCreatingTask(true)
     setBanner(null)
     try {
@@ -263,6 +314,28 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
 
   const handleVerifyDecision = async (entryId: string, approved: boolean) => {
     const comment = (commentDrafts[entryId] || (approved ? QUICK_COMMENTS[0] : '请复核关键推导步骤与符号后重新提交核验。')).trim()
+    if (demoSandbox) {
+      setVerifyQueue((prev) =>
+        prev.map((item) =>
+          item.entryId === entryId
+            ? {
+                ...item,
+                status: approved ? 'approved' : 'needs_revision',
+                teacherVerified: approved,
+                teacherComment: comment,
+                updatedAt: '刚刚（示范舱演练）',
+              }
+            : item,
+        ),
+      )
+      setBanner({
+        kind: 'ok',
+        text: approved
+          ? '【示范舱演练】已模拟批准通过核验并签发翡翠认证章与教师批注。'
+          : '【示范舱演练】已模拟退回修改并附带教师修改建议。',
+      })
+      return
+    }
     setVerifyingId(entryId)
     setBanner(null)
     try {
@@ -290,6 +363,10 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
   }
 
   const handleUploadLocalVideo = async () => {
+    if (demoSandbox) {
+      setBanner({ kind: 'ok', text: '【示范舱提示】本地 MP4 上传写入服务器需输入教师密钥；你可在下方切换到「AI 3B1B 分镜」零等待体验微课生成与播放。' })
+      return
+    }
     if (!lecFile) {
       setBanner({ kind: 'err', text: '请先选择本地 MP4 或 WebM 视频文件（上限 25 MB）。' })
       return
@@ -330,6 +407,10 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
   }
 
   const handleAddExternalVideo = async () => {
+    if (demoSandbox) {
+      setBanner({ kind: 'ok', text: '【示范舱提示】绑定外部公开视频写入班级库需输入教师密钥；你可切换到「AI 3B1B 分镜」现场试玩生成与审阅发布。' })
+      return
+    }
     if (!lecVideoUrl.trim()) {
       setBanner({ kind: 'err', text: '请先输入有效的公开 HTTPS 视频链接。' })
       return
@@ -365,6 +446,13 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
   }
 
   const handleGenerateAiLecture = async () => {
+    if (demoSandbox) {
+      const created = buildDemoGeneratedLecture(lecTopic, lecTitle, lecExpr)
+      setLectures((prev) => [created, ...prev])
+      setSelectedLectureId(created.videoId)
+      setBanner({ kind: 'ok', text: '【示范舱演练】已 1 秒生成 3B1B 动态板书微课草稿，请在下方审阅播放并点击「发布给学生」体验核验闭环。' })
+      return
+    }
     setSubmittingLec(true)
     setBanner(null)
     try {
@@ -388,6 +476,18 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
   }
 
   const handleTogglePublish = async (videoId: string, nextVerified: boolean) => {
+    if (demoSandbox) {
+      setLectures((prev) =>
+        prev.map((l) => (l.videoId === videoId ? { ...l, teacherVerified: nextVerified } : l)),
+      )
+      setBanner({
+        kind: 'ok',
+        text: nextVerified
+          ? '【示范舱演练】微课已点亮「✓ 教师已核验」发布徽章！'
+          : '【示范舱演练】已撤回为教师草稿状态。',
+      })
+      return
+    }
     setBanner(null)
     try {
       await api.publishMicroLecture(videoId, nextVerified, teacherKey)
@@ -435,6 +535,15 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                     已鉴权
                   </span>
                 )}
+                {demoSandbox && (
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] text-[10px] font-semibold"
+                    style={{ background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    评审示范舱（脱敏只读）
+                  </span>
+                )}
               </div>
               <p className="text-[11px] ui-text-muted truncate">
                 学情热力洞察 · 6 位数字课堂口令 · 错题核验批注 · 双通道微课发布
@@ -443,15 +552,15 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {unlocked && (
+            {canViewDashboard && (
               <button
                 type="button"
                 onClick={handleLock}
-                title="清除本次会话的教师密钥"
+                title={demoSandbox ? '切换至教师密钥登录真实班级' : '清除本次会话的教师密钥'}
                 className="h-8 px-2.5 rounded-[9px] ui-elevated text-xs font-medium ui-text-secondary hover:ui-text-primary flex items-center gap-1 cursor-pointer"
               >
-                <Lock className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">锁定</span>
+                {demoSandbox ? <KeyRound className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{demoSandbox ? '密钥登录' : '锁定'}</span>
               </button>
             )}
             <button
@@ -465,8 +574,8 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
           </div>
         </div>
 
-        {/* Teacher Access Key Unlock Gate (Zero Hardcoded Key!) */}
-        {!unlocked ? (
+        {/* Teacher Access Key Unlock Gate (Zero Hardcoded Key + Zero-Friction Judge Demo Sandbox!) */}
+        {!canViewDashboard ? (
           <div className="flex-1 overflow-y-auto p-5 md:p-8 flex items-center justify-center">
             <form
               onSubmit={handleUnlock}
@@ -529,6 +638,32 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                 <ShieldCheck className="w-4 h-4" />
                 {unlocking ? '正在验证教师权限...' : '验证并进入教师工作台'}
               </button>
+
+              <div className="relative py-1 flex items-center justify-center">
+                <div className="absolute inset-x-0 h-px bg-[var(--border-subtle)]" />
+                <span className="relative px-2.5 text-[10px] ui-text-muted ui-elevated">或无需密钥 · 赛题一评委体验通道</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={enterJudgeDemoSandbox}
+                className="w-full py-2.5 px-3.5 rounded-[12px] border text-left transition cursor-pointer hover:opacity-95 flex items-center justify-between gap-2.5"
+                style={{
+                  background: 'var(--relic-soft)',
+                  borderColor: 'rgba(184, 144, 47, 0.45)',
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--relic)' }}>
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    免密进入 · 评审教学示范舱（42 人脱敏样本）
+                  </div>
+                  <div className="text-[10.5px] ui-text-secondary mt-0.5 leading-snug">
+                    无需教师密钥即可完整体验学情热力图、错题核验批注、3B1B 板书微课与大屏二维码（不写入真实数据库）
+                  </div>
+                </div>
+                <Eye className="w-4 h-4 shrink-0" style={{ color: 'var(--relic)' }} />
+              </button>
             </form>
           </div>
         ) : (
@@ -577,7 +712,14 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
               <button
                 type="button"
                 disabled={loadingData}
-                onClick={() => void loadAllTeacherData(teacherKey, includeDemoClass)}
+                onClick={() => {
+                  if (demoSandbox) {
+                    setAnalytics(getDemoTeacherAnalytics(includeDemoClass))
+                    setBanner({ kind: 'ok', text: '已刷新评审示范舱脱敏数据。' })
+                    return
+                  }
+                  void loadAllTeacherData(teacherKey, includeDemoClass)
+                }}
                 title="刷新教师工作台数据"
                 className="w-8 h-8 rounded-[9px] ui-elevated flex items-center justify-center ui-text-secondary hover:ui-text-primary cursor-pointer shrink-0 disabled:opacity-45"
               >

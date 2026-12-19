@@ -12,6 +12,7 @@ const KEY_STUDY_PLAN = 'axiom_v5_study_plan'
 const KEY_LAB_RECORDS = 'axiom_v5_lab_records'
 const KEY_BATTLE_HISTORY = 'axiom_v5_battle_history'
 const KEY_STORY_STATE = 'axiom_v5_story_state'
+const KEY_CROSS_LABS = 'axiom_v5_cross_labs'
 const SESSION_TEACHER_TASKS = 'axiom_v5_teacher_tasks_session'
 
 export interface ArchivedNoteRecord {
@@ -40,6 +41,17 @@ export interface LabExperimentRecord {
   totalDisp: number
   polySummary: string
   reflection: string
+}
+
+export interface CrossSubjectLabRecord {
+  id: string
+  worldId: 'elementia' | 'cybermatrix'
+  subject: '化学' | 'Python'
+  title: string
+  passedCount: number
+  totalCount: number
+  summary: string
+  createdAt: string
 }
 
 export interface BattleHistoryRecord {
@@ -292,12 +304,30 @@ export function markBattleEpilogueSeen(battleId: string): StoryProgressState {
   return next
 }
 
+export function loadCrossSubjectLabs(): CrossSubjectLabRecord[] {
+  return readJson<CrossSubjectLabRecord[]>(getLocal(), KEY_CROSS_LABS, [])
+}
+
+export function saveCrossSubjectLab(
+  rec: Omit<CrossSubjectLabRecord, 'id' | 'createdAt'>,
+): CrossSubjectLabRecord[] {
+  const existing = loadCrossSubjectLabs().filter((r) => r.worldId !== rec.worldId)
+  const record: CrossSubjectLabRecord = {
+    ...rec,
+    id: `cross-${rec.worldId}-${Date.now().toString(36)}`,
+    createdAt: new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+  }
+  const next = [record, ...existing].slice(0, 8)
+  writeJson(getLocal(), KEY_CROSS_LABS, next)
+  return next
+}
+
 // ===== 7. Clean Judge-Demo Reset (Preserves Theme & Custom Server URL) =====
 
 export function clearLocalLearningCaches(): void {
   const ls = getLocal()
   const ss = getSession()
-  ;[KEY_ARCHIVED_NOTES, KEY_STUDY_PLAN, KEY_LAB_RECORDS, KEY_BATTLE_HISTORY, KEY_STORY_STATE].forEach((k) => {
+  ;[KEY_ARCHIVED_NOTES, KEY_STUDY_PLAN, KEY_LAB_RECORDS, KEY_BATTLE_HISTORY, KEY_STORY_STATE, KEY_CROSS_LABS].forEach((k) => {
     try {
       ls?.removeItem(k)
     } catch {

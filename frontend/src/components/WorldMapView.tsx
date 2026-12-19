@@ -67,6 +67,7 @@ import { useAppTheme } from '../utils/theme'
 import {
   clearLocalLearningCaches,
   loadBattleHistory,
+  loadCrossSubjectLabs,
   loadLabRecords,
   loadStoryProgress,
   markBattleEpilogueSeen,
@@ -74,9 +75,11 @@ import {
   recordContinentUnified,
   saveFrontierDraft,
 } from '../utils/v5LearningStore'
+import { exportPersonalDiagnosisReport } from '../utils/learningReportExport'
 import { CinemaAnimationOverlay } from './CinemaAnimationOverlay'
 import { ComplianceAboutModal } from './ComplianceAboutModal'
 import { ContinentReunionModal } from './ContinentReunionModal'
+import { CrossSubjectLabModal } from './CrossSubjectLabModal'
 import { DomainMapCanvas } from './DomainMapCanvas'
 import { DomainNodeDetailModal, WorldSwitcherModal } from './DomainModals'
 import { EbbinghausCurveCard } from './EbbinghausCurveCard'
@@ -171,6 +174,7 @@ export function WorldMapView({
 
   const [showUpload, setShowUpload] = useState(false)
   const [showMotionLab, setShowMotionLab] = useState(false)
+  const [activeCrossLab, setActiveCrossLab] = useState<'elementia' | 'cybermatrix' | null>(null)
   const [showTeacher, setShowTeacher] = useState(false)
   const [showCompliance, setShowCompliance] = useState(false)
   const [pendingQrJoinCode, setPendingQrJoinCode] = useState<string | null>(null)
@@ -373,6 +377,10 @@ export function WorldMapView({
     void cacheVersion
     return loadLabRecords()
   })()
+  const crossLabs = (() => {
+    void cacheVersion
+    return loadCrossSubjectLabs()
+  })()
   const repairedActsCount = AXIOM_CAMPAIGN_ACTS.filter(
     (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
   ).length
@@ -383,15 +391,23 @@ export function WorldMapView({
   const activeChapterIndex = Math.max(0, AXIOMVERSE_DOMAINS.findIndex((d) => d.worldId === activeDomain.worldId))
   const chapterCnNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九']
   const activeChapterCn = chapterCnNames[activeChapterIndex] || String(activeChapterIndex + 1)
+  const elemCleared = crossLabs.some((c) => c.worldId === 'elementia')
+  const cyberCleared = crossLabs.some((c) => c.worldId === 'cybermatrix')
   const restorationByWorld: Record<string, number> = {
     axiom: cityRepairPct,
     entropy: labRecords.length > 0 ? Math.min(100, 35 + labRecords.length * 25) : 15,
+    elementia: elemCleared ? 100 : 20,
+    cybermatrix: cyberCleared ? 100 : 20,
   }
   const activeWorldPct = restorationByWorld[activeDomain.worldId] ?? 0
   const continentUnified = Boolean(storyProgress.continentUnified)
   const tenthLetterCount = Math.min(
     10,
-    repairedActsCount + (labRecords.length > 0 ? 1 : 0) + Math.min(2, storyProgress.completedWorldBosses.length),
+    repairedActsCount +
+      (labRecords.length > 0 ? 1 : 0) +
+      (elemCleared ? 1 : 0) +
+      (cyberCleared ? 1 : 0) +
+      Math.min(2, storyProgress.completedWorldBosses.length),
   )
   const isMapImmersive = activeTab === 'map'
   const isAtlasFullBleed = activeTab === 'map' && mapViewLevel === 'atlas'
@@ -512,14 +528,14 @@ export function WorldMapView({
             })}
           </nav>
 
-          {/* Right: Story Theater + Uncharted Frontier Workshop cleanly on top-right of Continent Map */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Right: Compact 3-Pill Strip on Continent Map (剧情 / 教师 / 拓荒 — fits 390px cleanly!) */}
+          <div className="flex items-center gap-1 shrink-0">
             {activeTab === 'map' && (
               <>
                 <button
                   type="button"
                   onClick={() => setShowTheaterModal(true)}
-                  className={`h-8 px-2.5 rounded-[10px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
+                  className={`h-8 px-2 rounded-[9px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
                     isAtlasFullBleed
                       ? 'bg-[#19150b]/80 border-[#e6c36a]/40 text-[#fef3c7] backdrop-blur-md hover:border-[#e6c36a]'
                       : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--relic)]'
@@ -527,7 +543,20 @@ export function WorldMapView({
                   title="万象剧情放映厅 · 序章动画 / Galgame 对话 / 结局动画"
                 >
                   <Clapperboard className="w-3.5 h-3.5 shrink-0 text-[#e6c36a]" />
-                  <span>放映厅</span>
+                  <span>剧情</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTeacher(true)}
+                  className={`h-8 px-2 rounded-[9px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
+                    isAtlasFullBleed
+                      ? 'bg-[#071922]/82 border-[#3fe0ee]/40 text-[#cffafe] backdrop-blur-md hover:border-[#3fe0ee]'
+                      : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--accent)]'
+                  }`}
+                  title="教师教学与核验工作台（支持评审免密示范舱）"
+                >
+                  <GraduationCap className="w-3.5 h-3.5 shrink-0 text-[#3fe0ee]" />
+                  <span>教师</span>
                 </button>
                 <button
                   type="button"
@@ -535,7 +564,7 @@ export function WorldMapView({
                     setActiveFrontierSpot(null)
                     setShowWorkshop(true)
                   }}
-                  className={`h-8 px-2.5 rounded-[10px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
+                  className={`h-8 px-2 rounded-[9px] border flex items-center gap-1 text-[11px] font-semibold cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95 ${
                     isAtlasFullBleed
                       ? 'bg-[#050918]/72 border-cyan-300/25 text-slate-100 backdrop-blur-md hover:border-cyan-300/60'
                       : 'border-[var(--codex-line)] ui-text-primary hover:border-[var(--accent)]'
@@ -543,8 +572,7 @@ export function WorldMapView({
                   title="未知远境 · 上传其他学科地图扩张版图"
                 >
                   <Wrench className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--order)' }} />
-                  <span className="sm:hidden">拓荒</span>
-                  <span className="hidden sm:inline">{mapViewLevel === 'domain' ? '拓荒' : '远境拓荒'}</span>
+                  <span>拓荒</span>
                 </button>
               </>
             )}
@@ -802,14 +830,47 @@ export function WorldMapView({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setMapViewLevel('domain')}
-                      className="w-full h-10 px-3 rounded-[11px] order-cta font-display text-[13px] font-bold tracking-wider flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                    >
-                      <BookOpen className="w-4 h-4 shrink-0" />
-                      <span>踏入「{activeDomain.name}」· {activeDomain.testimonyTitle} →</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {activeDomain.worldId === 'elementia' || activeDomain.worldId === 'cybermatrix' ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveCrossLab(activeDomain.worldId as 'elementia' | 'cybermatrix')}
+                          className="flex-1 min-w-0 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <Sparkles className="w-4 h-4 shrink-0" />
+                          <span className="truncate">
+                            开启{activeDomain.subject}实证微实验 · {activeDomain.testimonyTitle} →
+                          </span>
+                        </button>
+                      ) : activeDomain.worldId === 'entropy' ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowMotionLab(true)}
+                          className="flex-1 min-w-0 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <Activity className="w-4 h-4 shrink-0" />
+                          <span className="truncate">开启 3 秒手机物理实感微实验 →</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setMapViewLevel('domain')}
+                          className="flex-1 min-w-0 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <BookOpen className="w-4 h-4 shrink-0" />
+                          <span className="truncate">踏入「{activeDomain.name}」· {activeDomain.testimonyTitle} →</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowRaidModal(true)}
+                        title="输入教师 6 位课堂挑战口令（世界 Boss 联合作战）"
+                        className="h-10 px-2.5 rounded-[11px] border border-[#e6c36a]/45 bg-[#1b160c]/85 hover:bg-[#2a2110] text-[#fef3c7] text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-[#e6c36a] shrink-0" />
+                        <span>课堂码</span>
+                      </button>
+                    </div>
                   </div>
                   </div>
                 </>
@@ -871,6 +932,25 @@ export function WorldMapView({
                         >
                           <Camera className="w-3.5 h-3.5 text-[#3fe0ee]" />
                           <span>拍笔记</span>
+                        </button>
+                      </>
+                    ) : activeDomain.worldId === 'elementia' || activeDomain.worldId === 'cybermatrix' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setActiveCrossLab(activeDomain.worldId as 'elementia' | 'cybermatrix')}
+                          className="flex-1 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <Sparkles className="w-4 h-4 shrink-0" />
+                          <span>进入{activeDomain.subject}实证微实验</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMapViewLevel('atlas')}
+                          className="h-10 px-3 rounded-[11px] text-xs font-semibold text-slate-100 border border-white/15 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap bg-white/6"
+                        >
+                          <Globe2 className="w-3.5 h-3.5 text-[#3fe0ee]" />
+                          <span>回裂陆</span>
                         </button>
                       </>
                     ) : (
@@ -1400,7 +1480,28 @@ export function WorldMapView({
 
                 {/* 7-Type Mastery Breakdown */}
                 <div className="pt-2 border-t border-[var(--border-subtle)] space-y-2">
-                  <div className="text-[11px] font-semibold ui-text-secondary">7 大微积分题型能力分布</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold ui-text-secondary">7 大微积分题型能力分布</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const file = exportPersonalDiagnosisReport({
+                          profile,
+                          wrongNotebook,
+                          battleHistory,
+                          labRecords,
+                          crossLabs,
+                          cityRepairPct,
+                        })
+                        setProfileToast(`✅ 已导出 A4 学习诊断报告：${file}`)
+                      }}
+                      className="px-2.5 py-1 rounded-[8px] text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition hover:opacity-90"
+                      style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    >
+                      <Download className="w-3 h-3" />
+                      导出学习诊断报告
+                    </button>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
                     {GOAL_TYPES.map((gt) => {
                       const sCount = profile?.specimenCabinet?.[gt.id] || 0
@@ -1430,16 +1531,16 @@ export function WorldMapView({
                 </div>
               </div>
 
-              {/* Learning Process Timeline: Recent Battles & Lab Experiments */}
-              {(battleHistory.length > 0 || labRecords.length > 0) && (
+              {/* Learning Process Timeline: Recent Battles, Physics Labs & Cross-Subject Trials */}
+              {(battleHistory.length > 0 || labRecords.length > 0 || crossLabs.length > 0) && (
                 <div className="ui-surface rounded-[18px] p-4 space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold ui-text-primary flex items-center gap-1.5">
                       <History className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                      学习过程记录（战局与实感实验）
+                      学习过程记录（战局 · 物理 · 跨学科实验）
                     </span>
                     <span className="text-[11px] ui-text-muted tabular-nums">
-                      {battleHistory.length} 局 · {labRecords.length} 次实验
+                      {battleHistory.length} 局 · {labRecords.length + crossLabs.length} 次实验
                     </span>
                   </div>
                   <div className="space-y-1.5">
@@ -1481,6 +1582,24 @@ export function WorldMapView({
                           style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
                         >
                           已归档
+                        </span>
+                      </div>
+                    ))}
+                    {crossLabs.map((cl) => (
+                      <div key={cl.id} className="px-3 py-2 rounded-[10px] ui-elevated flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold ui-text-primary truncate">
+                            {cl.subject}实证原型 · {cl.title}
+                          </div>
+                          <div className="text-[10px] ui-text-muted truncate">
+                            {cl.createdAt} · {cl.summary}
+                          </div>
+                        </div>
+                        <span
+                          className="px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold shrink-0"
+                          style={{ background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }}
+                        >
+                          {cl.passedCount}/{cl.totalCount} 通过
                         </span>
                       </div>
                     ))}
@@ -2143,6 +2262,14 @@ export function WorldMapView({
             setShowMotionLab(false)
             onStartBattle(b)
           }}
+        />
+      )}
+
+      {activeCrossLab && (
+        <CrossSubjectLabModal
+          worldId={activeCrossLab}
+          onClose={() => setActiveCrossLab(null)}
+          onCompleted={() => setCacheVersion((v) => v + 1)}
         />
       )}
 

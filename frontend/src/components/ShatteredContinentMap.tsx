@@ -499,6 +499,16 @@ export function ShatteredContinentMap({
                     <span className="text-[9.5px] font-bold font-display leading-tight">
                       {isFocused ? `${domain.subject} · ${domain.name}` : `${domain.subject}·${shortName}`}
                     </span>
+                    {!isFocused && domain.worldId === 'entropy' && (
+                      <span className="px-1 py-[0.5px] rounded bg-cyan-400/20 text-[#7be9f5] text-[8px] font-bold leading-none">
+                        实感
+                      </span>
+                    )}
+                    {!isFocused && (domain.worldId === 'elementia' || domain.worldId === 'cybermatrix') && (
+                      <span className="px-1 py-[0.5px] rounded bg-cyan-400/20 text-[#7be9f5] text-[8px] font-bold leading-none">
+                        可试玩
+                      </span>
+                    )}
                   </div>
                 </div>
               </button>
