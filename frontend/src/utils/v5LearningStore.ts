@@ -13,6 +13,7 @@ const KEY_LAB_RECORDS = 'axiom_v5_lab_records'
 const KEY_BATTLE_HISTORY = 'axiom_v5_battle_history'
 const KEY_STORY_STATE = 'axiom_v5_story_state'
 const KEY_CROSS_LABS = 'axiom_v5_cross_labs'
+const KEY_SUBJECT_PREFS = 'axiom_v5_subject_prefs'
 const SESSION_TEACHER_TASKS = 'axiom_v5_teacher_tasks_session'
 
 export interface ArchivedNoteRecord {
@@ -43,16 +44,47 @@ export interface LabExperimentRecord {
   reflection: string
 }
 
+export type MiniGameWorldId =
+  | 'entropy'
+  | 'elementia'
+  | 'cybermatrix'
+  | 'babel'
+  | 'chronos'
+  | 'eden'
+  | 'terra'
+  | 'ark'
+
 export interface CrossSubjectLabRecord {
   id: string
-  worldId: 'elementia' | 'cybermatrix'
-  subject: '化学' | 'Python'
+  worldId: MiniGameWorldId
+  subject: string
   title: string
   passedCount: number
   totalCount: number
   summary: string
   createdAt: string
 }
+
+export interface SubjectSelectionPrefs {
+  hasCompletedOnboarding: boolean
+  selectedWorldIds: string[]
+  customSubjectEnabled: boolean
+  customSubjectName: string
+}
+
+export const ALL_DISCIPLINE_WORLD_IDS: string[] = [
+  'axiom',
+  'entropy',
+  'cybermatrix',
+  'elementia',
+  'babel',
+  'chronos',
+  'eden',
+  'terra',
+  'ark',
+]
+
+export const DEFAULT_SELECTED_WORLD_IDS: string[] = ['axiom', 'entropy', 'elementia']
 
 export interface BattleHistoryRecord {
   id: string
@@ -317,9 +349,57 @@ export function saveCrossSubjectLab(
     id: `cross-${rec.worldId}-${Date.now().toString(36)}`,
     createdAt: new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
   }
-  const next = [record, ...existing].slice(0, 8)
+  const next = [record, ...existing].slice(0, 12)
   writeJson(getLocal(), KEY_CROSS_LABS, next)
   return next
+}
+
+// ===== 6.5 First-Launch Subject Onboarding & Fog Selection =====
+
+export function loadSubjectPrefs(): SubjectSelectionPrefs {
+  const raw = readJson<Partial<SubjectSelectionPrefs>>(getLocal(), KEY_SUBJECT_PREFS, {})
+  const selectedWorldIds = Array.isArray(raw.selectedWorldIds)
+    ? raw.selectedWorldIds.filter((id): id is string => typeof id === 'string' && ALL_DISCIPLINE_WORLD_IDS.includes(id))
+    : DEFAULT_SELECTED_WORLD_IDS
+  return {
+    hasCompletedOnboarding: Boolean(raw.hasCompletedOnboarding),
+    selectedWorldIds: selectedWorldIds.length > 0 ? selectedWorldIds : DEFAULT_SELECTED_WORLD_IDS,
+    customSubjectEnabled: Boolean(raw.customSubjectEnabled),
+    customSubjectName: typeof raw.customSubjectName === 'string' ? raw.customSubjectName : '',
+  }
+}
+
+export function saveSubjectPrefs(prefs: SubjectSelectionPrefs): SubjectSelectionPrefs {
+  const cleanIds = Array.from(
+    new Set(prefs.selectedWorldIds.filter((id) => ALL_DISCIPLINE_WORLD_IDS.includes(id))),
+  )
+  const cleanCustomName = prefs.customSubjectName.trim().slice(0, 14)
+  const next: SubjectSelectionPrefs = {
+    hasCompletedOnboarding: true,
+    selectedWorldIds: cleanIds.length > 0 ? cleanIds : ['axiom'],
+    customSubjectEnabled: Boolean(prefs.customSubjectEnabled && cleanCustomName),
+    customSubjectName: cleanCustomName,
+  }
+  writeJson(getLocal(), KEY_SUBJECT_PREFS, next)
+
+  // Link custom "Other" discipline seamlessly into the Uncharted Frontier map anchor!
+  if (next.customSubjectEnabled && next.customSubjectName) {
+    saveFrontierDraft('frontier-nw', next.customSubjectName, `${next.customSubjectName}远境`)
+  }
+  return next
+}
+
+export function unlockSubjectWorld(worldId: string): SubjectSelectionPrefs {
+  const cur = loadSubjectPrefs()
+  if (!ALL_DISCIPLINE_WORLD_IDS.includes(worldId)) return cur
+  const nextIds = cur.selectedWorldIds.includes(worldId)
+    ? cur.selectedWorldIds
+    : [...cur.selectedWorldIds, worldId]
+  return saveSubjectPrefs({
+    ...cur,
+    hasCompletedOnboarding: true,
+    selectedWorldIds: nextIds,
+  })
 }
 
 // ===== 7. Clean Judge-Demo Reset (Preserves Theme & Custom Server URL) =====
@@ -327,7 +407,15 @@ export function saveCrossSubjectLab(
 export function clearLocalLearningCaches(): void {
   const ls = getLocal()
   const ss = getSession()
-  ;[KEY_ARCHIVED_NOTES, KEY_STUDY_PLAN, KEY_LAB_RECORDS, KEY_BATTLE_HISTORY, KEY_STORY_STATE, KEY_CROSS_LABS].forEach((k) => {
+  ;[
+    KEY_ARCHIVED_NOTES,
+    KEY_STUDY_PLAN,
+    KEY_LAB_RECORDS,
+    KEY_BATTLE_HISTORY,
+    KEY_STORY_STATE,
+    KEY_CROSS_LABS,
+    KEY_SUBJECT_PREFS,
+  ].forEach((k) => {
     try {
       ls?.removeItem(k)
     } catch {

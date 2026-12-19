@@ -375,9 +375,9 @@ export const AXIOMVERSE_DOMAINS: AxiomverseDomain[] = [
     testimonyTitle: '《等我说完》',
     evidenceQuote: '已关闭自动代答广播，恢复各船队独立电台位置复诵与真人确认。',
     dispatchCode: 'AX-05',
-    status: 'upcoming',
-    statusLabel: '裂隙阻隔',
-    coreGameplay: '词根航线解锁 / 长难句拆解 / AI 情景对话外交',
+    status: 'lab',
+    statusLabel: '句法架桥小游戏',
+    coreGameplay: '迷雾双灯塔词根信号灯 + 长难句主干架桥通航小游戏',
     nodes: [
       {
         id: 'babel-1',
@@ -451,9 +451,9 @@ export const AXIOMVERSE_DOMAINS: AxiomverseDomain[] = [
     testimonyTitle: '《同一个签名》',
     evidenceQuote: '已查明两份桥报分属不同平行支流，找回旧隔离预案并双卷归档。',
     dispatchCode: 'AX-06',
-    status: 'upcoming',
-    statusLabel: '裂隙阻隔',
-    coreGameplay: '时间轴卡牌归位 / 史料真伪推理 / 历史因果推演',
+    status: 'lab',
+    statusLabel: '检档齿轮小游戏',
+    coreGameplay: '透光检档镜史料鉴伪 + 青铜纪年因果齿轮小游戏',
     nodes: [
       {
         id: 'chr-1',
@@ -527,9 +527,9 @@ export const AXIOMVERSE_DOMAINS: AxiomverseDomain[] = [
     testimonyTitle: '《不该有的脚印》',
     evidenceQuote: '已按保护区实勘边界划定生态避让线，排除未经证实的湿地穿行道。',
     dispatchCode: 'AX-07',
-    status: 'upcoming',
-    statusLabel: '裂隙阻隔',
-    coreGameplay: '碱基配对解码 / 细胞代谢链路拼图 / 生态种群调控',
+    status: 'lab',
+    statusLabel: '双螺旋生态游戏',
+    coreGameplay: '荧光 DNA 双螺旋碱基配对 + 湿地种群稳态调控小游戏',
     nodes: [
       {
         id: 'eden-1',
@@ -591,9 +591,9 @@ export const AXIOMVERSE_DOMAINS: AxiomverseDomain[] = [
     testimonyTitle: '《最近的路》',
     evidenceQuote: '已按同一高程基准踏勘标出高地绕行线，废止积水旧河槽通道。',
     dispatchCode: 'AX-08',
-    status: 'upcoming',
-    statusLabel: '裂隙阻隔',
-    coreGameplay: '等高线地形判读 / 气候洋流连线 / 资源区位规划',
+    status: 'lab',
+    statusLabel: '等高线雷达游戏',
+    coreGameplay: '等高线实时海拔剖面安全选线 + 寒暖洋流校准小游戏',
     nodes: [
       {
         id: 'terra-1',
@@ -655,9 +655,9 @@ export const AXIOMVERSE_DOMAINS: AxiomverseDomain[] = [
     testimonyTitle: '《桥没有忘记自己》',
     evidenceQuote: '断桥保持封闭并挂起真实禁行灯，已启用经荷载核验的替代通行与安置点。',
     dispatchCode: 'AX-09',
-    status: 'upcoming',
-    statusLabel: '裂隙阻隔',
-    coreGameplay: '受力桁架拼接 / 空间采光设计 / 悬空城市模块重建',
+    status: 'lab',
+    statusLabel: '桁架力学桥游戏',
+    coreGameplay: '海湾断桥三角形桁架搭建 + 实时内力拉压着色通车测试',
     nodes: [
       {
         id: 'ark-1',

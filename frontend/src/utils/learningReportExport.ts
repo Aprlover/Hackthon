@@ -73,7 +73,7 @@ export function exportPersonalDiagnosisReport(input: DiagnosisReportInput): stri
   const adviceText =
     weakTopics.length > 0
       ? `优先针对存在待消红印的模块（${weakTopics.join('、')}）回看原创微教材红黑对照表，并重新完成对应 SymPy 实证巩固局。`
-      : '当前已攻克题型未发现残留红印，建议继续推进剩余高数章节或在物理/化学/Python 实证微实验中检验跨学科迁移能力。'
+      : '当前已攻克题型未发现残留红印，建议继续推进剩余高数章节或在其余八大学科视觉交互小游戏中检验跨学科迁移能力。'
 
   const battleItems =
     input.battleHistory.length > 0
@@ -156,7 +156,7 @@ export function exportPersonalDiagnosisReport(input: DiagnosisReportInput): stri
   <h2>三、近期实证棋局过程轨迹</h2>
   <ul style="font-size:12.5px;padding-left:18px;">${battleItems}</ul>
 
-  <h2>四、物理传感与化学 / Python 跨学科实证实验记录</h2>
+  <h2>四、物理传感与八大学科视觉交互小游戏实证记录</h2>
   <ul style="font-size:12.5px;padding-left:18px;">${labItems}</ul>
 
   <div class="notice">

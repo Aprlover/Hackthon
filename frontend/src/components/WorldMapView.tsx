@@ -70,16 +70,21 @@ import {
   loadCrossSubjectLabs,
   loadLabRecords,
   loadStoryProgress,
+  loadSubjectPrefs,
   markBattleEpilogueSeen,
   markPrologueSeen,
   recordContinentUnified,
   saveFrontierDraft,
+  saveSubjectPrefs,
+  unlockSubjectWorld,
+  type MiniGameWorldId,
 } from '../utils/v5LearningStore'
+import { gameSfx } from '../utils/miniGameAudio'
 import { exportPersonalDiagnosisReport } from '../utils/learningReportExport'
 import { CinemaAnimationOverlay } from './CinemaAnimationOverlay'
 import { ComplianceAboutModal } from './ComplianceAboutModal'
 import { ContinentReunionModal } from './ContinentReunionModal'
-import { CrossSubjectLabModal } from './CrossSubjectLabModal'
+import { ARCADE_META, DisciplineArcadeModal } from './DisciplineArcadeModal'
 import { DomainMapCanvas } from './DomainMapCanvas'
 import { DomainNodeDetailModal, WorldSwitcherModal } from './DomainModals'
 import { EbbinghausCurveCard } from './EbbinghausCurveCard'
@@ -92,6 +97,7 @@ import { RubberBandViewport } from './RubberBandViewport'
 import { ShatteredContinentMap } from './ShatteredContinentMap'
 import { StoryTheaterModal } from './StoryTheaterModal'
 import { StudyPlanView } from './StudyPlanView'
+import { SubjectSelectionModal } from './SubjectSelectionModal'
 import { TeaHouseView } from './TeaHouseView'
 import { TeacherDashboardModal } from './TeacherDashboardModal'
 import { WorkshopPreviewModal } from './WorkshopPreviewModal'
@@ -174,7 +180,9 @@ export function WorldMapView({
 
   const [showUpload, setShowUpload] = useState(false)
   const [showMotionLab, setShowMotionLab] = useState(false)
-  const [activeCrossLab, setActiveCrossLab] = useState<'elementia' | 'cybermatrix' | null>(null)
+  const [activeArcadeWorld, setActiveArcadeWorld] = useState<MiniGameWorldId | null>(null)
+  const [showSubjectEditor, setShowSubjectEditor] = useState(false)
+  const [introCompleted, setIntroCompleted] = useState(false)
   const [showTeacher, setShowTeacher] = useState(false)
   const [showCompliance, setShowCompliance] = useState(false)
   const [pendingQrJoinCode, setPendingQrJoinCode] = useState<string | null>(null)
@@ -381,6 +389,10 @@ export function WorldMapView({
     void cacheVersion
     return loadCrossSubjectLabs()
   })()
+  const subjectPrefs = (() => {
+    void cacheVersion
+    return loadSubjectPrefs()
+  })()
   const repairedActsCount = AXIOM_CAMPAIGN_ACTS.filter(
     (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
   ).length
@@ -388,16 +400,25 @@ export function WorldMapView({
   void cityRepairPct
 
   const activeDomain = getDomainById(activeWorldId)
+  const isActiveWorldShrouded = !subjectPrefs.selectedWorldIds.includes(activeDomain.worldId)
   const activeChapterIndex = Math.max(0, AXIOMVERSE_DOMAINS.findIndex((d) => d.worldId === activeDomain.worldId))
   const chapterCnNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九']
   const activeChapterCn = chapterCnNames[activeChapterIndex] || String(activeChapterIndex + 1)
-  const elemCleared = crossLabs.some((c) => c.worldId === 'elementia')
-  const cyberCleared = crossLabs.some((c) => c.worldId === 'cybermatrix')
+  const clearedCrossSet = new Set(crossLabs.map((c) => c.worldId))
   const restorationByWorld: Record<string, number> = {
     axiom: cityRepairPct,
-    entropy: labRecords.length > 0 ? Math.min(100, 35 + labRecords.length * 25) : 15,
-    elementia: elemCleared ? 100 : 20,
-    cybermatrix: cyberCleared ? 100 : 20,
+    entropy: clearedCrossSet.has('entropy')
+      ? 100
+      : labRecords.length > 0
+        ? Math.min(100, 35 + labRecords.length * 25)
+        : 20,
+    elementia: clearedCrossSet.has('elementia') ? 100 : 20,
+    cybermatrix: clearedCrossSet.has('cybermatrix') ? 100 : 20,
+    babel: clearedCrossSet.has('babel') ? 100 : 20,
+    chronos: clearedCrossSet.has('chronos') ? 100 : 20,
+    eden: clearedCrossSet.has('eden') ? 100 : 20,
+    terra: clearedCrossSet.has('terra') ? 100 : 20,
+    ark: clearedCrossSet.has('ark') ? 100 : 20,
   }
   const activeWorldPct = restorationByWorld[activeDomain.worldId] ?? 0
   const continentUnified = Boolean(storyProgress.continentUnified)
@@ -405,8 +426,7 @@ export function WorldMapView({
     10,
     repairedActsCount +
       (labRecords.length > 0 ? 1 : 0) +
-      (elemCleared ? 1 : 0) +
-      (cyberCleared ? 1 : 0) +
+      Math.min(5, clearedCrossSet.size) +
       Math.min(2, storyProgress.completedWorldBosses.length),
   )
   const isMapImmersive = activeTab === 'map'
@@ -681,6 +701,7 @@ export function WorldMapView({
                   <ShatteredContinentMap
                     focusedWorldId={activeWorldId}
                     onFocusWorld={(wid) => setActiveWorldId(wid)}
+                    selectedWorldIds={subjectPrefs.selectedWorldIds}
                     restorationByWorld={restorationByWorld}
                     continentUnified={continentUnified}
                     frontierDrafts={storyProgress.frontierDrafts || []}
@@ -692,6 +713,7 @@ export function WorldMapView({
                       setActiveFrontierSpot(spot)
                       setShowWorkshop(true)
                     }}
+                    onIntroComplete={() => setIntroCompleted(true)}
                     fullBleed
                   />
 
@@ -789,27 +811,36 @@ export function WorldMapView({
                           <span
                             className="text-[10px] font-bold shrink-0 tabular-nums"
                             style={{
-                              color:
-                                continentUnified || activeWorldPct >= 100
+                              color: isActiveWorldShrouded
+                                ? '#94a3b8'
+                                : continentUnified || activeWorldPct >= 100
                                   ? '#e6c36a'
                                   : activeWorldPct > 0
                                     ? '#3fe0ee'
                                     : '#ff7b72',
                             }}
                           >
-                            {continentUnified
-                              ? '★ 群汐合陆'
-                              : activeWorldPct >= 100
-                                ? '★ 本邦已复'
-                                : activeWorldPct > 0
-                                  ? `实证 ${activeWorldPct}%`
-                                  : '裂隙阻隔'}
+                            {isActiveWorldShrouded
+                              ? '迷雾笼罩'
+                              : continentUnified
+                                ? '★ 群汐合陆'
+                                : activeWorldPct >= 100
+                                  ? '★ 本邦已复'
+                                  : activeWorldPct > 0
+                                    ? `实证 ${activeWorldPct}%`
+                                    : '裂隙阻隔'}
                           </span>
                         </div>
 
                         <p className="text-[11px] text-[#b8c4d6] truncate">
-                          <span className="text-[#e6c36a] font-semibold">{activeDomain.testimonyTitle}</span>
-                          <span> · {activeDomain.heroQuote}</span>
+                          {isActiveWorldShrouded ? (
+                            <span>当前暂未加入修习学科 · 可一键驱散迷雾或在「档案」随时调整</span>
+                          ) : (
+                            <>
+                              <span className="text-[#e6c36a] font-semibold">{activeDomain.testimonyTitle}</span>
+                              <span> · {activeDomain.heroQuote}</span>
+                            </>
+                          )}
                         </p>
 
                         {/* Restoration Progress Bar */}
@@ -817,9 +848,18 @@ export function WorldMapView({
                           <div
                             className="h-full rounded-full transition-all duration-500"
                             style={{
-                              width: `${continentUnified ? 100 : activeWorldPct > 0 ? Math.max(8, activeWorldPct) : 6}%`,
-                              background:
-                                continentUnified || activeWorldPct >= 100
+                              width: `${
+                                isActiveWorldShrouded
+                                  ? 8
+                                  : continentUnified
+                                    ? 100
+                                    : activeWorldPct > 0
+                                      ? Math.max(8, activeWorldPct)
+                                      : 6
+                              }%`,
+                              background: isActiveWorldShrouded
+                                ? 'rgba(148,163,184,0.45)'
+                                : continentUnified || activeWorldPct >= 100
                                   ? 'linear-gradient(90deg, #e6c36a, #fde68a)'
                                   : activeWorldPct > 0
                                     ? 'linear-gradient(90deg, #0fb5c8, #3fe0ee)'
@@ -831,27 +871,20 @@ export function WorldMapView({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {activeDomain.worldId === 'elementia' || activeDomain.worldId === 'cybermatrix' ? (
+                      {isActiveWorldShrouded ? (
                         <button
                           type="button"
-                          onClick={() => setActiveCrossLab(activeDomain.worldId as 'elementia' | 'cybermatrix')}
-                          className="flex-1 min-w-0 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          onClick={() => {
+                            unlockSubjectWorld(activeDomain.worldId)
+                            gameSfx.playStepClear()
+                            setCacheVersion((v) => v + 1)
+                          }}
+                          className="flex-1 min-w-0 h-10 px-3 rounded-[11px] font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap border border-slate-300/45 bg-slate-700/80 hover:bg-slate-600 text-white transition active:scale-[0.98]"
                         >
-                          <Sparkles className="w-4 h-4 shrink-0" />
-                          <span className="truncate">
-                            开启{activeDomain.subject}实证微实验 · {activeDomain.testimonyTitle} →
-                          </span>
+                          <Sparkles className="w-4 h-4 shrink-0 text-[#e6c36a]" />
+                          <span className="truncate">驱散迷雾 · 加入我的修习学科</span>
                         </button>
-                      ) : activeDomain.worldId === 'entropy' ? (
-                        <button
-                          type="button"
-                          onClick={() => setShowMotionLab(true)}
-                          className="flex-1 min-w-0 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <Activity className="w-4 h-4 shrink-0" />
-                          <span className="truncate">开启 3 秒手机物理实感微实验 →</span>
-                        </button>
-                      ) : (
+                      ) : activeDomain.worldId === 'axiom' ? (
                         <button
                           type="button"
                           onClick={() => setMapViewLevel('domain')}
@@ -860,16 +893,39 @@ export function WorldMapView({
                           <BookOpen className="w-4 h-4 shrink-0" />
                           <span className="truncate">踏入「{activeDomain.name}」· {activeDomain.testimonyTitle} →</span>
                         </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setActiveArcadeWorld(activeDomain.worldId as MiniGameWorldId)}
+                          className="flex-1 min-w-0 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <Sparkles className="w-4 h-4 shrink-0" />
+                          <span className="truncate">
+                            开启{activeDomain.subject}小游戏 · 《{ARCADE_META[activeDomain.worldId as MiniGameWorldId].gameTitle}》 →
+                          </span>
+                        </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setShowRaidModal(true)}
-                        title="输入教师 6 位课堂挑战口令（世界 Boss 联合作战）"
-                        className="h-10 px-2.5 rounded-[11px] border border-[#e6c36a]/45 bg-[#1b160c]/85 hover:bg-[#2a2110] text-[#fef3c7] text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95"
-                      >
-                        <KeyRound className="w-3.5 h-3.5 text-[#e6c36a] shrink-0" />
-                        <span>课堂码</span>
-                      </button>
+                      {!isActiveWorldShrouded && activeDomain.worldId === 'entropy' ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowMotionLab(true)}
+                          title="切换至 3 秒真机加速度传感微积分实验"
+                          className="h-10 px-2.5 rounded-[11px] border border-orange-400/50 bg-[#23140b]/85 hover:bg-[#341d0f] text-orange-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95"
+                        >
+                          <Activity className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                          <span>3s传感</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setShowRaidModal(true)}
+                          title="输入教师 6 位课堂挑战口令（世界 Boss 联合作战）"
+                          className="h-10 px-2.5 rounded-[11px] border border-[#e6c36a]/45 bg-[#1b160c]/85 hover:bg-[#2a2110] text-[#fef3c7] text-[11px] font-bold flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap transition active:scale-95"
+                        >
+                          <KeyRound className="w-3.5 h-3.5 text-[#e6c36a] shrink-0" />
+                          <span>课堂码</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                   </div>
@@ -919,30 +975,30 @@ export function WorldMapView({
                       <>
                         <button
                           type="button"
-                          onClick={() => setShowMotionLab(true)}
-                          className="flex-1 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <Activity className="w-4 h-4 shrink-0" strokeWidth={2.1} />
-                          <span>开启 3 秒加速度实感实验室</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowUpload(true)}
-                          className="h-10 px-3 rounded-[11px] text-xs font-semibold text-slate-100 border border-white/15 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap bg-white/6"
-                        >
-                          <Camera className="w-3.5 h-3.5 text-[#3fe0ee]" />
-                          <span>拍笔记</span>
-                        </button>
-                      </>
-                    ) : activeDomain.worldId === 'elementia' || activeDomain.worldId === 'cybermatrix' ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setActiveCrossLab(activeDomain.worldId as 'elementia' | 'cybermatrix')}
+                          onClick={() => setActiveArcadeWorld('entropy')}
                           className="flex-1 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <Sparkles className="w-4 h-4 shrink-0" />
-                          <span>进入{activeDomain.subject}实证微实验</span>
+                          <span>开启物理小游戏 · 《熵火能量弹射》</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowMotionLab(true)}
+                          className="h-10 px-3 rounded-[11px] text-xs font-semibold text-slate-100 border border-white/15 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap bg-white/6"
+                        >
+                          <Activity className="w-3.5 h-3.5 text-orange-400" />
+                          <span>3s传感</span>
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setActiveArcadeWorld(activeDomain.worldId as MiniGameWorldId)}
+                          className="flex-1 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <Sparkles className="w-4 h-4 shrink-0" />
+                          <span>开启{activeDomain.subject}专属视觉小游戏</span>
                         </button>
                         <button
                           type="button"
@@ -951,25 +1007,6 @@ export function WorldMapView({
                         >
                           <Globe2 className="w-3.5 h-3.5 text-[#3fe0ee]" />
                           <span>回裂陆</span>
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => setShowUpload(true)}
-                          className="flex-1 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <Camera className="w-4 h-4 shrink-0" />
-                          <span>拍{activeDomain.subject}作业/笔记归档</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setMapViewLevel('atlas')}
-                          className="h-10 px-3 rounded-[11px] text-xs font-semibold text-slate-100 border border-white/15 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap bg-white/6"
-                        >
-                          <Globe2 className="w-3.5 h-3.5 text-[#3fe0ee]" />
-                          <span>回星穹</span>
                         </button>
                       </>
                     )}
@@ -1606,6 +1643,65 @@ export function WorldMapView({
                   </div>
                 </div>
               )}
+
+              {/* My Study Disciplines & Mist Control Card (Editable Anytime from Profile!) */}
+              <div className="ui-surface rounded-[18px] p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold font-display ui-text-primary flex items-center gap-1.5">
+                      <Compass className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                      <span>我的修习学科（裂陆迷雾管理）</span>
+                    </div>
+                    <div className="text-[11px] ui-text-muted mt-0.5">
+                      已开启 {subjectPrefs.selectedWorldIds.length}/9 大学科
+                      {subjectPrefs.customSubjectEnabled && subjectPrefs.customSubjectName
+                        ? ` · 含自定义「${subjectPrefs.customSubjectName}」`
+                        : ' · 未选学科在裂陆地图呈迷雾态'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSubjectEditor(true)}
+                    className="h-8 px-3 rounded-[9px] ui-btn-accent text-xs font-bold shrink-0 cursor-pointer"
+                  >
+                    修改学科
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {AXIOMVERSE_DOMAINS.map((d) => {
+                    const active = subjectPrefs.selectedWorldIds.includes(d.worldId)
+                    return (
+                      <span
+                        key={d.worldId}
+                        className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border"
+                        style={
+                          active
+                            ? {
+                                background: `${d.accent}1c`,
+                                borderColor: `${d.accent}66`,
+                                color: d.accent,
+                              }
+                            : {
+                                background: 'var(--bg-elevated)',
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--text-muted)',
+                                opacity: 0.65,
+                              }
+                        }
+                      >
+                        {active ? '✓ ' : '雾 '}
+                        {d.subject}
+                      </span>
+                    )
+                  })}
+                  {subjectPrefs.customSubjectEnabled && subjectPrefs.customSubjectName && (
+                    <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold border border-amber-400/50 bg-amber-500/15 text-amber-500">
+                      + 其他：{subjectPrefs.customSubjectName}
+                    </span>
+                  )}
+                </div>
+              </div>
 
               {/* Prominent Role Switcher Card: Teacher Dashboard */}
               <button
@@ -2265,11 +2361,41 @@ export function WorldMapView({
         />
       )}
 
-      {activeCrossLab && (
-        <CrossSubjectLabModal
-          worldId={activeCrossLab}
-          onClose={() => setActiveCrossLab(null)}
+      {activeArcadeWorld && (
+        <DisciplineArcadeModal
+          worldId={activeArcadeWorld}
+          onClose={() => setActiveArcadeWorld(null)}
           onCompleted={() => setCacheVersion((v) => v + 1)}
+          onSwitchToPhysicsSensor={() => setShowMotionLab(true)}
+        />
+      )}
+
+      {(!subjectPrefs.hasCompletedOnboarding && introCompleted) && (
+        <SubjectSelectionModal
+          mode="onboarding"
+          initialPrefs={subjectPrefs}
+          onConfirm={(nextPrefs) => {
+            saveSubjectPrefs(nextPrefs)
+            if (nextPrefs.selectedWorldIds.length > 0 && !nextPrefs.selectedWorldIds.includes(activeWorldId)) {
+              setActiveWorldId(nextPrefs.selectedWorldIds[0])
+            }
+            gameSfx.playStepClear()
+            setCacheVersion((v) => v + 1)
+          }}
+        />
+      )}
+
+      {showSubjectEditor && (
+        <SubjectSelectionModal
+          mode="edit"
+          initialPrefs={subjectPrefs}
+          onConfirm={(nextPrefs) => {
+            saveSubjectPrefs(nextPrefs)
+            gameSfx.playStepClear()
+            setShowSubjectEditor(false)
+            setCacheVersion((v) => v + 1)
+          }}
+          onClose={() => setShowSubjectEditor(false)}
         />
       )}
 

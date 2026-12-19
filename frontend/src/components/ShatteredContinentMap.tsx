@@ -7,6 +7,8 @@ import type { CustomFrontierDraft } from '../utils/v5LearningStore'
 interface Props {
   focusedWorldId: string
   onFocusWorld: (worldId: string) => void
+  /** Selected study discipline worldIds (unselected nations are shrouded in drifting mist) */
+  selectedWorldIds: string[]
   /** Per-world restoration percentage 0..100 */
   restorationByWorld?: Record<string, number>
   /** Whether the 9 shards have reunited into a healed continent & unlocked the Uncharted Frontier */
@@ -17,6 +19,8 @@ interface Props {
   onOpenReunionFinale: () => void
   /** Open the Uncharted Frontier UGC map upload modal */
   onOpenFrontierSpot: (spot: UnchartedFrontierSpot) => void
+  /** Called once the initial 0.9s codex book-cover intro finishes (or is tapped to skip) */
+  onIntroComplete?: () => void
   fullBleed?: boolean
 }
 
@@ -55,11 +59,13 @@ function getNationState(domain: AxiomverseDomain, pct: number, unified: boolean)
 export function ShatteredContinentMap({
   focusedWorldId,
   onFocusWorld,
+  selectedWorldIds,
   restorationByWorld = {},
   continentUnified,
   frontierDrafts = [],
   onOpenReunionFinale,
   onOpenFrontierSpot,
+  onIntroComplete,
   fullBleed = true,
 }: Props) {
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -94,15 +100,21 @@ export function ShatteredContinentMap({
 
   // Smooth one-time 《公理典籍》 book-cover flip intro on first launch
   useEffect(() => {
-    if (!showIntro) return
+    if (!showIntro) {
+      onIntroComplete?.()
+      return
+    }
     _codexIntroPlayed = true
     const t1 = window.setTimeout(() => setIntroOpening(true), 120)
-    const t2 = window.setTimeout(() => setShowIntro(false), 920)
+    const t2 = window.setTimeout(() => {
+      setShowIntro(false)
+      onIntroComplete?.()
+    }, 920)
     return () => {
       window.clearTimeout(t1)
       window.clearTimeout(t2)
     }
-  }, [showIntro])
+  }, [showIntro, onIntroComplete])
 
   const clampView = (scale: number, tx: number, ty: number) => {
     const s = Math.max(0.95, Math.min(2.35, scale))
@@ -411,12 +423,55 @@ export function ShatteredContinentMap({
             }}
           />
 
+          {/* Localized Swirling Mist Clouds over Unselected Disciplines (Soft Fog-of-War) */}
+          {AXIOMVERSE_DOMAINS.map((domain, idx) => {
+            const isShrouded = !selectedWorldIds.includes(domain.worldId)
+            if (!isShrouded) return null
+            return (
+              <div
+                key={`mist-${domain.worldId}`}
+                aria-hidden="true"
+                className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 transition-opacity duration-700"
+                style={{
+                  left: `${domain.continentPos.x}%`,
+                  top: `${domain.continentPos.y}%`,
+                  width: '30%',
+                  height: '18%',
+                  zIndex: 12,
+                }}
+              >
+                <div
+                  className="absolute inset-0 rounded-full blur-md animate-pulse"
+                  style={{
+                    animationDuration: `${4.6 + (idx % 3) * 1.1}s`,
+                    background:
+                      'radial-gradient(ellipse at 50% 50%, rgba(186, 204, 224, 0.56) 0%, rgba(100, 122, 148, 0.36) 44%, rgba(15, 23, 42, 0) 76%)',
+                  }}
+                />
+                <div
+                  className="absolute -inset-2 rounded-full blur-lg"
+                  style={{
+                    background:
+                      'radial-gradient(ellipse at 38% 58%, rgba(226, 236, 248, 0.38) 0%, rgba(148, 163, 184, 0.2) 52%, transparent 80%)',
+                  }}
+                />
+              </div>
+            )
+          })}
+
           {/* 9 Interactive Nation Landmarks */}
           {AXIOMVERSE_DOMAINS.map((domain, idx) => {
             const pct = restorationByWorld[domain.worldId] ?? 0
+            const isShrouded = !selectedWorldIds.includes(domain.worldId)
             const st = getNationState(domain, pct, continentUnified)
             const isFocused = focusedWorldId === domain.worldId
-            const dotColor = st === 'unified' ? '#e6c36a' : st === 'restoring' ? '#3fe0ee' : '#ff5a4e'
+            const dotColor = isShrouded
+              ? '#94a3b8'
+              : st === 'unified'
+                ? '#e6c36a'
+                : st === 'restoring'
+                  ? '#3fe0ee'
+                  : '#ff5a4e'
             const shortName = domain.name.slice(0, 2)
 
             return (
@@ -430,18 +485,19 @@ export function ShatteredContinentMap({
                 style={{
                   left: `${domain.continentPos.x}%`,
                   top: `${domain.continentPos.y}%`,
-                  zIndex: isFocused ? 25 : 15,
+                  zIndex: isFocused ? 25 : isShrouded ? 14 : 16,
+                  opacity: isShrouded && !isFocused ? 0.78 : 1,
                 }}
-                aria-label={`${domain.subject} · ${domain.name}`}
-                className="absolute -translate-x-1/2 -translate-y-1/2 group cursor-pointer focus:outline-none"
+                aria-label={`${domain.subject} · ${domain.name}${isShrouded ? '（迷雾笼罩）' : ''}`}
+                className="absolute -translate-x-1/2 -translate-y-1/2 group cursor-pointer focus:outline-none transition-opacity"
               >
                 <div className="relative flex flex-col items-center">
-                  {/* Focused Order-Cyan / Relic-Gold Reticle Ring */}
+                  {/* Focused Order-Cyan / Relic-Gold / Mist Reticle Ring */}
                   {isFocused && (
                     <span
                       className="absolute -top-2.5 w-11 h-11 rounded-full border border-dashed animate-spin pointer-events-none"
                       style={{
-                        borderColor: st === 'unified' ? '#e6c36a' : '#3fe0ee',
+                        borderColor: isShrouded ? '#cbd5e1' : st === 'unified' ? '#e6c36a' : '#3fe0ee',
                         animationDuration: '12s',
                         boxShadow: `0 0 18px ${dotColor}66`,
                       }}
@@ -451,24 +507,25 @@ export function ShatteredContinentMap({
                   {/* Compass Diamond Node */}
                   <span
                     className={`relative w-5 h-5 rotate-45 rounded-[5px] flex items-center justify-center transition-transform group-hover:scale-110 group-active:scale-95 ${
-                      isFocused ? 'scale-115 animate-order-pulse' : ''
+                      isFocused && !isShrouded ? 'scale-115 animate-order-pulse' : isFocused ? 'scale-110' : ''
                     }`}
                     style={{
-                      background:
-                        st === 'unified'
+                      background: isShrouded
+                        ? 'linear-gradient(135deg, #273449, #0f172a)'
+                        : st === 'unified'
                           ? 'linear-gradient(135deg, #2d2410, #161108)'
                           : st === 'restoring'
                             ? 'linear-gradient(135deg, #0d3a44, #071920)'
                             : 'linear-gradient(135deg, #221114, #0c070a)',
-                      border: `1.6px solid ${dotColor}`,
-                      boxShadow: `0 0 12px ${dotColor}99`,
+                      border: `1.6px ${isShrouded ? 'dashed' : 'solid'} ${dotColor}`,
+                      boxShadow: isShrouded ? '0 0 10px rgba(148,163,184,0.45)' : `0 0 12px ${dotColor}99`,
                     }}
                   >
                     <span
                       className="-rotate-45 text-[8.5px] font-black font-display leading-none"
                       style={{ color: dotColor }}
                     >
-                      {st === 'unified' ? '★' : CHAPTER_CN[idx]}
+                      {isShrouded ? '雾' : st === 'unified' ? '★' : CHAPTER_CN[idx]}
                     </span>
                   </span>
 
@@ -477,19 +534,31 @@ export function ShatteredContinentMap({
                     className="mt-1 px-2 py-[2px] rounded-full whitespace-nowrap flex items-center gap-1 border shadow-[0_3px_10px_rgba(0,0,0,0.7)] transition-all"
                     style={
                       isFocused
-                        ? {
-                            background:
-                              st === 'unified'
-                                ? 'linear-gradient(135deg, #b8902f 0%, #8f6b18 100%)'
-                                : 'linear-gradient(135deg, #12c4d6 0%, #0a8a9c 100%)',
-                            borderColor: 'rgba(255,255,255,0.88)',
-                            color: '#ffffff',
-                          }
-                        : {
-                            background: 'rgba(7, 13, 24, 0.88)',
-                            borderColor: `${dotColor}80`,
-                            color: '#f1f5f9',
-                          }
+                        ? isShrouded
+                          ? {
+                              background: 'linear-gradient(135deg, #334155 0%, #1e293b 100%)',
+                              borderColor: 'rgba(226,232,240,0.85)',
+                              color: '#f8fafc',
+                            }
+                          : {
+                              background:
+                                st === 'unified'
+                                  ? 'linear-gradient(135deg, #b8902f 0%, #8f6b18 100%)'
+                                  : 'linear-gradient(135deg, #12c4d6 0%, #0a8a9c 100%)',
+                              borderColor: 'rgba(255,255,255,0.88)',
+                              color: '#ffffff',
+                            }
+                        : isShrouded
+                          ? {
+                              background: 'rgba(15, 23, 42, 0.78)',
+                              borderColor: 'rgba(148, 163, 184, 0.5)',
+                              color: '#cbd5e1',
+                            }
+                          : {
+                              background: 'rgba(7, 13, 24, 0.88)',
+                              borderColor: `${dotColor}80`,
+                              color: '#f1f5f9',
+                            }
                     }
                   >
                     <span
@@ -499,23 +568,26 @@ export function ShatteredContinentMap({
                     <span className="text-[9.5px] font-bold font-display leading-tight">
                       {isFocused ? `${domain.subject} · ${domain.name}` : `${domain.subject}·${shortName}`}
                     </span>
-                    {!isFocused && domain.worldId === 'entropy' && (
-                      <span className="px-1 py-[0.5px] rounded bg-cyan-400/20 text-[#7be9f5] text-[8px] font-bold leading-none">
-                        实感
+                    {isShrouded ? (
+                      <span className="px-1 py-[0.5px] rounded bg-slate-400/20 text-slate-300 text-[8px] font-bold leading-none">
+                        迷雾
                       </span>
-                    )}
-                    {!isFocused && (domain.worldId === 'elementia' || domain.worldId === 'cybermatrix') && (
-                      <span className="px-1 py-[0.5px] rounded bg-cyan-400/20 text-[#7be9f5] text-[8px] font-bold leading-none">
-                        可试玩
+                    ) : !isFocused && domain.worldId === 'entropy' ? (
+                      <span className="px-1 py-[0.5px] rounded bg-orange-400/25 text-amber-200 text-[8px] font-bold leading-none">
+                        双模
                       </span>
-                    )}
+                    ) : !isFocused && domain.worldId !== 'axiom' ? (
+                      <span className="px-1 py-[0.5px] rounded bg-cyan-400/20 text-[#7be9f5] text-[8px] font-bold leading-none">
+                        游戏
+                      </span>
+                    ) : null}
                   </div>
                 </div>
               </button>
             )
           })}
 
-          {/* Outer Uncharted Frontier Anchors (Visible dimly as mystery hints, fully unlocked after Reunion!) */}
+          {/* Outer Uncharted Frontier Anchors (Custom "Other" subjects shine immediately!) */}
           {UNCHARTED_FRONTIER_SPOTS.map((spot) => {
             const draft = frontierDrafts.find((d) => d.spotId === spot.id)
             return (
@@ -529,8 +601,8 @@ export function ShatteredContinentMap({
                 style={{
                   left: `${spot.x}%`,
                   top: `${spot.y}%`,
-                  zIndex: 18,
-                  opacity: continentUnified ? 1 : 0.62,
+                  zIndex: draft ? 22 : 18,
+                  opacity: draft || continentUnified ? 1 : 0.62,
                 }}
                 className="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer group focus:outline-none transition-opacity"
                 title={spot.hint}
@@ -575,7 +647,10 @@ export function ShatteredContinentMap({
          ===================================================================== */}
       {showIntro && (
         <div
-          onClick={() => setShowIntro(false)}
+          onClick={() => {
+            setShowIntro(false)
+            onIntroComplete?.()
+          }}
           className="absolute inset-0 z-40 bg-[#05080f] flex items-center justify-center overflow-hidden cursor-pointer transition-opacity duration-500"
           style={{ opacity: introOpening ? 0 : 1, pointerEvents: introOpening ? 'none' : 'auto' }}
         >
