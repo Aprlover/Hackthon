@@ -170,6 +170,7 @@ function BoardScene({
   urgencyRatio,
   focusMode,
   paused,
+  isMobile = false,
   highQuality = true,
   onFlash,
   onVignette,
@@ -181,6 +182,7 @@ function BoardScene({
   entranceNonce: number
   skipEntranceNonce: number
   resetCamNonce: number
+  isMobile?: boolean
   highQuality?: boolean
   onFlash: (color: string) => void
   onVignette: (tone: 'crimson' | 'gold') => void
@@ -1762,17 +1764,19 @@ function BoardScene({
         ))}
       </group>
 
-      <ContactShadows position={[0, 0.032, 0]} opacity={0.72} scale={12.5} blur={1.4} far={3.8} resolution={highQuality ? 512 : 256} />
-      <Environment resolution={highQuality ? 256 : 128}>
+      <ContactShadows position={[0, 0.032, 0]} opacity={0.72} scale={12.5} blur={1.4} far={3.8} resolution={highQuality && !isMobile ? 512 : 256} />
+      <Environment resolution={highQuality && !isMobile ? 256 : 128}>
         <Lightformer form="rect" intensity={1.05} color="#fff7eb" position={[-6, 9, 5]} scale={[9, 4, 1]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={0.72} color="#cbd5e1" position={[6, 8, -6]} scale={[9, 4, 1]} target={[0, 0, 0]} />
         <Lightformer form="ring" intensity={0.42} color="#d4af37" position={[0, 11, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[11, 11, 1]} />
       </Environment>
 
-      {/* Selective Bloom with 4x MSAA in HD mode: razor-sharp marble tiles & chess pieces on retina phone screens! */}
-      <EffectComposer multisampling={highQuality ? (window.innerWidth < 640 ? 2 : 4) : 0}>
-        <Bloom mipmapBlur luminanceThreshold={1.25} luminanceSmoothing={0.22} intensity={0.34} radius={0.45} />
-      </EffectComposer>
+      {/* Selective Bloom on desktop only: Android WebView GPUs often render pure black with offscreen MSAA / HalfFloat EffectComposer */}
+      {!isMobile && (
+        <EffectComposer multisampling={highQuality ? 4 : 0}>
+          <Bloom mipmapBlur luminanceThreshold={1.25} luminanceSmoothing={0.22} intensity={0.34} radius={0.45} />
+        </EffectComposer>
+      )}
 
       <OrbitControls
         ref={controlsRef}
@@ -1815,6 +1819,9 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
   const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 640 : false))
   const [highQuality, setHighQuality] = useState(true)
   const [muted, setMuted] = useState(false)
+  const [contextLost, setContextLost] = useState(false)
+  const [canvasKey, setCanvasKey] = useState(0)
+  const canvasCleanupRef = useRef<(() => void) | null>(null)
 
   const regionMeta = REGION_BACKDROPS[props.regionId || 'axiom'] || REGION_BACKDROPS.axiom
   const onEntranceStateRef = useRef(props.onEntranceStateChange)
@@ -1824,7 +1831,11 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
     const check = () => setIsMobile(window.innerWidth < 640)
     check()
     window.addEventListener('resize', check)
-    return () => window.removeEventListener('resize', check)
+    return () => {
+      window.removeEventListener('resize', check)
+      canvasCleanupRef.current?.()
+      canvasCleanupRef.current = null
+    }
   }, [])
 
   const lastBattleEntranceRef = useRef<string | null>(null)
@@ -2167,9 +2178,10 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
         }
       >
         <Canvas
+          key={canvasKey}
           className="!w-full !h-full !max-w-full block"
           style={{ width: '100%', height: '100%', maxWidth: '100%' }}
-          dpr={highQuality ? (isMobile ? [1.5, 2.25] : [1.5, 2]) : [1, 1.35]}
+          dpr={highQuality ? (isMobile ? [1, 1.75] : [1.5, 2]) : [1, 1.25]}
           shadows
           camera={{ position: isMobile ? [10.6, 12.6, 12.2] : [8.2, 9.6, 9.5], fov: isMobile ? 42 : 38 }}
           gl={{
@@ -2179,9 +2191,27 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
             toneMapping: THREE.ACESFilmicToneMapping,
             toneMappingExposure: 0.96,
           }}
+          onCreated={({ gl }) => {
+            canvasCleanupRef.current?.()
+            const dom = gl.domElement
+            const handleLost = (e: Event) => {
+              e.preventDefault()
+              setContextLost(true)
+            }
+            const handleRestored = () => {
+              setContextLost(false)
+            }
+            dom.addEventListener('webglcontextlost', handleLost, false)
+            dom.addEventListener('webglcontextrestored', handleRestored, false)
+            canvasCleanupRef.current = () => {
+              dom.removeEventListener('webglcontextlost', handleLost, false)
+              dom.removeEventListener('webglcontextrestored', handleRestored, false)
+            }
+          }}
         >
           <BoardScene
             {...props}
+            isMobile={isMobile}
             highQuality={highQuality}
             animationEvent={activePayload.event}
             eventNonce={activePayload.nonce}
@@ -2196,6 +2226,26 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
           />
         </Canvas>
       </WebGLBoundary>
+
+      {contextLost && (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-[#09090d]/95 text-center px-4">
+          <span className="text-xs text-slate-300">3D 棋盘渲染上下文已中断（WebGL Context Lost）</span>
+          <span className="text-[11px] text-cyan-300">
+            敌棋剩余：{remainingEnemies}/{props.totalProblems} · 当前：{props.activePieceName}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setHighQuality(false)
+              setContextLost(false)
+              setCanvasKey((k) => k + 1)
+            }}
+            className="mt-1 px-3 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/50 text-xs text-cyan-100 cursor-pointer"
+          >
+            省电模式重新渲染
+          </button>
+        </div>
+      )}
 
       {vignetteTone && (
         <div
