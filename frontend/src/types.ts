@@ -429,6 +429,7 @@ export interface MicroLectureItem {
   videoUrl?: string
   teacherVerified: boolean
   scenes?: MicroLectureScene[]
+  hideMathDiagram?: boolean
   notice?: string
   updatedAt?: string
 }

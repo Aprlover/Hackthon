@@ -842,7 +842,14 @@ export function TeaHouseView({
             <p className="text-[11px] ui-text-muted mt-0.5">
               全科高分口诀、公开课检索索引与自制学科小游戏
             </p>
-            <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/25 text-[10px] text-amber-700 dark:text-amber-300">
+            <div
+              className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px]"
+              style={{
+                background: 'var(--semantic-warn-soft)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--semantic-warn)',
+              }}
+            >
               <span>合规声明：内置帖子与互动数为脱敏合成演示数据；外部课程仅提供公开检索跳转，版权归原平台及作者所有。</span>
             </div>
           </div>

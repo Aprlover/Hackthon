@@ -7,6 +7,7 @@ import { AnimatedModal } from './AnimatedModal'
 
 interface Props {
   task: TeacherTaskCode
+  isDemoSandbox?: boolean
   onClose: () => void
 }
 
@@ -24,7 +25,7 @@ function isUnreachableLocalOrigin(origin: string): boolean {
   return /:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0)(:|\/|$)/i.test(origin) || /^capacitor:\/\//i.test(origin)
 }
 
-export function QrProjectionModal({ task, onClose }: Props) {
+export function QrProjectionModal({ task, isDemoSandbox = false, onClose }: Props) {
   const [shareOrigin, setShareOrigin] = useState<string>(() => getDefaultShareOrigin())
   const [svgMarkup, setSvgMarkup] = useState<string>('')
   const [copied, setCopied] = useState(false)
@@ -95,6 +96,13 @@ export function QrProjectionModal({ task, onClose }: Props) {
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {isDemoSandbox && (
+            <div className="rounded-[10px] px-3 py-2 bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[11px] leading-relaxed flex items-start gap-2">
+              <AlertTriangle size={15} className="shrink-0 mt-0.5" />
+              <span>当前为评审免密示范舱本地口令：本机学生端可直接输入 6 位口令体验；跨设备扫码请用教师密钥登录真实班级库。</span>
+            </div>
+          )}
 
           <label className="block space-y-1.5 text-xs text-slate-200">
             学生可访问的网页地址

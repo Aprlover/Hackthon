@@ -1,4 +1,4 @@
-import { buildDemoNotesExtract } from './data/v4DemoStore'
+import { buildDemoNotesExtract, loadLocalTasks } from './data/v4DemoStore'
 import type {
   BattleMode,
   BattleState,
@@ -318,9 +318,27 @@ export const api = {
     if (!cleanCode) {
       throw new ApiError(422, '请输入 6 位数字课堂口令。')
     }
-    return req<BattleState>(`/api/teacher/tasks/${encodeURIComponent(cleanCode)}/start`, {
-      method: 'POST',
-    })
+    try {
+      return await req<BattleState>(`/api/teacher/tasks/${encodeURIComponent(cleanCode)}/start`, {
+        method: 'POST',
+      })
+    } catch (err) {
+      // Fallback to local judge-demo sandbox tasks created on the same device so demo flow never hits 404.
+      const localTask = loadLocalTasks().find((t) => t.taskCode === cleanCode)
+      if (localTask) {
+        const selectedTypes: ProblemType[] = localTask.problemTypes?.length
+          ? localTask.problemTypes
+          : ['derivative', 'extrema', 'definite_integral']
+        const count = Math.max(1, Math.min(8, localTask.count || 3))
+        return api.startGoalAdventure({
+          goalText: localTask.title || `示范舱挑战 ${cleanCode}`,
+          selectedTypes,
+          availableMinutes: Math.max(10, count * 4),
+          mode: localTask.mode || 'challenge',
+        })
+      }
+      throw err
+    }
   },
 
   requestWrongVerify: async (

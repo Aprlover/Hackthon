@@ -265,7 +265,9 @@ export function MicroLecturePlayer({ lecture, editable = false, teacherKey, onTo
 
           {/* Animated Chalkboard Visual Diagram + Formula Focal Box */}
           <div className="rounded-[12px] bg-[#131724] border border-white/10 p-3 md:p-4 flex flex-col items-center justify-center gap-3 transition-all duration-300">
-            <CalculusDiagramSvg topic={lecture.topic} variant="chalkboard" className="max-h-[150px]" />
+            {!lecture.hideMathDiagram && (
+              <CalculusDiagramSvg topic={lecture.topic} variant="chalkboard" className="max-h-[150px]" />
+            )}
             {currentScene.latex && (
               <div className="w-full overflow-x-auto overflow-y-hidden text-center text-white text-sm md:text-base">
                 <MathLatex latex={currentScene.latex} displayMode />

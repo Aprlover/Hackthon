@@ -1367,7 +1367,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
           </>
         )}
       </AnimatedModal>
-      {qrTask && <QrProjectionModal task={qrTask} onClose={() => setQrTask(null)} />}
+      {qrTask && <QrProjectionModal task={qrTask} isDemoSandbox={demoSandbox} onClose={() => setQrTask(null)} />}
     </>
   )
 }
