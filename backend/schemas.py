@@ -365,6 +365,8 @@ class TimeoutEventRequest(BaseModel):
 
 
 class TimeoutEventResponse(BaseModel):
+    battleCompleted: bool = False
+    settlement: Optional[dict[str, Any]] = None
     hpRemaining: int
     combo: int
     resetTimeSec: int

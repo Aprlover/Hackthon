@@ -1564,6 +1564,20 @@ await runTest('全机型 Android WebView 视口与立绘适配守卫：禁止裸
     'GalgameNovelOverlay portraits must clamp both max-h-full and max-w-full')
 })
 
+await runTest('新手引导弹窗：Anime.js 5步交互引导、一键跳转、可重复查看与清理缓存重置', async () => {
+  const tourSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/OnboardingTourModal.tsx'), 'utf8')
+  assert.ok(tourSrc.includes('AnimatedModal') && tourSrc.includes("from 'animejs'") && tourSrc.includes('STEP 05'),
+    'OnboardingTourModal must use AnimatedModal, Anime.js v5 and provide all 5 steps')
+  assert.ok(!/\d+dvh/.test(tourSrc), 'OnboardingTourModal must not use bare dvh units')
+  const wmSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/WorldMapView.tsx'), 'utf8')
+  assert.ok(wmSrc.includes('<OnboardingTourModal') && wmSrc.includes('新手引导 · 5 步快速上手'),
+    'WorldMapView must mount OnboardingTourModal and expose replay button in Profile')
+  const store = await loadTsModule('utils/v5LearningStore.ts')
+  localStorage.setItem('axiom_guide_tour_v1', '1')
+  store.clearLocalLearningCaches()
+  assert.equal(localStorage.getItem('axiom_guide_tour_v1'), null, 'clearLocalLearningCaches must reset onboarding tour flag')
+})
+
 await runTest('移动端 3D 棋盘 WebGL 防黑屏守卫：手机端禁用 EffectComposer、缓存纹理、首帧过渡并监听上下文丢失', () => {
   const boardSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/AxiomBoard3D.tsx'), 'utf8')
   assert.ok(boardSrc.includes('{!isMobile && (') && boardSrc.includes('<EffectComposer multisampling={highQuality ? 4 : 0}>'),

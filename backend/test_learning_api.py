@@ -69,6 +69,25 @@ def check_ai(client):
         assert response.status_code == 429
 
 
+def check_defeat(client):
+    question = dict(tempId="q1", problemType="derivative", stem="求导", exprSympy="x**2")
+    for action in ("submit", "timeout"):
+        game = client.post("/api/battles/start", json=dict(problems=[question], mode="challenge")).json()
+        path = "/api/battles/" + game["battleId"]
+        payload = dict(problemId=game["problems"][0]["problemId"], studentAnswer="123")
+        for hp in reversed(range(game["hp"])):
+            response = client.post(path + "/" + action, json=payload).json()
+            assert response["hpRemaining"] == hp and response["battleCompleted"] == (hp == 0), response
+        assert response["animationEvent"]["type"] == "none"
+        assert not response["settlement"]["triggerFailureComic"]
+        final = client.get(path).json()
+        assert final["status"] == "completed"
+        for op in ("submit", "timeout", "reveal-answer"):
+            assert client.post(path + "/" + op, json=payload).status_code == 409
+        assert client.get(path).json() == final
+        assert sum(q["battleId"] == game["battleId"] for q in client.get("/api/wrong-notebook").json()) == 1
+
+
 def check_review(a, b):
     question = dict(tempId="q1", problemType="definite_integral", stem="计算定积分",
                     exprSympy="3*x**2+2*x", lowerBound="0", upperBound="2")
@@ -112,6 +131,7 @@ if __name__ == "__main__":
                 assert a.post(path, json={}, headers=origin).status_code == 422
                 assert a.post(path, json={}, headers={"Origin": "https://other.invalid"}).status_code == 403
             check_review(a, b)
+            check_defeat(b)
             check_posts(a, b)
             check_ai(a)
     print("Learning API contracts passed")

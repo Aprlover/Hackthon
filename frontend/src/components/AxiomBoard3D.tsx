@@ -44,7 +44,6 @@ interface AxiomBoard3DProps {
   onEntranceStateChange?: (entering: boolean) => void
   onCutsceneComplete?: () => void
   onDemoFinisher?: () => void
-  onDemoComic?: () => void
   onDemoAutoFill?: () => void
 }
 
@@ -2138,15 +2137,6 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
                 className="px-2 py-1 rounded bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/40 text-amber-200 text-[10px] sm:text-[11px] cursor-pointer"
               >
                 裂隙终结
-              </button>
-            )}
-            {props.onDemoComic && (
-              <button
-                type="button"
-                onClick={props.onDemoComic}
-                className="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-[10px] sm:text-[11px] cursor-pointer"
-              >
-                📖 失败漫画
               </button>
             )}
           </div>

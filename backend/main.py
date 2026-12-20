@@ -4,12 +4,11 @@ import json
 import random
 import threading
 import uuid
-from collections import OrderedDict
+from functools import wraps
 from contextlib import asynccontextmanager
-from contextvars import copy_context
 from typing import Any
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -73,34 +72,33 @@ from .vision_service import (
     build_fallback_story,
     build_verified_explanation,
     extract_problems_from_image,
-    generate_failure_comic_pack,
     generate_mistake_diagnosis,
     generate_story_pack,
     recognize_answer_from_image,
     solve_math_from_image,
 )
 
-# In-memory cache for pre-generated story-aware failure comics (keyed by battleId)
-_COMIC_CACHE: OrderedDict[str, FailureComicPack] = OrderedDict()
-_COMIC_LOCK = threading.Lock()
+# Serialize overlapping timer, submit and reveal requests within the game worker.
+_battle_locks = [threading.Lock() for _ in range(128)]
 
 
-def _cache_comic(battle_id: str, pack: FailureComicPack) -> None:
-    # Caller holds _COMIC_LOCK. Keep the number of generated image packs bounded.
-    _COMIC_CACHE[battle_id] = pack
-    _COMIC_CACHE.move_to_end(battle_id)
-    if len(_COMIC_CACHE) > 24:
-        _COMIC_CACHE.popitem(last=False)
+def active_only(fn):
+    @wraps(fn)
+    def locked(battle_id, *args, **kwargs):
+        with _battle_locks[hash(battle_id) % len(_battle_locks)]:
+            battle, _ = load_battle(battle_id)
+            if battle and (battle.hp <= 0 or battle.status == "completed"):
+                raise HTTPException(409, "本局已结算，请到典籍复练。")
+            return fn(battle_id, *args, **kwargs)
+    return locked
 
 
-def _run_comic_generation_job(battle_id: str, missed_topics: list[str]) -> None:
-    battle, _ = load_battle(battle_id)
-    if not battle:
-        return
-    topics = missed_topics or list(dict.fromkeys(p.pieceName for p in battle.problems if p.redMark))
-    pack = generate_failure_comic_pack(battle, topics)
-    with _COMIC_LOCK:
-        _cache_comic(battle_id, pack)
+def defeat_summary(battle):
+    return dict(stars=0, verdict="秩序失守", endingTitle="挑战结束",
+                endingNarrative="本局错题已收入典籍，可重新作答。",
+                maxCombo=battle.maxCombo, triggerFullExecution=False,
+                triggerFailureComic=False, missedTopics=[p.pieceName for p in battle.problems if p.redMark])
+
 
 MOVE_VARIANTS = ["arc_slam", "dash_stop"]
 COUNTER_VARIANTS = ["crimson_pulse", "ground_crack"]
@@ -462,6 +460,7 @@ def api_get_battle(battle_id: str) -> BattleStateResponse:
 
 
 @app.post("/api/battles/{battle_id}/adjust-difficulty", response_model=BattleStateResponse)
+@active_only
 def api_adjust_difficulty(battle_id: str, req: AdjustDifficultyRequest) -> BattleStateResponse:
     battle, meta = load_battle(battle_id)
     if not battle:
@@ -509,7 +508,7 @@ def _finalize_if_complete(battle: BattleStateResponse) -> dict[str, Any] | None:
             stars = 1
             verdict = "秩序失守"
             trigger_full_execution = False
-            trigger_failure_comic = True
+            trigger_failure_comic = False
     else:
         stars = 3 if ending == "restored" else (2 if ending == "assisted" else 1)
         verdict = ending_title
@@ -544,6 +543,7 @@ def _finalize_if_complete(battle: BattleStateResponse) -> dict[str, Any] | None:
 
 
 @app.post("/api/battles/{battle_id}/submit", response_model=SubmitAnswerResponse)
+@active_only
 def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerResponse:
     battle, meta = load_battle(battle_id)
     if not battle:
@@ -632,7 +632,7 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
         battle.hp = max(0, battle.hp - 1)
         battle.combo = 0
         if battle.hp == 0:
-            battle.status = "defeated_continued"
+            battle.status = "completed"
     else:
         battle.combo = 0
 
@@ -653,24 +653,10 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
     counter_variant = _pick_non_repeating(COUNTER_VARIANTS, meta.get("lastCounter"))
     meta["lastCounter"] = counter_variant
     rule_hint = grade["hint"]
-    suspected = generate_mistake_diagnosis(prob.stem, prob.standardAnswer, norm_stu, req.processSummary)
+    suspected = None if battle.hp == 0 else generate_mistake_diagnosis(prob.stem, prob.standardAnswer, norm_stu, req.processSummary)
 
-    # Pre-warm story-aware failure comic in the background if Challenge HP drops to <= 2
     save_battle(battle, meta=meta, attempt=(prob.problemType, False), question=prob.originalNumber,
                 mistake_tag=classroom.mistake_tag(prob.problemType, rule_hint))
-    if battle.mode == "challenge" and battle.hp <= 2 and IMAGE_API_KEY:
-        with _COMIC_LOCK:
-            already = battle.battleId in _COMIC_CACHE
-            if not already:
-                _cache_comic(battle.battleId, generate_failure_comic_pack_placeholder(battle, []))
-        if not already:
-            missed_now = list(dict.fromkeys(p.pieceName for p in battle.problems if p.redMark))
-            threading.Thread(
-                target=copy_context().run,
-                args=(_run_comic_generation_job, battle.battleId, missed_now),
-                daemon=True,
-            ).start()
-
     title_err = (
         f"进攻被「{prob.pieceName}」格挡弹开（思路很接近！）"
         if combat_outcome == "near_miss_blocked"
@@ -688,17 +674,19 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
         redMarkAdded=True,
         nextHint=next_hint,
         tangentPreview=tangent_preview,
-        animationEvent={
+        animationEvent={"type": "none"} if not battle.hp else {
             "type": "black_counter",
             "combatOutcome": combat_outcome,
             "counterVariant": counter_variant,
             "hpRemaining": battle.hp,
         },
-        battleCompleted=False,
+        battleCompleted=battle.hp == 0,
+        settlement=defeat_summary(battle) if not battle.hp else None,
     )
 
 
 @app.post("/api/battles/{battle_id}/timeout", response_model=TimeoutEventResponse)
+@active_only
 def api_timeout_event(battle_id: str, req: TimeoutEventRequest) -> TimeoutEventResponse:
     battle, meta = load_battle(battle_id)
     if not battle:
@@ -714,14 +702,14 @@ def api_timeout_event(battle_id: str, req: TimeoutEventRequest) -> TimeoutEventR
         battle.hp = max(0, battle.hp - 1)
         battle.combo = 0
         if battle.hp == 0:
-            battle.status = "defeated_continued"
+            battle.status = "completed"
 
     prob.hintsUnlocked = min(3, prob.hintsUnlocked + 1)
     unlocked_hint = prob.hints[prob.hintsUnlocked - 1] if prob.hintsUnlocked <= len(prob.hints) else None
     reset_sec = max(60, prob.timeLimitSec // 2)
 
     red_added = False
-    if battle.mode == "challenge" and prob.timeoutCount >= 2:
+    if battle.mode == "challenge" and (prob.timeoutCount >= 2 or not battle.hp):
         prob.redMark = True
         red_added = True
         add_wrong_notebook_entry(
@@ -731,7 +719,7 @@ def api_timeout_event(battle_id: str, req: TimeoutEventRequest) -> TimeoutEventR
             stem=prob.stem,
             expr_sympy=prob.exprSympy,
             standard_display=prob.standardAnswer.standardDisplay,
-            reason="挑战模式超时两次以上",
+            reason="挑战超时失守" if not battle.hp else "挑战模式超时两次以上",
         )
 
     timeout_variant = _pick_non_repeating(TIMEOUT_VARIANTS, meta.get("lastTimeout"))
@@ -741,10 +729,11 @@ def api_timeout_event(battle_id: str, req: TimeoutEventRequest) -> TimeoutEventR
     return TimeoutEventResponse(
         hpRemaining=battle.hp,
         combo=battle.combo,
-        resetTimeSec=reset_sec,
+        resetTimeSec=reset_sec if battle.hp else 0,
+        battleCompleted=not battle.hp, settlement=defeat_summary(battle) if not battle.hp else None,
         unlockedHint=unlocked_hint,
         redMarkAdded=red_added,
-        animationEvent={
+        animationEvent={"type": "none"} if not battle.hp else {
             "type": "black_timeout_strike" if battle.mode == "challenge" else "practice_pace_nudge",
             "combatOutcome": "timeout_overrun",
             "timeoutVariant": timeout_variant,
@@ -754,6 +743,7 @@ def api_timeout_event(battle_id: str, req: TimeoutEventRequest) -> TimeoutEventR
 
 
 @app.post("/api/battles/{battle_id}/reveal-answer")
+@active_only
 def api_reveal_answer(battle_id: str, req: RevealAnswerRequest) -> dict[str, Any]:
     battle, meta = load_battle(battle_id)
     if not battle:
@@ -791,53 +781,21 @@ def api_reveal_answer(battle_id: str, req: RevealAnswerRequest) -> dict[str, Any
 def api_prepare_failure_comic(
     battle_id: str,
     req: FailureComicPrepareRequest,
-    background_tasks: BackgroundTasks,
 ) -> FailureComicPack:
-    """
-    Pre-generate story-aware 4-panel failure comic in advance.
-    If IMAGE_API_KEY is configured, kicks off async GPT/OpenAI image generation immediately
-    and returns current status; otherwise returns instant story-scripted fallback panels.
-    """
+    # Compatibility for installed clients only. No generation, cache or background jobs.
     battle, _ = load_battle(battle_id)
     if not battle:
-        raise HTTPException(status_code=404, detail="对决不存在")
-
-    topics = req.missedTopics or list(dict.fromkeys(p.pieceName for p in battle.problems if p.redMark))
-    with _COMIC_LOCK:
-        cached = _COMIC_CACHE.get(battle_id)
-        if cached and (cached.status == "generating" or not req.forceRegenerate):
-            return cached
-
-    if not IMAGE_API_KEY:
-        pack = generate_failure_comic_pack(battle, topics)
-        with _COMIC_LOCK:
-            _cache_comic(battle_id, pack)
-        return pack
-
-    # Return instant generating placeholder with story captions while GPT generates images in background
-    placeholder = generate_failure_comic_pack_placeholder(battle, topics)
-    with _COMIC_LOCK:
-        cached = _COMIC_CACHE.get(battle_id)
-        if cached and (cached.status == "generating" or not req.forceRegenerate):
-            return cached
-        _cache_comic(battle_id, placeholder)
-    background_tasks.add_task(_run_comic_generation_job, battle_id, topics)
-    return placeholder
-
-
-def generate_failure_comic_pack_placeholder(
-    battle: BattleStateResponse,
-    missed_topics: list[str],
-) -> FailureComicPack:
+        raise HTTPException(404, "对决不存在")
+    missed_topics = req.missedTopics
     from .vision_service import build_failure_comic_spec
 
     episode_title = (battle.storyPack.episodeTitle if battle.storyPack else battle.title) or "阿克西姆秩序之战"
     specs = build_failure_comic_spec(battle, missed_topics)
     return FailureComicPack(
         battleId=battle.battleId,
-        status="generating",
+        status="fallback",
         source="preset_fallback",
-        modelUsed=IMAGE_MODEL,
+        modelUsed="preset_fallback",
         episodeTitle=episode_title,
         panels=[
             {
@@ -856,15 +814,7 @@ def generate_failure_comic_pack_placeholder(
 
 @app.get("/api/battles/{battle_id}/failure-comic", response_model=FailureComicPack)
 def api_get_failure_comic(battle_id: str) -> FailureComicPack:
-    battle, _ = load_battle(battle_id)
-    if not battle:
-        raise HTTPException(status_code=404, detail="对决不存在")
-    with _COMIC_LOCK:
-        cached = _COMIC_CACHE.get(battle_id)
-        if cached:
-            return cached
-    topics = list(dict.fromkeys(p.pieceName for p in battle.problems if p.redMark))
-    return generate_failure_comic_pack(battle, topics)
+    return api_prepare_failure_comic(battle_id, FailureComicPrepareRequest())
 
 
 @app.get("/api/wrong-notebook")

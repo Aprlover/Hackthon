@@ -22,6 +22,7 @@ export default function App() {
     imageModel?: string
   } | null>(null)
   const [activeBattle, setActiveBattle] = useState<BattleState | null>(null)
+  const [openLibrary, setOpenLibrary] = useState(false)
   const [lastExitedBattleId, setLastExitedBattleId] = useState<string | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
   const [offlineDemoMode, setOfflineDemoMode] = useState(false)
@@ -187,6 +188,7 @@ export default function App() {
           key={activeBattle.battleId}
           onPractice={setActiveBattle}
           initialBattle={activeBattle}
+          onLibrary={() => {setOpenLibrary(true); setActiveBattle(null); void refreshData()}}
           onExit={exitActiveBattle}
         />
       </Suspense>
@@ -209,7 +211,8 @@ export default function App() {
         apiHealth={apiHealth}
         lastExitedBattleId={lastExitedBattleId}
         onConsumedBattleEpilogue={() => setLastExitedBattleId(null)}
-        onStartBattle={(b) => setActiveBattle(b)}
+        openLibrary={openLibrary}
+        onStartBattle={(b) => {setOpenLibrary(false); setActiveBattle(b)}}
         onRefreshData={() => void refreshData()}
       />
     </>

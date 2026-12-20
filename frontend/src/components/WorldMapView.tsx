@@ -125,6 +125,7 @@ import { HomeworkUploadModal } from './HomeworkUploadModal'
 
 import { MicroTextbookContent } from './MicroTextbookContent'
 import { MotionCalculusLabModal } from './MotionCalculusLabModal'
+import { OnboardingTourModal, hasSeenOnboardingTour } from './OnboardingTourModal'
 import { PrologueInvitationModal } from './PrologueInvitationModal'
 import { RubberBandViewport } from './RubberBandViewport'
 import { ShatteredContinentMap } from './ShatteredContinentMap'
@@ -154,6 +155,7 @@ interface Props {
   worlds: WorldInfo[]
   presets: PresetSummary[]
   profile: ProfileSummary | null
+  openLibrary?: boolean
   wrongNotebook: WrongNotebookItem[]
   apiHealth?: {
     visionConfigured: boolean
@@ -190,6 +192,7 @@ const TAB_META: { id: MainTab; label: string; headerTitle: string; icon: typeof 
 ]
 
 export function WorldMapView({
+  openLibrary,
   worlds: _worlds,
   presets,
   profile,
@@ -203,12 +206,19 @@ export function WorldMapView({
   void _worlds
   const { theme, toggleTheme } = useAppTheme()
   const isDark = theme === 'dark'
-  const [activeTab, setActiveTab] = useState<MainTab>('map')
+  const [activeTab, setActiveTab] = useState<MainTab>(openLibrary ? 'library' : 'map')
+  useEffect(() => {
+    if (openLibrary) {
+      setActiveTab('library')
+      setLibrarySub('mistakes')
+    }
+  }, [openLibrary])
   const [mapViewLevel, setMapViewLevel] = useState<MapViewLevel>('atlas')
   const [activeWorldId, setActiveWorldId] = useState<string>('axiom')
   const [librarySub, setLibrarySub] = useState<LibrarySubTab>('mistakes')
   const [profileSub, setProfileSub] = useState<ProfileSubTab>('overview')
   const [showPrologueInvite, setShowPrologueInvite] = useState(false)
+  const [showOnboardingTour, setShowOnboardingTour] = useState(false)
   const [mistakeFilter, setMistakeFilter] = useState<'active' | 'cleared'>('active')
   const [textbookTopic, setTextbookTopic] = useState<ProblemType>('derivative')
   const tabViewportRef = useRef<HTMLDivElement | null>(null)
@@ -506,6 +516,7 @@ export function WorldMapView({
     !!schoolNode ||
     !subjectPrefs.hasCompletedOnboarding ||
     showPrologueInvite ||
+    showOnboardingTour ||
     showSubjectEditor ||
     showUpload ||
     showWorkshop ||
@@ -2347,6 +2358,24 @@ export function WorldMapView({
                   <ChevronRight className="w-4 h-4 ui-text-muted shrink-0" />
                 </button>
 
+                {/* Interactive 5-Step Guided Tour Replay */}
+                <button
+                  type="button"
+                  onClick={() => setShowOnboardingTour(true)}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Compass className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold ui-text-primary">新手引导 · 5 步快速上手</div>
+                      <div className="text-[11px] ui-text-muted truncate">
+                        重温裂陆地图、全题型拍题、错题复练与游戏工坊核心用法
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 ui-text-muted shrink-0" />
+                </button>
+
                 {/* Compliance, Prototype Scope & Open-Source Licenses */}
                 <button
                   type="button"
@@ -2964,6 +2993,24 @@ export function WorldMapView({
             setActiveTab('map')
             setMapViewLevel('atlas')
             setCacheVersion((v) => v + 1)
+            if (!hasSeenOnboardingTour()) {
+              setShowOnboardingTour(true)
+            }
+          }}
+        />
+      )}
+
+      {showOnboardingTour && (
+        <OnboardingTourModal
+          onClose={() => setShowOnboardingTour(false)}
+          onQuickJump={(target) => {
+            if (target === 'upload') setShowUpload(true)
+            else if (target === 'library') {
+              setActiveTab('library')
+              setLibrarySub('mistakes')
+              onRefreshData()
+            } else if (target === 'forge') setShowWorkshop(true)
+            else if (target === 'teacher') setShowTeacher(true)
           }}
         />
       )}

@@ -1,3 +1,4 @@
+import { ShieldAlert } from 'lucide-react'
 import { MasteryPanel } from './MasteryPanel'
 import { recordEvidence } from '../utils/mastery'
 import {
@@ -14,7 +15,6 @@ import {
   HelpCircle,
   Pause,
   Play,
-  ShieldAlert,
   Sparkles,
   Swords,
   Trophy,
@@ -27,7 +27,6 @@ import { AXIOM_CAMPAIGN_ACTS, buildActCutscene, buildWorldBossCutscene, type Cut
 import type {
   AnimationEvent,
   BattleState,
-  FailureComicPack,
   SettlementData,
   SpeedMode,
   StoryPack,
@@ -46,7 +45,6 @@ import type { HeroMood, InGameDialogueData, RivalMood } from './AnimeDialogueBox
 import { AnimatedModal } from './AnimatedModal'
 import { AxiomBoard3D } from './AxiomBoard3D'
 import { ExecutionFinisher } from './ExecutionFinisher'
-import { FailureComicModal } from './FailureComicModal'
 import { FormulaKeyboard } from './FormulaKeyboard'
 import { ProblemFolio } from './ProblemFolio'
 import { MathLatex } from './MathLatex'
@@ -55,9 +53,18 @@ import { RubberBandViewport } from './RubberBandViewport'
 import { StoryCutsceneOverlay } from './StoryCutsceneOverlay'
 import { TangentCalibrator } from './TangentCalibrator'
 
+function MathFeedback({ text }: { text: string }) {
+  return <>{text.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/g).map((part,i) => {
+    if (i % 2 === 0) return part
+    const n = part.startsWith('$') && !part.startsWith('$$') ? 1 : 2
+    return <MathLatex key={i} latex={part.slice(n,-n).trim()} className="inline-block max-w-full overflow-x-auto align-middle"/>
+  })}</>
+}
+
 interface Props {
   initialBattle: BattleState
   onPractice: (battle: BattleState) => void
+  onLibrary: () => void
   onExit: () => void
 }
 
@@ -68,11 +75,10 @@ function campaignHeroLine(topic: string, index: number): string | null {
   return act.heroOpenings[index % act.heroOpenings.length]
 }
 
-export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
+export function BattleArenaView({ initialBattle, onExit, onPractice, onLibrary }: Props) {
   const helped = useRef(new Set<string>())
   const [battle, setBattle] = useState<BattleState>(initialBattle)
   const [story, setStory] = useState<StoryPack | null>(initialBattle.storyPack || null)
-  const [comicPack, setComicPack] = useState<FailureComicPack | null>(null)
   const [answerInput, setAnswerInput] = useState('')
   const [processSummary, setProcessSummary] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -136,6 +142,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
   } | null>(null)
   const [revealedInfo, setRevealedInfo] = useState<{ display: string; explanation: string; notice: string } | null>(null)
 
+  const [lastError, setLastError] = useState("")
   const [settlement, setSettlement] = useState<SettlementData | null>(null)
   const [battleMistakes, setBattleMistakes] = useState<Array<{
     problemId: string
@@ -147,14 +154,12 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
   }>>([])
   const [copiedSummary, setCopiedSummary] = useState(false)
   const [showFinisher, setShowFinisher] = useState(false)
-  const [showFailureComic, setShowFailureComic] = useState(false)
 
   // Deferred advance refs: keep CURRENT problem & green tangent & defeated enemy visible until 3D capture completes!
   const pendingBattleRef = useRef<BattleState | null>(null)
   const pendingSettlementRef = useRef<SettlementData | null>(null)
   const submitLockRef = useRef(false)
   const timeoutInFlightRef = useRef(false)
-  const comicPreparedRef = useRef(false)
   const problemCardRef = useRef<HTMLDivElement | null>(null)
   const feedbackDesktopRef = useRef<HTMLDivElement | null>(null)
 
@@ -173,7 +178,6 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
     return animateFeedbackPop(feedbackDesktopRef.current, feedbackBanner.kind)
   }, [feedbackBanner])
 
-  // Async Story Director + early Failure Comic pre-warming for Challenge Mode
   useEffect(() => {
     let active = true
     api
@@ -181,16 +185,6 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
       .then((sp) => {
         if (!active) return
         setStory(sp)
-        // Pre-prepare story-aware failure comic in advance so GPT image generation finishes before 0 HP!
-        if (initialBattle.mode === 'challenge' && !comicPreparedRef.current) {
-          comicPreparedRef.current = true
-          api
-            .prepareFailureComic(initialBattle.battleId)
-            .then((pack) => {
-              if (active) setComicPack(pack)
-            })
-            .catch(() => {})
-        }
       })
       .catch(() => {
         // Silent fallback: already initialized with preset_fallback story
@@ -228,18 +222,26 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
     ) {
       return
     }
+    if (battle.hp <= 0) return
     const timer = window.setInterval(() => {
       setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0))
     }, 1000)
     return () => clearInterval(timer)
-  }, [paused, showFinisher, showTextbook, showIntroCutscene, enteringScene, submitting, recognizingPhoto, animatingAdvance, settlement, currentProb?.problemId])
+  }, [battle.hp, paused, showFinisher, showTextbook, showIntroCutscene, enteringScene, submitting, recognizingPhoto, animatingAdvance, settlement, currentProb?.problemId])
 
   const handleTimeout = useCallback(async () => {
-    if (!currentProb || settlement || timeoutInFlightRef.current) return
+    if (battle.hp <= 0 || submitLockRef.current || !currentProb || settlement || timeoutInFlightRef.current) return
     helped.current.add(currentProb.problemId)
     timeoutInFlightRef.current = true
     try {
       const res = await api.reportTimeout(battle.battleId, currentProb.problemId)
+      if (res.hpRemaining <= 0) {
+        setBattle(prev => ({ ...prev, hp: 0, combo: 0, problems: prev.problems.map(p =>
+          p.problemId === currentProb.problemId ? { ...p, redMark: true } : p) }))
+        setLastError('本题超时，请先梳理解题步骤。')
+        recordEvidence(currentProb, false, true, '', initialBattle.practiceFocus)
+        return
+      }
       const fresh = await api.getBattle(battle.battleId)
       setBattle(fresh)
       setTimeLeft(res.resetTimeSec)
@@ -264,7 +266,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
     } finally {
       timeoutInFlightRef.current = false
     }
-  }, [battle.battleId, battle.mode, currentProb, settlement])
+  }, [battle.battleId, battle.mode, battle.hp, currentProb, settlement])
 
   // Trigger timeout cleanly when timeLeft reaches 0
   useEffect(() => {
@@ -329,19 +331,12 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
       }
       if (nextSettlement.triggerFullExecution) {
         setShowFinisher(true)
-      } else if (nextSettlement.triggerFailureComic) {
-        // Refresh pre-generated comic with exact missedTopics before opening
-        api
-          .prepareFailureComic(battle.battleId, nextSettlement.missedTopics)
-          .then((pack) => setComicPack(pack))
-          .catch(() => {})
-          .finally(() => setShowFailureComic(true))
       }
     }
   }, [battle, initialBattle.isWorldBoss, initialBattle.worldBossCode])
 
   const handleSubmit = async () => {
-    if (!currentProb || !answerInput.trim() || submitting || animatingAdvance || submitLockRef.current) return
+    if (battle.hp <= 0 || settlement || timeoutInFlightRef.current || !currentProb || !answerInput.trim() || submitting || animatingAdvance || submitLockRef.current) return
     submitLockRef.current = true
     setSubmitting(true)
     try {
@@ -351,6 +346,13 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
         processSummary,
         inputSource: processSummary ? 'photo_confirmed' : 'formula_keyboard',
       })
+      if (res.hpRemaining <= 0) {
+        setBattle(prev => ({ ...prev, hp: 0, combo: 0, problems: prev.problems.map(p =>
+          p.problemId === currentProb.problemId ? { ...p, redMark: true } : p) }))
+        setLastError(res.ruleMistakeHint || res.feedbackDetail)
+        recordEvidence(currentProb, false, true, '', initialBattle.practiceFocus)
+        return
+      }
       const fresh = await api.getBattle(battle.battleId)
 
       if (res.tangentPreview) {
@@ -430,14 +432,6 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
         setBattle(fresh)
         setAnimEvent(res.animationEvent)
         setEventNonce((n) => n + 1)
-        // If Challenge HP is getting low, refresh pre-generated story failure comic with real missed topics!
-        if (fresh.mode === 'challenge' && fresh.hp <= 2) {
-          const missed = Array.from(new Set(fresh.problems.filter((p) => p.redMark).map((p) => p.pieceName)))
-          api
-            .prepareFailureComic(fresh.battleId, missed)
-            .then((pack) => setComicPack(pack))
-            .catch(() => {})
-        }
       }
     } catch (e) {
       setFeedbackBanner({
@@ -596,6 +590,23 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                 : { label: '定积分', color: '#a855f7' }
     : { label: '微积分', color: '#22d3ee' }
 
+  if (battle.hp <= 0) {
+    const missed = battle.problems.filter(p => p.redMark || p.wrongAttempts || p.viewedAnswer)
+    return <main className="h-full overflow-y-auto ui-text-primary px-5" style={{paddingTop:'calc(32px + env(safe-area-inset-top))',paddingBottom:'calc(32px + env(safe-area-inset-bottom))'}}>
+      <section className="mx-auto max-w-lg space-y-4">
+        <p className="text-xs tracking-widest ui-text-secondary">秩序水晶耗尽 · 本局结算</p>
+        <h1 className="text-2xl font-bold">挑战结束</h1>
+        <p>已解 {battle.problems.filter(p=>p.status==='solved').length} / {battle.totalProblems} 题 · {missed.length} 道错题收入典籍</p>
+        {missed.map(p => <article key={p.problemId} className="p-4 rounded-2xl ui-surface space-y-2 text-sm">
+          <strong>第 {battle.problems.indexOf(p)+1} 题 · {p.pieceName}</strong>
+          <div className="formula-stage overflow-x-auto text-base"><MathLatex displayMode latex={p.standardAnswer.exprLatex}/></div>
+          <MathFeedback text={(p.problemId === currentProb?.problemId && lastError) || battleMistakes.find(m=>m.problemId===p.problemId)?.reason || p.hints[0] || '请重新独立作答'}/>
+        </article>)}
+        <button className="w-full rounded-xl bg-teal-700 text-white font-bold p-3" onClick={onLibrary}>前往典籍复练</button>
+        <button className="w-full p-3 ui-elevated rounded-xl" onClick={onExit}>返回地图</button>
+      </section>
+    </main>
+  }
   return (
     <RubberBandViewport>
       <div className="force-dark relative min-h-full w-full overflow-x-hidden">
@@ -795,21 +806,6 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
               onCutsceneComplete={handleCutsceneComplete}
               onDemoAutoFill={!settlement && !initialBattle.isWorldBoss && !initialBattle.practiceFocus ? handleDemoAutoFill : undefined}
               onDemoFinisher={() => setShowFinisher(true)}
-              onDemoComic={() => {
-                const missed = Array.from(
-                  new Set(
-                    battle.problems
-                      .filter((p) => p.redMark)
-                      .map((p) => p.pieceName)
-                      .concat(currentProb ? [currentProb.pieceName] : []),
-                  ),
-                )
-                api
-                  .prepareFailureComic(battle.battleId, missed.slice(0, 2))
-                  .then((pack) => setComicPack(pack))
-                  .catch(() => {})
-                  .finally(() => setShowFailureComic(true))
-              }}
             />
           )}
         </div>
@@ -975,7 +971,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
             )}
             <ProblemFolio
               domain={arenaDomain}
-              stem={formatHumanMathText(currentProb.stem)}
+              stem={currentProb.problemType === 'definite_integral' && /∫|\\int/.test(currentProb.stem) ? '计算定积分' : formatHumanMathText(currentProb.stem).replace(/\$/g,'')}
               directive={compactInstruction}
             >
               <div className="formula-stage">
@@ -1024,7 +1020,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                       : { background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }
                 }
               >
-                <span className="truncate">{feedbackBanner.title} · {feedbackBanner.detail}</span>
+                <span className="truncate">{feedbackBanner.title} · <MathFeedback text={feedbackBanner.detail}/></span>
                 <span className="shrink-0 underline">详情</span>
               </button>
             )}
@@ -1055,17 +1051,17 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                 }
               >
                 <div className="font-semibold">{feedbackBanner.title}</div>
-                <div className="ui-text-primary">{feedbackBanner.detail}</div>
+                <div className="ui-text-primary"><MathFeedback text={feedbackBanner.detail}/></div>
                 {feedbackBanner.ruleHint && (
                   <div className="pt-1.5 border-t border-[var(--border-subtle)] ui-text-primary">
                     <span className="font-semibold" style={{ color: 'var(--semantic-warn)' }}>SymPy 规则错因：</span>
-                    {feedbackBanner.ruleHint}
+                    <MathFeedback text={feedbackBanner.ruleHint}/>
                   </div>
                 )}
                 {feedbackBanner.aiMistake && (
                   <div className="pt-1 border-t border-[var(--border-subtle)] ui-text-secondary">
                     <span className="font-semibold" style={{ color: 'var(--accent)' }}>AI 错因推测（未验算）：</span>
-                    {feedbackBanner.aiMistake}
+                    <MathFeedback text={feedbackBanner.aiMistake}/>
                   </div>
                 )}
               </div>
@@ -1136,7 +1132,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                     className="px-3 py-2 rounded-[9px] text-xs ui-text-primary"
                     style={{ background: 'var(--semantic-warn-soft)' }}
                   >
-                    {formatHumanMathText(h)}
+                    <MathFeedback text={formatHumanMathText(h)}/>
                   </div>
                 ))}
               </div>
@@ -1151,7 +1147,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                   </span>
                 </div>
                 <pre className="whitespace-pre-wrap font-sans ui-text-primary leading-relaxed">
-                  {formatHumanMathText(revealedInfo.explanation)}
+                  <MathFeedback text={formatHumanMathText(revealedInfo.explanation)}/>
                 </pre>
                 <div className="text-[11px] ui-text-muted">{revealedInfo.notice}</div>
               </div>
@@ -1198,15 +1194,6 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                       className="px-3 py-2 rounded-[9px] ui-surface-interactive ui-text-primary text-xs font-medium flex items-center gap-1.5 cursor-pointer"
                     >
                       <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--semantic-warn)' }} /> 重放处决
-                    </button>
-                  )}
-                  {settlement.triggerFailureComic && (
-                    <button
-                      type="button"
-                      onClick={() => setShowFailureComic(true)}
-                      className="px-3 py-2 rounded-[9px] ui-surface-interactive ui-text-primary text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <ShieldAlert className="w-3.5 h-3.5" style={{ color: 'var(--semantic-err)' }} /> 重看漫画
                     </button>
                   )}
                   <button
@@ -1362,7 +1349,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                             </span>
                           </div>
                           <div className="text-[11px] leading-relaxed ui-text-primary">
-                            <strong>错因定位：</strong>{item.reasons.join('；')}
+                            <strong>错因定位：</strong><MathFeedback text={item.reasons.join('；')}/>
                           </div>
                         </div>
                       ))}
@@ -1398,7 +1385,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                     </summary>
                     <div className="mt-2.5 pt-2.5 border-t border-[var(--border-subtle)] space-y-1.5">
                       <pre className="whitespace-pre-wrap font-sans ui-text-secondary leading-relaxed">
-                        {formatHumanMathText(p.aiExplanation)}
+                        <MathFeedback text={formatHumanMathText(p.aiExplanation)}/>
                       </pre>
                       <div className="text-[11px] ui-text-muted">{p.explanationNotice}</div>
                     </div>
@@ -1458,17 +1445,17 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                       }
                     >
                       <div className="font-semibold">{feedbackBanner.title}</div>
-                      <div className="ui-text-primary">{feedbackBanner.detail}</div>
+                      <div className="ui-text-primary"><MathFeedback text={feedbackBanner.detail}/></div>
                       {feedbackBanner.ruleHint && (
                         <div className="pt-1.5 border-t border-[var(--border-subtle)] ui-text-primary">
                           <span className="font-semibold" style={{ color: 'var(--semantic-warn)' }}>SymPy 规则错因：</span>
-                          {feedbackBanner.ruleHint}
+                          <MathFeedback text={feedbackBanner.ruleHint}/>
                         </div>
                       )}
                       {feedbackBanner.aiMistake && (
                         <div className="pt-1 border-t border-[var(--border-subtle)] ui-text-secondary">
                           <span className="font-semibold" style={{ color: 'var(--accent)' }}>AI 错因推测（未验算）：</span>
-                          {feedbackBanner.aiMistake}
+                          <MathFeedback text={feedbackBanner.aiMistake}/>
                         </div>
                       )}
                     </div>
@@ -1506,7 +1493,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                           className="px-3 py-2 rounded-[9px] ui-text-primary"
                           style={{ background: 'var(--semantic-warn-soft)' }}
                         >
-                          {formatHumanMathText(h)}
+                          <MathFeedback text={formatHumanMathText(h)}/>
                         </div>
                       ))}
                     </div>
@@ -1535,7 +1522,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                         </span>
                       </div>
                       <pre className="whitespace-pre-wrap font-sans ui-text-primary leading-relaxed">
-                        {formatHumanMathText(revealedInfo.explanation)}
+                        <MathFeedback text={formatHumanMathText(revealedInfo.explanation)}/>
                       </pre>
                       <div className="text-[11px] ui-text-muted">{revealedInfo.notice}</div>
                     </div>
@@ -1580,19 +1567,6 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
           />
         )}
 
-        {/* 4-Panel Story-Aware Click-to-Advance Failure Comic */}
-        {showFailureComic && (
-          <FailureComicModal
-            battleId={battle.battleId}
-            episodeTitle={story?.episodeTitle || battle.title}
-            missedTopics={
-              settlement?.missedTopics ||
-              Array.from(new Set(battle.problems.filter((p) => p.redMark).map((p) => p.pieceName)))
-            }
-            initialComicPack={comicPack}
-            onDone={() => setShowFailureComic(false)}
-          />
-        )}
         {/* Micro-Textbook & Dual-Channel Micro-Lecture First-Aid Modal */}
         {showTextbook && (
           <MicroTextbookModal

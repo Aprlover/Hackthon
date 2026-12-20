@@ -5,7 +5,6 @@ import type {
   ExtractedProblemInput,
   ExtractImageResponse,
   ExtractNotesResponse,
-  FailureComicPack,
   MicroLectureItem,
   PresetSummary,
   ProblemType,
@@ -246,17 +245,6 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ problemId }),
     }),
-
-  prepareFailureComic: (battleId: string, missedTopics: string[] = [], forceRegenerate = false) =>
-    req<FailureComicPack>(`/api/battles/${battleId}/failure-comic/prepare`, {
-      method: 'POST',
-      body: JSON.stringify({ missedTopics, forceRegenerate }),
-    }),
-
-  getFailureComic: (battleId: string) =>
-    req<FailureComicPack>(`/api/battles/${battleId}/failure-comic`),
-
-  // ===== v3.6 Classroom & Teaching Media Live Backend APIs =====
 
   getTeacherAnalytics: async (includeDemoClass = false, teacherKey?: string): Promise<TeacherAnalytics> => {
     const qs = includeDemoClass ? '?includeDemoClass=true' : ''
