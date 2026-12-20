@@ -244,25 +244,39 @@ public class AppUpdaterPlugin extends Plugin {
              FileOutputStream fos = new FileOutputStream(outFile)) {
             byte[] buf = new byte[65536];
             long downloaded = 0;
+            long windowStartBytes = 0;
+            long windowStartMs = System.currentTimeMillis();
             long lastNotify = 0;
-            long startMs = System.currentTimeMillis();
+            long smoothedSpeedBps = 0;
             int read;
 
             while ((read = in.read(buf)) != -1) {
                 fos.write(buf, 0, read);
                 downloaded += read;
                 long now = System.currentTimeMillis();
-                if (now - lastNotify >= 180) {
+                if (now - lastNotify >= 350) {
+                    long windowMs = Math.max(1L, now - windowStartMs);
+                    long instSpeedBps = ((downloaded - windowStartBytes) * 1000L) / windowMs;
+                    smoothedSpeedBps = smoothedSpeedBps == 0
+                        ? instSpeedBps
+                        : (smoothedSpeedBps * 3L + instSpeedBps * 7L) / 10L;
+                    if (now - windowStartMs >= 800) {
+                        windowStartBytes = downloaded;
+                        windowStartMs = now;
+                    }
                     lastNotify = now;
-                    long elapsedMs = Math.max(1L, now - startMs);
-                    long speedBps = (downloaded * 1000L) / elapsedMs;
-                    emitProgress(downloaded, totalBytes, sourceHost, speedBps);
+                    emitProgress(downloaded, totalBytes, sourceHost, smoothedSpeedBps);
                 }
             }
             fos.flush();
-            long elapsedMs = Math.max(1L, System.currentTimeMillis() - startMs);
-            long speedBps = (downloaded * 1000L) / elapsedMs;
-            emitProgress(downloaded, totalBytes > 0 ? totalBytes : downloaded, sourceHost, speedBps);
+            long totalWindowMs = Math.max(1L, System.currentTimeMillis() - windowStartMs);
+            long finalSpeedBps = ((downloaded - windowStartBytes) * 1000L) / totalWindowMs;
+            emitProgress(
+                downloaded,
+                totalBytes > 0 ? totalBytes : downloaded,
+                sourceHost,
+                finalSpeedBps > 0 ? finalSpeedBps : smoothedSpeedBps
+            );
         } finally {
             conn.disconnect();
         }

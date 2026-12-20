@@ -15,6 +15,14 @@ function formatMB(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+function formatSpeed(bytesPerSec?: number): string {
+  if (!bytesPerSec || bytesPerSec <= 0) return ''
+  if (bytesPerSec < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`
+  }
+  return `${(bytesPerSec / (1024 * 1024)).toFixed(2)} MB/s`
+}
+
 export function AppUpdateBanner() {
   const [visible, setVisible] = useState(false)
   const [minimized, setMinimized] = useState(false)
@@ -111,7 +119,8 @@ export function AppUpdateBanner() {
     try {
       const outcome = await startInAppApkUpdate(result.remote, (ev) => {
         setProgress(ev)
-        const speedText = ev.speedBps && ev.speedBps > 0 ? ` · ${formatMB(ev.speedBps)}/s` : ''
+        const formattedSpeed = formatSpeed(ev.speedBps)
+        const speedText = formattedSpeed ? ` · ${formattedSpeed}` : ''
         const sourceText = ev.sourceHost ? ` [${ev.sourceHost}]` : ''
         if (ev.percent >= 0) {
           setStatusMsg(
