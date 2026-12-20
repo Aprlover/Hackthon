@@ -588,9 +588,12 @@ export function CanvasDslPlayer({ game, onFinish, onCaptureReady }: Props) {
             } else {
               const tk = terminalTasks[termIdxRef.current]
               const picked = termPickedRef.current
-              const blink = Math.floor(now / 480) % 2 === 0 ? '▌' : ''
-              const slotText = picked ? picked.code : `____${blink}`
-              const fullCode = tk.codeTemplate.replace('____', slotText)
+              const blankIdx = tk.codeTemplate.indexOf('____')
+              const slotText = picked ? picked.code : '_____'
+              const fullCode =
+                blankIdx >= 0
+                  ? `${tk.codeTemplate.slice(0, blankIdx)}${slotText}${tk.codeTemplate.slice(blankIdx + 4)}`
+                  : tk.codeTemplate
 
               // Code Line Display Box
               ctx.fillStyle = 'rgba(15, 23, 42, 0.95)'
@@ -601,13 +604,25 @@ export function CanvasDslPlayer({ game, onFinish, onCaptureReady }: Props) {
               ctx.fill()
               ctx.stroke()
 
+              const codeX = padX + 44
+              const maxCodeW = boxW - 60
               ctx.fillStyle = '#34d399'
               ctx.font = '800 11px ui-monospace, monospace'
               ctx.textAlign = 'left'
               ctx.fillText('>>>', padX + 18, topY + 51)
               ctx.fillStyle = picked ? (picked.isCorrect ? '#6ee7b7' : '#fda4af') : '#67e8f9'
               ctx.font = '700 11px ui-monospace, monospace'
-              ctx.fillText(fullCode, padX + 44, topY + 51, boxW - 60)
+              ctx.fillText(fullCode, codeX, topY + 51, maxCodeW)
+
+              // Draw blinking caret as a fixed overlay block inside the static slot so ')' NEVER shifts left/right!
+              if (!picked && blankIdx >= 0 && Math.floor(now / 480) % 2 === 0) {
+                const fullW = ctx.measureText(fullCode).width
+                const scaleX = fullW > maxCodeW && fullW > 0 ? maxCodeW / fullW : 1
+                const prefixBeforeCaret = `${tk.codeTemplate.slice(0, blankIdx)}____`
+                const caretX = codeX + ctx.measureText(prefixBeforeCaret).width * scaleX
+                ctx.fillStyle = '#67e8f9'
+                ctx.fillRect(caretX, topY + 40, Math.max(2.5, 5.5 * scaleX), 13)
+              }
 
               // Expected Output Row
               const expY = topY + 74

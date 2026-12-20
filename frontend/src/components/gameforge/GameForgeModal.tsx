@@ -126,6 +126,10 @@ export function GameForgeModal({
   const [newRuleLeft, setNewRuleLeft] = useState('')
   const [newRuleRight, setNewRuleRight] = useState('')
   const [newRuleWinner, setNewRuleWinner] = useState<'left' | 'right'>('left')
+  const [newTermTemplate, setNewTermTemplate] = useState('')
+  const [newTermExpected, setNewTermExpected] = useState('')
+  const [newTermCorrectCode, setNewTermCorrectCode] = useState('')
+  const [newTermWrongCode, setNewTermWrongCode] = useState('')
   const sandboxIframeRef = useRef<HTMLIFrameElement | null>(null)
   const captureCanvasFnRef = useRef<(() => string | null) | null>(null)
   const publishCoverFileRef = useRef<HTMLInputElement | null>(null)
@@ -272,10 +276,10 @@ export function GameForgeModal({
     }
   }
 
-  const handleIterateGame = async () => {
-    if (!activeGame || !tweakInput.trim()) return
-    const prompt = tweakInput.trim()
-    setTweakInput('')
+  const handleIterateGame = async (overridePrompt?: string) => {
+    const prompt = (overridePrompt ?? tweakInput).trim()
+    if (!activeGame || !prompt) return
+    if (!overridePrompt) setTweakInput('')
     if (engineView === 'ai_html5') {
       await handleSwitchToHtml5Engine(prompt)
       return
@@ -287,10 +291,83 @@ export function GameForgeModal({
       saveForgedGame(next)
       setLibrary(loadForgedGames())
       gameSfx.playStepClear()
-      showToast(`已根据「${truncateCleanly(prompt, 16) || '最新微调'}」实时迭代 Canvas 游戏规则！`)
+      showToast(`已根据「${truncateCleanly(prompt, 16) || '最新微调'}」实时修改游戏规则！`)
     } finally {
       setCompilingDsl(false)
     }
+  }
+
+  const handleBackToEdit = (targetStep: 1 | 2) => {
+    if (activeGame) {
+      setTopicPrompt(activeGame.topicPrompt || topicPrompt)
+      setWorldId(activeGame.worldId || worldId)
+      setTemplateId(activeGame.templateId || templateId)
+      setArtStyle(activeGame.artStyle || artStyle)
+      setDifficulty(activeGame.difficulty || difficulty)
+    }
+    setShowPublishCard(false)
+    setStep(targetStep)
+  }
+
+  const handleCycleMechanic = async () => {
+    if (!activeGame) return
+    const order: GameMechanicId[] = ['terminal_lab', 'order_duel', 'param_balance', 'forensics_scan', 'sop_sim']
+    const curIdx = order.indexOf(activeGame.templateId)
+    const nextMech = order[(curIdx + 1) % order.length]
+    setTemplateId(nextMech)
+    await handleCompileGame({
+      prompt: activeGame.topicPrompt,
+      worldId: activeGame.worldId,
+      templateId: nextMech,
+    })
+  }
+
+  const handleAddCustomTerminalTask = () => {
+    if (!activeGame || !newTermTemplate.trim() || !newTermExpected.trim() || !newTermCorrectCode.trim()) return
+    const tpl = newTermTemplate.includes('____') ? newTermTemplate.trim() : `${newTermTemplate.trim()}(____)`
+    const wrongCode = newTermWrongCode.trim() || '"错误参数"'
+    const nextTask = {
+      missionTitle: `创作者自定义实操：输出 ${newTermExpected.trim()}`,
+      codeTemplate: tpl,
+      expectedOutput: newTermExpected.trim(),
+      options: [
+        {
+          code: newTermCorrectCode.trim(),
+          actualOutput: newTermExpected.trim(),
+          isCorrect: true,
+          explanation: '与你设定的期望输出完全一致！',
+        },
+        {
+          code: wrongCode,
+          actualOutput: '(输出不匹配)',
+          isCorrect: false,
+          explanation: '该干扰项无法得到目标输出，请再核对参数语法。',
+        },
+      ],
+    }
+    const next: ForgedGameItem = {
+      ...activeGame,
+      templateId: 'terminal_lab',
+      isOfflineUnmatched: false,
+      dslSource: 'custom_manual',
+      htmlCode: undefined,
+      dslSpec: {
+        ...activeGame.dslSpec,
+        terminalTasks: [...(activeGame.dslSpec.terminalTasks || []), nextTask],
+      },
+      iterationHistory: [
+        ...activeGame.iterationHistory,
+        `手动新增终端实操题：${truncateCleanly(newTermExpected.trim(), 18) || '自定义代码'}`,
+      ],
+    }
+    setActiveGame(next)
+    saveForgedGame(next)
+    setLibrary(loadForgedGames())
+    setNewTermTemplate('')
+    setNewTermExpected('')
+    setNewTermCorrectCode('')
+    setNewTermWrongCode('')
+    showToast('已将自定义代码实操题写入当前游戏！')
   }
 
   const handleSaveByoKeyInline = async () => {
@@ -977,17 +1054,46 @@ export function GameForgeModal({
                     </div>
                   </div>
 
-                  <div className="text-[11px] flex items-center gap-1.5 text-cyan-100">
-                    <span className="inline-block rounded-full bg-current size-1.5" />
-                    {engineView === 'ai_html5'
-                      ? activeGame.htmlSource === 'backend_ai' ? '服务端 AI · HTML5'
-                        : activeGame.htmlSource === 'byo_ai' ? '自配模型 · HTML5'
-                        : activeGame.htmlSource === 'local_synth' ? '本地规则合成 · HTML5' : '导入的 HTML5'
-                      : activeGame.isOfflineUnmatched ? '缺少可用规则'
-                        : activeGame.dslSource === 'backend_ai' ? '服务端 AI · 规则生成'
-                        : activeGame.dslSource === 'byo_ai' ? '自配模型 · 规则生成'
-                        : activeGame.dslSource === 'builtin_pack' ? '内置题库 · 离线可玩'
-                        : activeGame.dslSource === 'custom_manual' ? '手动录入' : '导入的规则'}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] flex items-center gap-1.5 text-cyan-100">
+                      <span className="inline-block rounded-full bg-current size-1.5" />
+                      {engineView === 'ai_html5'
+                        ? activeGame.htmlSource === 'backend_ai' ? '服务端 AI · HTML5'
+                          : activeGame.htmlSource === 'byo_ai' ? '自配模型 · HTML5'
+                          : activeGame.htmlSource === 'local_synth' ? '本地规则合成 · HTML5' : '导入的 HTML5'
+                        : activeGame.isOfflineUnmatched ? '缺少可用规则'
+                          : activeGame.dslSource === 'backend_ai' ? '服务端 AI · 规则生成'
+                          : activeGame.dslSource === 'byo_ai' ? '自配模型 · 规则生成'
+                          : activeGame.dslSource === 'builtin_pack' ? '内置题库 · 离线可玩'
+                          : activeGame.dslSource === 'custom_manual' ? '手动录入' : '导入的规则'}
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        disabled={compilingDsl || buildingHtml5}
+                        onClick={() => handleBackToEdit(1)}
+                        className="px-2 py-1 rounded-[7px] bg-white/8 hover:bg-white/15 border border-white/12 text-[10.5px] font-semibold text-slate-200 cursor-pointer transition disabled:opacity-45"
+                      >
+                        改主题
+                      </button>
+                      <button
+                        type="button"
+                        disabled={compilingDsl || buildingHtml5}
+                        onClick={() => handleBackToEdit(2)}
+                        className="px-2 py-1 rounded-[7px] bg-white/8 hover:bg-white/15 border border-white/12 text-[10.5px] font-semibold text-slate-200 cursor-pointer transition disabled:opacity-45"
+                      >
+                        改玩法/画风
+                      </button>
+                      <button
+                        type="button"
+                        disabled={compilingDsl || buildingHtml5}
+                        onClick={() => void handleCycleMechanic()}
+                        className="px-2 py-1 rounded-[7px] bg-cyan-500/18 hover:bg-cyan-500/28 border border-cyan-400/35 text-[10.5px] font-bold text-cyan-100 flex items-center gap-1 cursor-pointer transition disabled:opacity-45"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${compilingDsl ? 'animate-spin' : ''}`} />
+                        不满意？换种玩法重做
+                      </button>
+                    </div>
                   </div>
 
                   {/* Playable Viewport OR Honest Offline Unmatched Guardrail (ZERO Generic Filler!) */}
@@ -1133,23 +1239,48 @@ export function GameForgeModal({
                   )}
 
                   {/* Natural-Language Iterative Refinement Bar (Game-Anything Loop!) */}
-                  <div className="rounded-[13px] bg-white/5 border border-white/12 p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                  <div className="rounded-[13px] bg-white/5 border border-cyan-400/22 p-3 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="text-[11px] font-bold text-cyan-200 flex items-center gap-1">
                         <Wand2 className="w-3.5 h-3.5" />
-                        自然语言迭代微调（边玩边改）
+                        不满意？随时修改与重做（边玩边改）
                       </span>
-                      {engineView === 'canvas_dsl' &&
-                        (activeGame.templateId === 'order_duel' || activeGame.isOfflineUnmatched) && (
-                          <button
-                            type="button"
-                            onClick={() => setShowRuleEditor((v) => !v)}
-                            className="text-[10.5px] text-amber-300 underline cursor-pointer"
-                          >
-                            {showRuleEditor ? '收起题库编辑' : '+ 手动加一题规则'}
-                          </button>
-                        )}
+                      <div className="flex items-center gap-2">
+                        {engineView === 'canvas_dsl' &&
+                          (activeGame.templateId === 'order_duel' ||
+                            activeGame.templateId === 'terminal_lab' ||
+                            activeGame.isOfflineUnmatched) && (
+                            <button
+                              type="button"
+                              onClick={() => setShowRuleEditor((v) => !v)}
+                              className="text-[10.5px] text-amber-300 underline cursor-pointer"
+                            >
+                              {showRuleEditor ? '收起题库编辑' : '+ 手动加一题'}
+                            </button>
+                          )}
+                      </div>
                     </div>
+
+                    {/* One-Tap Quick Modification Chips */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                      {[
+                        { label: '换一批更易错的题', prompt: '不满意当前题目，请换一批更贴近考试高频易错点的新题目并丰富解析' },
+                        { label: '讲解更通俗', prompt: '把题干和反馈解析改得更通俗易懂，像学长手把手演示一样' },
+                        { label: '提高难度节奏', prompt: '提高挑战难度与节奏速度，加入进阶坑点' },
+                        { label: '换复古街机画风', prompt: '切换成复古像素街机画风并增强反馈手感' },
+                      ].map((chip) => (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          disabled={compilingDsl || buildingHtml5}
+                          onClick={() => void handleIterateGame(chip.prompt)}
+                          className="px-2.5 py-1 rounded-full bg-white/7 hover:bg-cyan-500/20 border border-white/12 hover:border-cyan-400/45 text-[10.5px] font-medium text-slate-200 whitespace-nowrap cursor-pointer transition disabled:opacity-45"
+                        >
+                          ✦ {chip.label}
+                        </button>
+                      ))}
+                    </div>
+
                     <div className="flex items-center gap-2">
                       <input
                         type="text"
@@ -1158,69 +1289,116 @@ export function GameForgeModal({
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') void handleIterateGame()
                         }}
-                        placeholder="如：加快下落速度并切换成复古街机风格 / 加一题关于二阶导拐点的判定"
+                        placeholder="直接告诉我哪里不满意，如：多考 f-string 对齐 / 换慢一点 / 改复古街机风"
                         className="flex-1 px-3 py-2 rounded-[9px] ui-input text-xs"
                       />
                       <button
                         type="button"
-                        disabled={!tweakInput.trim() || buildingHtml5}
+                        disabled={!tweakInput.trim() || compilingDsl || buildingHtml5}
                         onClick={() => void handleIterateGame()}
                         className="h-9 px-3.5 rounded-[9px] order-cta text-xs font-bold cursor-pointer shrink-0 disabled:opacity-40"
                       >
-                        应用迭代
+                        {compilingDsl ? '修改中...' : '应用修改'}
                       </button>
                     </div>
 
                     {showRuleEditor && (
                       <div ref={animateProblemCardTransition} className="pt-2 border-t border-white/10 space-y-2">
-                        <input
-                          type="text"
-                          value={newRulePrompt}
-                          onChange={(e) => setNewRulePrompt(e.target.value)}
-                          placeholder="自定义题目提示，如：哪个极限能用等价无穷小？"
-                          className="w-full px-2.5 py-1.5 rounded-[8px] ui-input text-[11px]"
-                        />
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <input
-                            type="text"
-                            value={newRuleLeft}
-                            onChange={(e) => setNewRuleLeft(e.target.value)}
-                            placeholder="左轨选项（如乘除结构）"
-                            className="px-2.5 py-1.5 rounded-[8px] ui-input text-[11px]"
-                          />
-                          <input
-                            type="text"
-                            value={newRuleRight}
-                            onChange={(e) => setNewRuleRight(e.target.value)}
-                            placeholder="右轨选项（如加减相消）"
-                            className="px-2.5 py-1.5 rounded-[8px] ui-input text-[11px]"
-                          />
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-300">
-                            <span>正确答案：</span>
-                            {(['left', 'right'] as const).map((side) => (
+                        {activeGame.templateId === 'terminal_lab' ? (
+                          <>
+                            <input
+                              type="text"
+                              value={newTermTemplate}
+                              onChange={(e) => setNewTermTemplate(e.target.value)}
+                              placeholder="代码模板（用 ____ 标记填空），如：print('A', 'B', ____)"
+                              className="w-full px-2.5 py-1.5 rounded-[8px] ui-input font-mono text-[11px]"
+                            />
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                              <input
+                                type="text"
+                                value={newTermExpected}
+                                onChange={(e) => setNewTermExpected(e.target.value)}
+                                placeholder="期望输出，如：A-B"
+                                className="px-2.5 py-1.5 rounded-[8px] ui-input font-mono text-[11px]"
+                              />
+                              <input
+                                type="text"
+                                value={newTermCorrectCode}
+                                onChange={(e) => setNewTermCorrectCode(e.target.value)}
+                                placeholder="正确代码，如：sep='-'"
+                                className="px-2.5 py-1.5 rounded-[8px] ui-input font-mono text-[11px]"
+                              />
+                              <input
+                                type="text"
+                                value={newTermWrongCode}
+                                onChange={(e) => setNewTermWrongCode(e.target.value)}
+                                placeholder="干扰项，如：end='-'"
+                                className="px-2.5 py-1.5 rounded-[8px] ui-input font-mono text-[11px]"
+                              />
+                            </div>
+                            <div className="flex justify-end">
                               <button
-                                key={side}
                                 type="button"
-                                onClick={() => setNewRuleWinner(side)}
-                                className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
-                                  newRuleWinner === side ? 'bg-cyan-500 text-slate-950' : 'bg-white/10 text-slate-300'
-                                }`}
+                                onClick={handleAddCustomTerminalTask}
+                                className="h-7 px-3 rounded-[8px] bg-emerald-500 text-slate-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
                               >
-                                {side === 'left' ? '左轨' : '右轨'}
+                                <Plus className="w-3 h-3" />
+                                写入终端关卡
                               </button>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleAddCustomDuelRound}
-                            className="h-7 px-3 rounded-[8px] bg-emerald-500 text-slate-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
-                          >
-                            <Plus className="w-3 h-3" />
-                            写入题库
-                          </button>
-                        </div>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <input
+                              type="text"
+                              value={newRulePrompt}
+                              onChange={(e) => setNewRulePrompt(e.target.value)}
+                              placeholder="自定义题目提示，如：哪个极限能用等价无穷小？"
+                              className="w-full px-2.5 py-1.5 rounded-[8px] ui-input text-[11px]"
+                            />
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <input
+                                type="text"
+                                value={newRuleLeft}
+                                onChange={(e) => setNewRuleLeft(e.target.value)}
+                                placeholder="左轨选项（如乘除结构）"
+                                className="px-2.5 py-1.5 rounded-[8px] ui-input text-[11px]"
+                              />
+                              <input
+                                type="text"
+                                value={newRuleRight}
+                                onChange={(e) => setNewRuleRight(e.target.value)}
+                                placeholder="右轨选项（如加减相消）"
+                                className="px-2.5 py-1.5 rounded-[8px] ui-input text-[11px]"
+                              />
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                                <span>正确答案：</span>
+                                {(['left', 'right'] as const).map((side) => (
+                                  <button
+                                    key={side}
+                                    type="button"
+                                    onClick={() => setNewRuleWinner(side)}
+                                    className={`px-2 py-0.5 rounded text-[10.5px] font-bold cursor-pointer ${
+                                      newRuleWinner === side ? 'bg-cyan-500 text-slate-950' : 'bg-white/10 text-slate-300'
+                                    }`}
+                                  >
+                                    {side === 'left' ? '左轨' : '右轨'}
+                                  </button>
+                                ))}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={handleAddCustomDuelRound}
+                                className="h-7 px-3 rounded-[8px] bg-emerald-500 text-slate-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                                写入题库
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>

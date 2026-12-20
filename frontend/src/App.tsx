@@ -4,6 +4,7 @@ import { AppUpdateBanner } from './components/AppUpdateBanner'
 import { WorldMapView } from './components/WorldMapView'
 import type { BattleState, PresetSummary, ProfileSummary, WorldInfo, WrongNotebookItem } from './types'
 import { triggerManualUpdateCheck } from './utils/appUpdater'
+import { installBackNavigationBridge, subscribeRootBackHint, useBackHandler } from './utils/backNavigation'
 
 const BattleArenaView = lazy(() =>
   import('./components/BattleArenaView').then((m) => ({ default: m.BattleArenaView })),
@@ -25,6 +26,21 @@ export default function App() {
   const [bootError, setBootError] = useState<string | null>(null)
   const [offlineDemoMode, setOfflineDemoMode] = useState(false)
   const [apiBaseDraft, setApiBaseDraft] = useState(() => getApiBaseUrl())
+  const [rootBackHint, setRootBackHint] = useState<string | null>(null)
+
+  useEffect(() => {
+    installBackNavigationBridge()
+    let timer: number | undefined
+    const unsub = subscribeRootBackHint((msg) => {
+      setRootBackHint(msg)
+      if (timer) window.clearTimeout(timer)
+      timer = window.setTimeout(() => setRootBackHint(null), 2200)
+    })
+    return () => {
+      unsub()
+      if (timer) window.clearTimeout(timer)
+    }
+  }, [])
 
   const refreshData = useCallback(async () => {
     try {
@@ -52,6 +68,18 @@ export default function App() {
   useEffect(() => {
     void refreshData()
   }, [refreshData])
+
+  const exitActiveBattle = useCallback(() => {
+    if (!activeBattle) return
+    setLastExitedBattleId(activeBattle.battleId)
+    setActiveBattle(null)
+    void refreshData()
+  }, [activeBattle, refreshData])
+
+  useBackHandler(Boolean(activeBattle), () => {
+    exitActiveBattle()
+    return true
+  })
 
   if (bootError && !offlineDemoMode) {
     return (
@@ -154,11 +182,7 @@ export default function App() {
       >
         <BattleArenaView
           initialBattle={activeBattle}
-          onExit={() => {
-            setLastExitedBattleId(activeBattle.battleId)
-            setActiveBattle(null)
-            void refreshData()
-          }}
+          onExit={exitActiveBattle}
         />
       </Suspense>
     )
@@ -167,6 +191,11 @@ export default function App() {
   return (
     <>
       <AppUpdateBanner />
+      {rootBackHint && (
+        <div className="fixed bottom-[calc(86px_+_env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-[130] pointer-events-none px-4 py-2 rounded-full bg-[#091322]/94 border border-[#e6c36a]/45 text-xs font-semibold text-slate-100 shadow-2xl backdrop-blur-md whitespace-nowrap">
+          {rootBackHint}
+        </div>
+      )}
       <WorldMapView
         worlds={worlds}
         presets={presets}

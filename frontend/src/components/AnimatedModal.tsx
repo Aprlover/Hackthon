@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { animateModalClose, animateModalOpen } from '../utils/animeMotion'
+import { useBackHandler } from '../utils/backNavigation'
 
 // Global LIFO modal Escape stack so pressing Escape ONLY closes the topmost modal
 // (never collapses parent modals underneath a stacked child modal!).
@@ -116,6 +117,11 @@ export function AnimatedModal({
   }, [sheetOnMobile, staggerMs])
 
   const hasOnClose = Boolean(onClose)
+  useBackHandler(hasOnClose, () => {
+    requestClose()
+    return true
+  })
+
   useEffect(() => {
     if (!closeOnEscape || !hasOnClose) return
     return pushEscapeHandler(() => requestClose())

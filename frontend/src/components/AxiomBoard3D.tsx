@@ -1812,9 +1812,9 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
   const [demoNonce, setDemoNonce] = useState(0)
   const [showDirectorBar, setShowDirectorBar] = useState(false)
   const [showDialogue, setShowDialogue] = useState(true)
-  const [highQuality, setHighQuality] = useState(true)
+  const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 640 : false))
+  const [highQuality, setHighQuality] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 640 : true))
   const [muted, setMuted] = useState(false)
-  const [isMobile, setIsMobile] = useState(false)
 
   const regionMeta = REGION_BACKDROPS[props.regionId || 'axiom'] || REGION_BACKDROPS.axiom
   const onEntranceStateRef = useRef(props.onEntranceStateChange)
@@ -2169,7 +2169,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
         <Canvas
           className="!w-full !h-full !max-w-full block"
           style={{ width: '100%', height: '100%', maxWidth: '100%' }}
-          dpr={highQuality ? (isMobile ? [1.75, 2.25] : [1.5, 2]) : [1, 1.35]}
+          dpr={highQuality ? (isMobile ? [1.25, 1.65] : [1.5, 2]) : [1, 1.35]}
           shadows
           camera={{ position: isMobile ? [10.6, 12.6, 12.2] : [8.2, 9.6, 9.5], fov: isMobile ? 42 : 38 }}
           gl={{

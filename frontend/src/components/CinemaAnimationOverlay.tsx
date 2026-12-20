@@ -1,4 +1,5 @@
 import { fadeOverlayIn } from '../utils/animeMotion'
+import { useBackHandler } from '../utils/backNavigation'
 import {
   ChevronRight,
   Film,
@@ -44,6 +45,12 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
   const [hasRealMp4, setHasRealMp4] = useState(false)
   const [cue, setCue] = useState<ReturnType<typeof captionAt>>()
   const videoRef = useRef<HTMLVideoElement | null>(null)
+
+  useBackHandler(true, () => {
+    if (onSkip) onSkip()
+    else onComplete()
+    return true
+  })
 
   const totalDurationMs = useMemo(
     () => film.shots.reduce((acc, s) => acc + s.durationMs, 0) || 1,

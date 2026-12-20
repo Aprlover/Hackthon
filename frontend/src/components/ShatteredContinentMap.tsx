@@ -1,7 +1,9 @@
 import { BookOpen, Compass, Minus, Plus, RotateCcw, Sparkles, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AXIOMVERSE_DOMAINS, type AxiomverseDomain } from '../data/axiomverseDomains'
 import { UNCHARTED_FRONTIER_SPOTS, type UnchartedFrontierSpot } from '../data/storyScripts'
+import { useBackHandler } from '../utils/backNavigation'
 import type { CustomFrontierDraft } from '../utils/v5LearningStore'
 import { AnimatedModal } from './AnimatedModal'
 
@@ -75,7 +77,7 @@ export function ShatteredContinentMap({
   const [view, setView] = useState({ scale: 1.0, tx: 0, ty: -22 })
   const [dragging, setDragging] = useState(false)
   const [showIntro, setShowIntro] = useState(() => !_codexIntroPlayed)
-  const [introOpening, setIntroOpening] = useState(false)
+  const [introPhase, setIntroPhase] = useState<'closed' | 'turning' | 'diving'>('closed')
   const [showBackEasterEgg, setShowBackEasterEgg] = useState(false)
 
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map())
@@ -99,23 +101,49 @@ export function ShatteredContinentMap({
     moved: false,
   })
 
-  // Smooth one-time 《公理典籍》 book-cover flip intro on first launch
+  const onIntroCompleteRef = useRef(onIntroComplete)
+  onIntroCompleteRef.current = onIntroComplete
+
+  useBackHandler(showIntro, () => {
+    setShowIntro(false)
+    onIntroCompleteRef.current?.()
+    return true
+  })
+
+  // Multi-beat 2.9s 3D 《万象公理典》 hardcover book-opening ceremony on first launch (tap/skip anytime)
   useEffect(() => {
     if (!showIntro) {
-      onIntroComplete?.()
+      onIntroCompleteRef.current?.()
       return
     }
     _codexIntroPlayed = true
-    const t1 = window.setTimeout(() => setIntroOpening(true), 120)
-    const t2 = window.setTimeout(() => {
-      setShowIntro(false)
-      onIntroComplete?.()
-    }, 920)
-    return () => {
-      window.clearTimeout(t1)
-      window.clearTimeout(t2)
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (reduced) {
+      setIntroPhase('diving')
+      const tFast = window.setTimeout(() => {
+        setShowIntro(false)
+        onIntroCompleteRef.current?.()
+      }, 360)
+      return () => window.clearTimeout(tFast)
     }
-  }, [showIntro, onIntroComplete])
+
+    setIntroPhase('closed')
+    const tTurn = window.setTimeout(() => setIntroPhase('turning'), 880)
+    const tDive = window.setTimeout(() => setIntroPhase('diving'), 2220)
+    const tDone = window.setTimeout(() => {
+      setShowIntro(false)
+      onIntroCompleteRef.current?.()
+    }, 2920)
+    return () => {
+      window.clearTimeout(tTurn)
+      window.clearTimeout(tDive)
+      window.clearTimeout(tDone)
+    }
+  }, [showIntro])
 
   const clampView = (scale: number, tx: number, ty: number) => {
     const s = Math.max(0.95, Math.min(2.35, scale))
@@ -256,8 +284,8 @@ export function ShatteredContinentMap({
       )}
       {/* Subtle Top-Left World Lore Status Pill */}
       <div
-        className={`atlas-status pointer-events-none absolute left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur-md ${
-          fullBleed ? 'top-[54px] md:top-3' : 'top-3'
+        className={`atlas-status pointer-events-none absolute left-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur-md max-w-[46%] sm:max-w-none ${
+          fullBleed ? 'atlas-top-hud-bleed' : 'top-3'
         }`}
         style={{
           background: 'rgba(6, 12, 22, 0.78)',
@@ -265,18 +293,21 @@ export function ShatteredContinentMap({
         }}
       >
         <span
-          className="w-1.5 h-1.5 rounded-full animate-pulse"
+          className="w-1.5 h-1.5 rounded-full animate-pulse shrink-0"
           style={{ background: continentUnified ? '#e6c36a' : '#3fe0ee' }}
         />
-        <span className="text-[10px] font-semibold tracking-wider text-slate-100">
-          {continentUnified ? '九陆重聚 · 未知远境已显形' : '万象裂陆 · 渡界台待核实'}
+        <span className="text-[10px] font-semibold tracking-wider text-slate-100 truncate">
+          {continentUnified ? '九陆重聚 · 远境已显' : '渡界台待核实'}
+          <span className="hidden min-[430px]:inline">
+            {continentUnified ? '形' : ' · 万象裂陆'}
+          </span>
         </span>
       </div>
 
       {/* Top-Right Map Controls: Reunion Finale Cinema + Panoramic Reset + Back-of-Codex Easter Egg */}
       <div
-        className={`atlas-tools absolute right-3 z-20 flex items-center gap-1.5 ${
-          fullBleed ? 'top-[54px] md:top-3' : 'top-3'
+        className={`atlas-tools absolute right-3 z-20 flex items-center gap-1 sm:gap-1.5 ${
+          fullBleed ? 'atlas-top-hud-bleed' : 'top-3'
         }`}
       >
         <button
@@ -662,39 +693,196 @@ export function ShatteredContinentMap({
       </div>
 
       {/* =====================================================================
-          0.9s 《公理典籍》 3D Book-Flip Dive Opening Transition
+          2.9s 3D Hardcover 《万象公理典》 Book-Opening & Page-Flip Ceremony (Portaled to body for true fullscreen!)
          ===================================================================== */}
-      {showIntro && (
-        <div
-          onClick={() => {
-            setShowIntro(false)
-            onIntroComplete?.()
-          }}
-          className="absolute inset-0 z-40 bg-[#05080f] flex items-center justify-center overflow-hidden cursor-pointer transition-opacity duration-500"
-          style={{ opacity: introOpening ? 0 : 1, pointerEvents: introOpening ? 'none' : 'auto' }}
-        >
-          <div
-            className="relative w-full h-full transition-transform duration-700 ease-out"
-            style={{
-              transform: introOpening ? 'perspective(1100px) rotateY(-24deg) scale(1.22)' : 'perspective(1100px) rotateY(0deg) scale(1)',
-            }}
-          >
-            <img
-              src="/assets/codex_cover_diorama.jpg"
-              alt="《万象公理典》展开"
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/45 flex flex-col items-center justify-end pb-20 text-center px-6">
-              <div className="text-[10px] tracking-[0.34em] text-[#e6c36a] font-bold uppercase">
-                AXIOM CODEX · SHATTERED CONTINENT
+      {showIntro &&
+        (() => {
+          const introNode = (
+            <div
+              data-no-rubber="true"
+              onClick={() => {
+                setShowIntro(false)
+                onIntroCompleteRef.current?.()
+              }}
+              className="fixed inset-0 z-[110] bg-[#040914] flex flex-col items-center justify-center overflow-hidden cursor-pointer select-none transition-opacity duration-600 px-6"
+              style={{
+                opacity: introPhase === 'diving' ? 0 : 1,
+                pointerEvents: introPhase === 'diving' ? 'none' : 'auto',
+                background:
+                  'radial-gradient(75% 58% at 50% 45%, rgba(16, 46, 70, 0.62) 0%, rgba(5, 10, 20, 0.96) 65%, #03070f 100%)',
+              }}
+            >
+              {/* Always-Accessible Skip Pill */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setShowIntro(false)
+                  onIntroCompleteRef.current?.()
+                }}
+                className="absolute right-4 z-20 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 text-[11px] font-semibold text-slate-200 backdrop-blur-md cursor-pointer transition"
+                style={{ top: 'calc(max(env(safe-area-inset-top, 0px), 10px) + 8px)' }}
+              >
+                跳过翻页 ▸
+              </button>
+
+              {/* Ambient Astrolabe Halo Behind Book */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute w-[360px] h-[360px] sm:w-[460px] sm:h-[460px] rounded-full border border-[#e6c36a]/20 transition-all duration-1000"
+                style={{
+                  transform: introPhase === 'closed' ? 'scale(0.92) rotate(0deg)' : 'scale(1.12) rotate(32deg)',
+                  boxShadow: '0 0 90px rgba(63, 224, 238, 0.16), inset 0 0 60px rgba(230, 195, 106, 0.08)',
+                }}
+              />
+
+              {/* 3D Perspective Hardcover Tome Stage */}
+              <div
+                className="codex-book-stage relative w-[min(78vw,310px)] sm:w-[340px] aspect-[3/4] transition-transform duration-700 ease-out"
+                style={{
+                  transform:
+                    introPhase === 'diving'
+                      ? 'scale(1.18) translateY(-6px)'
+                      : introPhase === 'turning'
+                        ? 'scale(1.03)'
+                        : 'scale(0.97)',
+                }}
+              >
+                {/* Cream Stacked Page Edges (Bottom + Right Thickness) */}
+                <div
+                  aria-hidden="true"
+                  className="absolute -right-[7px] top-[6px] bottom-[4px] w-[8px] rounded-r-[4px] border-y border-r border-[#c8b282]/55"
+                  style={{
+                    background:
+                      'repeating-linear-gradient(90deg, #efe6d0 0px, #efe6d0 1.5px, #b8a378 1.5px, #b8a378 2.5px)',
+                  }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute left-[14px] -bottom-[6px] right-[-4px] h-[7px] rounded-b-[4px] border-x border-b border-[#c8b282]/45"
+                  style={{
+                    background:
+                      'repeating-linear-gradient(180deg, #e5dac1 0px, #e5dac1 1.5px, #9d8962 1.5px, #9d8962 2.5px)',
+                  }}
+                />
+
+                {/* Inside Illuminated Map Page (Revealed as Cover Swings Open!) */}
+                <div className="absolute inset-0 rounded-r-[14px] rounded-l-[5px] overflow-hidden border border-[#e6c36a]/55 bg-[#0a1524] shadow-[0_26px_70px_rgba(0,0,0,0.85)]">
+                  <img
+                    src="/assets/continent_map_shattered.jpg"
+                    alt="万象裂陆内页地图"
+                    className="w-full h-full object-cover transition-transform duration-1000"
+                    style={{
+                      transform: introPhase === 'turning' || introPhase === 'diving' ? 'scale(1.05)' : 'scale(1)',
+                      filter: 'saturate(1.06) brightness(0.98)',
+                    }}
+                  />
+                  {/* Left Spine Crease Shadow */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-10"
+                    style={{
+                      background: 'linear-gradient(90deg, rgba(3,8,16,0.78) 0%, rgba(3,8,16,0.22) 55%, transparent 100%)',
+                    }}
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#050a14]/92 via-[#050a14]/45 to-transparent p-4 text-center">
+                    <div className="text-[10px] font-mono tracking-[0.26em] text-[#3fe0ee] uppercase">
+                      NINE SHATTERED REALMS
+                    </div>
+                    <div className="text-sm font-extrabold font-display text-[#fef3c7] mt-0.5">
+                      九邦裂陆舆图已展开
+                    </div>
+                  </div>
+                </div>
+
+                {/* Translucent Vellum Flyleaf (Secondary Page Turning 180ms Behind Hardcover) */}
+                <div
+                  aria-hidden="true"
+                  className="codex-book-leaf pointer-events-none absolute inset-0 rounded-r-[14px] rounded-l-[4px] border border-[#e6c36a]/45"
+                  style={{
+                    background:
+                      'linear-gradient(135deg, rgba(247, 240, 222, 0.94) 0%, rgba(226, 212, 181, 0.92) 55%, rgba(203, 185, 146, 0.95) 100%)',
+                    transform:
+                      introPhase === 'turning' || introPhase === 'diving' ? 'rotateY(-116deg)' : 'rotateY(0deg)',
+                    transitionDelay: introPhase === 'turning' ? '180ms' : '0ms',
+                  }}
+                >
+                  <div className="h-full w-full flex flex-col items-center justify-center p-6 text-center text-[#4a3b22]/75">
+                    <div className="w-16 h-16 rounded-full border border-dashed border-[#8a6d3b]/55 flex items-center justify-center text-lg font-serif">
+                      ∑
+                    </div>
+                    <div className="mt-3 text-[11px] font-serif tracking-[0.28em]">AXIOM CODEX · FOLIO I</div>
+                  </div>
+                </div>
+
+                {/* Front Hardcover (Swings Open Along Left Golden Spine!) */}
+                <div
+                  className="codex-book-cover absolute inset-0 rounded-r-[15px] rounded-l-[5px] overflow-hidden border-2 border-[#e6c36a]/70 bg-[#081322] shadow-[0_24px_64px_rgba(0,0,0,0.88)]"
+                  style={{
+                    transform:
+                      introPhase === 'turning' || introPhase === 'diving' ? 'rotateY(-132deg)' : 'rotateY(0deg)',
+                  }}
+                >
+                  <img
+                    src="/assets/codex_cover_diorama.jpg"
+                    alt="《万象公理典》精装封面"
+                    className="w-full h-full object-cover"
+                  />
+                  <div
+                    className="absolute inset-0"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(4,10,20,0.52) 0%, rgba(4,10,20,0.16) 44%, rgba(4,10,20,0.88) 100%)',
+                    }}
+                  />
+
+                  {/* Left Ribbed Leather Spine */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-y-0 left-0 w-[18px] border-r border-[#e6c36a]/55 flex flex-col justify-evenly items-center py-6"
+                    style={{
+                      background: 'linear-gradient(90deg, #1b1409 0%, #312412 52%, #120d06 100%)',
+                    }}
+                  >
+                    {[0, 1, 2, 3].map((band) => (
+                      <span key={band} className="w-full h-[2px] bg-[#e6c36a]/65 shadow-[0_0_4px_rgba(230,195,106,0.6)]" />
+                    ))}
+                  </div>
+
+                  {/* Inner Gold Embossed Frame */}
+                  <div className="pointer-events-none absolute inset-3 left-[26px] rounded-[8px] border border-[#e6c36a]/45" />
+
+                  {/* Golden Light Sweep Across Cover */}
+                  <div aria-hidden="true" className="codex-cover-shimmer pointer-events-none absolute inset-0" />
+
+                  {/* Cover Title & Crest */}
+                  <div className="absolute inset-x-0 bottom-0 pl-8 pr-4 pb-6 text-center space-y-1">
+                    <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/55 border border-[#e6c36a]/55 text-[9.5px] font-bold tracking-[0.26em] text-[#f3dc98] uppercase">
+                      AXIOM CODEX
+                    </div>
+                    <div className="text-[22px] font-black font-display text-white tracking-wider drop-shadow-[0_3px_12px_rgba(0,0,0,0.9)]">
+                      《万象公理典》
+                    </div>
+                    <div className="text-[11px] text-cyan-200/90 font-medium">
+                      九邦裂陆实证图志
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="text-xl font-black font-display text-white mt-1 drop-shadow">
-                《万象公理典》正在翻开……
+
+              {/* Caption Underneath Book */}
+              <div className="mt-6 text-center space-y-1">
+                <div className="text-xs font-bold font-display tracking-[0.2em] text-[#f3dc98]">
+                  {introPhase === 'closed'
+                    ? '正在启封《万象公理典》……'
+                    : '翻开典籍 · 展开九邦裂陆舆图'}
+                </div>
+                <div className="text-[10.5px] text-slate-400">轻触屏幕任意处可立即进入</div>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          )
+          return typeof document !== 'undefined' ? createPortal(introNode, document.body) : introNode
+        })()}
 
       {/* =====================================================================
           PDF Page 7 Easter Egg: 「第一张测试桌」(Back of the Codex Map)

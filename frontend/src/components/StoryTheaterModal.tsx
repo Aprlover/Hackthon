@@ -60,7 +60,7 @@ export function StoryTheaterModal({ open, onClose, onPlayFullSequence, onSelectE
                   推荐 · 完整叙事连播
                 </div>
                 <div className="text-sm font-extrabold font-display text-white">
-                  序章动画 → Galgame 对话 → 结局合陆动画
+                  序章动画 → 角色剧情对话 → 结局合陆动画
                 </div>
                 <p className="text-[11px] text-slate-300 leading-snug">
                   从暴雨断桥到九陆金缮重聚与未知远境解锁，一次看完《万象裂陆》完整三段式演出。

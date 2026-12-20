@@ -41,6 +41,7 @@ import {
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { api, getApiBaseUrl } from '../api'
 import { animateTabEntrance } from '../utils/animeMotion'
+import { useBackHandler } from '../utils/backNavigation'
 import { getInstalledAppVersion, triggerManualUpdateCheck } from '../utils/appUpdater'
 import { AXIOMVERSE_DOMAINS, getDomainById, type DomainMapNode } from '../data/axiomverseDomains'
 import { AXIOM_CAMPAIGN_ACTS, type UnchartedFrontierSpot } from '../data/storyScripts'
@@ -281,6 +282,16 @@ export function WorldMapView({
   useEffect(() => {
     return animateTabEntrance(tabViewportRef.current)
   }, [activeTab, librarySub, profileSub, mapViewLevel])
+
+  // Step-by-step mobile swipe-back navigation: non-map tab -> map tab; Level 2 domain map -> Level 1 atlas
+  useBackHandler(activeTab !== 'map', () => {
+    setActiveTab('map')
+    return true
+  })
+  useBackHandler(activeTab === 'map' && mapViewLevel === 'domain', () => {
+    setMapViewLevel('atlas')
+    return true
+  })
 
   // Parse ?join=XXXXXX scanned from Teacher's World Boss QR projection!
   useEffect(() => {
@@ -728,7 +739,7 @@ export function WorldMapView({
                         ? 'bg-[#19150b]/80 border-[#e6c36a]/40 text-[#fef3c7] backdrop-blur-md md:bg-[var(--bg-surface)] md:border-[var(--codex-line)] md:text-[var(--text-primary)] md:hover:border-[var(--relic)]'
                         : 'border-[var(--codex-line)] ui-surface-interactive ui-text-primary hover:border-[var(--relic)]'
                   }`}
-                  title="万象剧情放映厅 · 序章动画 / Galgame 对话 / 结局动画"
+                  title="万象剧情放映厅 · 序章动画 / 角色剧情 / 结局动画"
                 >
                   <Clapperboard className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--relic)' }} />
                   <span>剧情</span>
@@ -864,7 +875,7 @@ export function WorldMapView({
               {pendingQrJoinCode && (
                 <div
                   className={`shrink-0 rounded-[13px] p-2.5 flex items-center justify-between gap-2.5 border ${
-                    isAtlasFullBleed ? 'absolute md:static top-[94px] inset-x-3 z-20 obsidian-glass' : ''
+                    isAtlasFullBleed ? 'absolute md:static top-[calc(max(env(safe-area-inset-top,0px),6px)+90px)] inset-x-3 z-20 obsidian-glass' : ''
                   }`}
                   style={isAtlasFullBleed ? { borderColor: 'var(--order)' } : { background: 'var(--accent-soft)', borderColor: 'var(--accent)' }}
                 >

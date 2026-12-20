@@ -1,4 +1,5 @@
 import { fadeOverlayIn } from '../utils/animeMotion'
+import { useBackHandler } from '../utils/backNavigation'
 import {
   BookOpen,
   ChevronRight,
@@ -154,10 +155,23 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
     else centerSprite = chosenOption.replySprite
   }
 
-  // Smooth typewriter cadence
+  // Allow mobile swipe-back to cleanly skip/close the dialogue overlay (after any open log modal)
+  useBackHandler(true, () => {
+    if (hideUi) {
+      setHideUi(false)
+      return true
+    }
+    onComplete(false)
+    return true
+  })
+
+  // Smooth typewriter cadence (starts with immediate first characters so box is never stuck empty on frame 1)
   useEffect(() => {
-    setTypedLen(0)
-    if (!activeText) return
+    if (!activeText) {
+      setTypedLen(0)
+      return
+    }
+    setTypedLen(Math.min(2, activeText.length))
     const timer = window.setInterval(() => {
       setTypedLen((prev) => {
         if (prev >= activeText.length) {
@@ -268,7 +282,6 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
   const node = (
     <div
       data-no-rubber="true"
-      ref={fadeOverlayIn}
       className="fixed inset-0 z-[102] bg-[#080d16] text-slate-100 overflow-hidden select-none"
     >
       <style>{`
@@ -304,6 +317,7 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
 
       {/* Main Interactive Stage */}
       <div
+        ref={fadeOverlayIn}
         onClick={inChoicePhase && !chosenOption && !hideUi ? undefined : handleAdvance}
         className="relative z-10 w-full h-full max-w-2xl mx-auto flex flex-col justify-between safe-top safe-bottom"
       >

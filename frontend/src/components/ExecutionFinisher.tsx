@@ -1,4 +1,5 @@
 import { fadeOverlayIn } from '../utils/animeMotion'
+import { useBackHandler } from '../utils/backNavigation'
 import { useEffect, useRef, useState } from 'react'
 import type { SpeedMode } from '../types'
 import { soundEngine } from '../utils/soundEngine'
@@ -605,6 +606,10 @@ function CinemaVideoFinisher({
 
 export function ExecutionFinisher(props: Props) {
   const [useCanvasFallback, setUseCanvasFallback] = useState(false)
+  useBackHandler(true, () => {
+    props.onDone()
+    return true
+  })
   if (!useCanvasFallback) {
     return <CinemaVideoFinisher {...props} onFallback={() => setUseCanvasFallback(true)} />
   }

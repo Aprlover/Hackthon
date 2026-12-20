@@ -707,51 +707,57 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
           </div>
         </div>
 
-        {/* Standard 8x8 Luxury 3D Axiom Chessboard (Flex-fills center viewport on mobile for razor-sharp view!) */}
+        {/* Standard 8x8 Luxury 3D Axiom Chessboard (Defer heavy WebGL init until opening cutscene completes so mobile never stalls!) */}
         <div className="w-full max-w-full min-w-0 flex-1 min-h-[230px] md:flex-none md:min-h-0 overflow-hidden">
-          <AxiomBoard3D
-            battleId={battle.battleId}
-            regionId={story?.worldId || 'axiom'}
-            mode={battle.mode}
-            hp={battle.hp}
-            maxHp={battle.maxHp}
-            combo={battle.combo}
-            currentIndex={settlement ? battle.totalProblems : battle.currentIndex}
-            totalProblems={battle.totalProblems}
-            problemRoles={problemRoles}
-            activePieceRole={currentProb?.pieceRole || 'knight'}
-            activePieceName={currentProb?.pieceName || '黑棋'}
-            activeProblemType={currentProb?.problemType || 'derivative'}
-            animationEvent={animEvent}
-            eventNonce={eventNonce}
-            speedMode={speedMode}
-            urgencyRatio={urgencyRatio}
-            focusMode={focusMode}
-            paused={paused}
-            theaterMode={theaterMode}
-            fillHeight={isMobile}
-            inGameDialogue={inGameDialogue}
-            onToggleTheater={() => setTheaterMode((v) => !v)}
-            onEntranceStateChange={setEnteringScene}
-            onCutsceneComplete={handleCutsceneComplete}
-            onDemoAutoFill={!settlement ? handleDemoAutoFill : undefined}
-            onDemoFinisher={() => setShowFinisher(true)}
-            onDemoComic={() => {
-              const missed = Array.from(
-                new Set(
-                  battle.problems
-                    .filter((p) => p.redMark)
-                    .map((p) => p.pieceName)
-                    .concat(currentProb ? [currentProb.pieceName] : []),
-                ),
-              )
-              api
-                .prepareFailureComic(battle.battleId, missed.slice(0, 2))
-                .then((pack) => setComicPack(pack))
-                .catch(() => {})
-                .finally(() => setShowFailureComic(true))
-            }}
-          />
+          {showIntroCutscene && introScript ? (
+            <div className="w-full h-full min-h-[220px] md:h-[350px] sm:md:h-[460px] rounded-[14px] border border-[var(--border-strong)] bg-[#060d18] flex items-center justify-center text-xs text-slate-400">
+              正在展开战前剧情……
+            </div>
+          ) : (
+            <AxiomBoard3D
+              battleId={battle.battleId}
+              regionId={story?.worldId || 'axiom'}
+              mode={battle.mode}
+              hp={battle.hp}
+              maxHp={battle.maxHp}
+              combo={battle.combo}
+              currentIndex={settlement ? battle.totalProblems : battle.currentIndex}
+              totalProblems={battle.totalProblems}
+              problemRoles={problemRoles}
+              activePieceRole={currentProb?.pieceRole || 'knight'}
+              activePieceName={currentProb?.pieceName || '黑棋'}
+              activeProblemType={currentProb?.problemType || 'derivative'}
+              animationEvent={animEvent}
+              eventNonce={eventNonce}
+              speedMode={speedMode}
+              urgencyRatio={urgencyRatio}
+              focusMode={focusMode}
+              paused={paused}
+              theaterMode={theaterMode}
+              fillHeight={isMobile}
+              inGameDialogue={inGameDialogue}
+              onToggleTheater={() => setTheaterMode((v) => !v)}
+              onEntranceStateChange={setEnteringScene}
+              onCutsceneComplete={handleCutsceneComplete}
+              onDemoAutoFill={!settlement ? handleDemoAutoFill : undefined}
+              onDemoFinisher={() => setShowFinisher(true)}
+              onDemoComic={() => {
+                const missed = Array.from(
+                  new Set(
+                    battle.problems
+                      .filter((p) => p.redMark)
+                      .map((p) => p.pieceName)
+                      .concat(currentProb ? [currentProb.pieceName] : []),
+                  ),
+                )
+                api
+                  .prepareFailureComic(battle.battleId, missed.slice(0, 2))
+                  .then((pack) => setComicPack(pack))
+                  .catch(() => {})
+                  .finally(() => setShowFailureComic(true))
+              }}
+            />
+          )}
         </div>
 
         {/* Active Problem Incantation Deck OR Streamlined Settlement Screen */}

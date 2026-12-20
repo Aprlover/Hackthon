@@ -1226,6 +1226,71 @@ await runTest('Terminal tasks cannot hide the correct choice or treat string fal
   assert.equal(validate({...task,options:[...Array(3).fill(task.options[0]),task.options[1]]}),null)
 })
 
+const backNav = await loadTsModule('utils/backNavigation.ts')
+
+await runTest('Real-Device Polish Audit (6 Fixes): static print() caret, GameForge rework, atlas HUD safe-top, background updater, LIFO back stack, no Galgame labels, cutscene anti-freeze & 3D book-flip', () => {
+  // 1a. Terminal caret drawn as fixed overlay (no inline blink char shifting ')')
+  const dslPlayer = fs.readFileSync(path.join(SRC_ROOT, 'components/gameforge/CanvasDslPlayer.tsx'), 'utf8')
+  assert.ok(!dslPlayer.includes("`____${blink}`"), 'terminal_lab must NOT concatenate blinking glyph inline inside code string')
+  assert.ok(dslPlayer.includes('ctx.fillRect(caretX'), 'terminal_lab must draw fixed-position caret overlay so closing ) never jumps')
+
+  // 1b. GameForge unsatisfied rework controls
+  const forgeModal = fs.readFileSync(path.join(SRC_ROOT, 'components/gameforge/GameForgeModal.tsx'), 'utf8')
+  assert.ok(forgeModal.includes('不满意？换种玩法重做'), 'GameForge Step 3 must expose 1-tap rework control')
+  assert.ok(forgeModal.includes('handleAddCustomTerminalTask'), 'GameForge must support manually adding terminal_lab tasks too')
+
+  // 2. Atlas top-left/top-right HUD clears mobile safe-top header
+  const atlasSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/ShatteredContinentMap.tsx'), 'utf8')
+  const cssSrc = fs.readFileSync(path.join(SRC_ROOT, 'index.css'), 'utf8')
+  assert.ok(!atlasSrc.includes('top-[54px]'), 'ShatteredContinentMap must NOT hardcode top-[54px] behind safe-top mobile header')
+  assert.ok(atlasSrc.includes('atlas-top-hud-bleed') && cssSrc.includes('.atlas-top-hud-bleed'), 'Atlas top HUD must use safe-top-aware offset')
+
+  // 3. AppUpdateBanner allows background minimize & closing while downloading
+  const updSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/AppUpdateBanner.tsx'), 'utf8')
+  assert.ok(updSrc.includes('handleMinimizeToBackground') && updSrc.includes('后台下载'), 'AppUpdateBanner must allow minimizing download to background')
+  assert.ok(!updSrc.includes('if (downloading) return'), 'AppUpdateBanner close handler must NOT block dismissing while downloading')
+
+  // 4a. LIFO Back-Navigation stack & Android MainActivity bridge
+  const calls = []
+  const off1 = backNav.registerBackHandler(() => { calls.push('tab'); return true })
+  const off2 = backNav.registerBackHandler(() => { calls.push('modal'); return true })
+  assert.equal(backNav.dispatchBackAction(), 'handled')
+  assert.deepEqual(calls, ['modal'])
+  off2()
+  assert.equal(backNav.dispatchBackAction(), 'handled')
+  assert.deepEqual(calls, ['modal', 'tab'])
+  off1()
+  // At root: 1st swipe warns & stays in app, 2nd swipe exits
+  let hint = ''
+  const offHint = backNav.subscribeRootBackHint((m) => { hint = m })
+  assert.equal(backNav.dispatchBackAction(), 'handled')
+  assert.ok(hint.includes('再滑一次'))
+  assert.equal(backNav.dispatchBackAction(), 'exit')
+  offHint()
+  const mainAct = fs.readFileSync(
+    path.join(FRONTEND_ROOT, 'android/app/src/main/java/com/axiom/calculusgambit/MainActivity.java'),
+    'utf8',
+  )
+  assert.ok(mainAct.includes('OnBackPressedCallback') && mainAct.includes('__axiomHandleBack'), 'MainActivity must route Android back gesture to __axiomHandleBack')
+
+  // 4b. Zero user-facing "Galgame" labels in story catalog, theater modal, or map header
+  const vnData = fs.readFileSync(path.join(SRC_ROOT, 'data/visualNovelScripts.ts'), 'utf8')
+  const theaterSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/StoryTheaterModal.tsx'), 'utf8')
+  const mapSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/WorldMapView.tsx'), 'utf8')
+  assert.ok(!vnData.includes("'Galgame 剧情'"), 'visualNovelScripts formatTag must not show Galgame')
+  assert.ok(!/galgame/i.test(theaterSrc), 'StoryTheaterModal must not contain user-facing Galgame text')
+  assert.ok(!mapSrc.includes('Galgame 对话'), 'WorldMapView tooltip must not contain Galgame text')
+
+  // 5. Battle entry cutscene anti-freeze: opaque root, failsafe fadeOverlayIn, deferred 3D board during intro cutscene
+  const battleSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/BattleArenaView.tsx'), 'utf8')
+  const animeSrc = fs.readFileSync(path.join(SRC_ROOT, 'utils/animeMotion.ts'), 'utf8')
+  assert.ok(battleSrc.includes('showIntroCutscene && introScript ?'), 'BattleArenaView must defer AxiomBoard3D WebGL mount until opening cutscene finishes')
+  assert.ok(animeSrc.includes('const failsafe = window.setTimeout') && animeSrc.includes("element.style.opacity = ''"), 'fadeOverlayIn must include failsafe opacity cleanup')
+
+  // 6. Extended 3D hardcover book-flip intro (>= 2.5s multi-phase with portal + stable ref)
+  assert.ok(atlasSrc.includes('codex-book-cover') && atlasSrc.includes('rotateY(-132deg)') && atlasSrc.includes('createPortal(introNode'), 'Book intro must render full 3D hardcover page flip in portal')
+})
+
 // Clean up tmp dir
 fs.rmSync(TMP_DIR, { recursive: true, force: true })
 

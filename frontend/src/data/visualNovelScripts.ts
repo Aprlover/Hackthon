@@ -734,7 +734,7 @@ export type TheaterEpisodeKind = 'cinema-prologue' | 'vn-prologue' | 'vn-mid' | 
 export interface TheaterEpisodeItem {
   id: TheaterEpisodeKind
   order: string
-  formatTag: '电影动画' | 'Galgame 剧情'
+  formatTag: '电影动画' | '角色剧情'
   title: string
   subtitle: string
   duration: string
@@ -754,7 +754,7 @@ export const STORY_THEATER_CATALOG: TheaterEpisodeItem[] = [
   {
     id: 'vn-prologue',
     order: '02',
-    formatTag: 'Galgame 剧情',
+    formatTag: '角色剧情',
     title: '序章对话 · 断桥初遇（汐 × 岑舟）',
     subtitle: '暴雨渡界台，汐与守桥师岑舟关掉误导路线',
     duration: '互动对话',
@@ -763,7 +763,7 @@ export const STORY_THEATER_CATALOG: TheaterEpisodeItem[] = [
   {
     id: 'vn-mid',
     order: '03',
-    formatTag: 'Galgame 剧情',
+    formatTag: '角色剧情',
     title: '中章对峙 · 阿克西姆变化塔与铁笼君主',
     subtitle: '找回第三笔上涨水位读数，正面拒绝把未知涂绿',
     duration: '互动对话',
@@ -781,7 +781,7 @@ export const STORY_THEATER_CATALOG: TheaterEpisodeItem[] = [
   {
     id: 'vn-finale',
     order: '05',
-    formatTag: 'Galgame 剧情',
+    formatTag: '角色剧情',
     title: '终章对话 · 第二只杯子与八封「汐」字回信',
     subtitle: '雨过天晴的方舟大桥，解锁完整大陆与未知远境拓荒',
     duration: '互动终章',

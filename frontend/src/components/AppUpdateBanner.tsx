@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Download, ExternalLink, RefreshCw, Sparkles, X } from 'lucide-react'
+import { CheckCircle2, Download, ExternalLink, Minimize2, RefreshCw, Sparkles, X } from 'lucide-react'
 import {
   checkForAppUpdate,
   isAndroidApk,
@@ -17,6 +17,7 @@ function formatMB(bytes: number): string {
 
 export function AppUpdateBanner() {
   const [visible, setVisible] = useState(false)
+  const [minimized, setMinimized] = useState(false)
   const [manualMode, setManualMode] = useState(false)
   const [checking, setChecking] = useState(false)
   const [result, setResult] = useState<UpdateCheckResult | null>(null)
@@ -31,7 +32,10 @@ export function AppUpdateBanner() {
     setChecking(true)
     setErrorMsg(null)
     setStatusMsg(null)
-    if (isManual) setVisible(true)
+    if (isManual) {
+      setMinimized(false)
+      setVisible(true)
+    }
 
     const res = await checkForAppUpdate()
     setResult(res)
@@ -46,8 +50,10 @@ export function AppUpdateBanner() {
           // ignore storage
         }
       }
+      setMinimized(false)
       setVisible(true)
     } else if (isManual) {
+      setMinimized(false)
       setVisible(true)
     }
   }, [])
@@ -72,8 +78,17 @@ export function AppUpdateBanner() {
     return () => window.removeEventListener('axiom:check-app-update', onManual)
   }, [runCheck])
 
+  const handleMinimizeToBackground = () => {
+    setMinimized(true)
+  }
+
   const handleDismiss = () => {
-    if (downloading) return
+    if (downloading) {
+      // Allow closing completely while native download continues in the background
+      setMinimized(false)
+      setVisible(false)
+      return
+    }
     if (result?.remote?.versionCode) {
       try {
         window.sessionStorage.setItem(DISMISSED_KEY, String(result.remote.versionCode))
@@ -81,12 +96,14 @@ export function AppUpdateBanner() {
         // ignore storage
       }
     }
+    setMinimized(false)
     setVisible(false)
   }
 
   const handleInstallNow = async () => {
     if (!result?.remote || downloading) return
     setDownloading(true)
+    setMinimized(false)
     setErrorMsg(null)
     setStatusMsg(isAndroidApk() ? '正在连接更新源并下载安装包...' : '正在打开 APK 下载链接...')
     setProgress({ percent: 0, downloadedBytes: 0, totalBytes: 0 })
@@ -102,14 +119,20 @@ export function AppUpdateBanner() {
       })
 
       if (outcome.status === 'needs_permission') {
+        setMinimized(false)
+        setVisible(true)
         setStatusMsg(outcome.message || '请在刚打开的设置页允许本应用安装更新，返回后再点一次「一键更新」')
       } else if (outcome.status === 'installing') {
         setProgress({ percent: 100, downloadedBytes: 1, totalBytes: 1 })
+        setMinimized(false)
+        setVisible(true)
         setStatusMsg('下载完成！已自动调起安卓系统安装更新界面')
       } else {
         setStatusMsg(outcome.message || '已开始下载最新 APK')
       }
     } catch (e) {
+      setMinimized(false)
+      setVisible(true)
       setErrorMsg(e instanceof Error ? e.message : '自动下载更新失败，请尝试浏览器直下')
       setStatusMsg(null)
     } finally {
@@ -121,6 +144,40 @@ export function AppUpdateBanner() {
 
   const remote = result?.remote
   const hasUpdate = Boolean(result?.hasUpdate && remote)
+
+  // Compact non-intrusive background download pill
+  if (minimized) {
+    const pct = progress && progress.percent >= 0 ? progress.percent : null
+    return (
+      <div
+        className="fixed right-3 z-[95] pointer-events-none"
+        style={{ top: 'calc(max(env(safe-area-inset-top, 0px), 6px) + 52px)' }}
+      >
+        <div className="pointer-events-auto inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-full ui-surface border border-[var(--border-strong)] shadow-xl text-[11px] font-semibold ui-text-primary">
+          <button
+            type="button"
+            onClick={() => setMinimized(false)}
+            className="inline-flex items-center gap-1.5 cursor-pointer"
+            title="点击展开更新详情"
+          >
+            <RefreshCw className={`w-3 h-3 shrink-0 ${downloading ? 'animate-spin' : ''}`} style={{ color: 'var(--accent)' }} />
+            <span className="tabular-nums">
+              {downloading ? (pct !== null ? `后台更新 ${pct}%` : '后台下载中...') : '更新就绪'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDismiss}
+            aria-label="完全隐藏更新浮窗"
+            title="隐藏浮窗（下载继续在后台进行）"
+            className="w-5 h-5 rounded-full ui-elevated flex items-center justify-center ui-text-muted hover:ui-text-primary cursor-pointer"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div
@@ -173,16 +230,29 @@ export function AppUpdateBanner() {
             </div>
           </div>
 
-          {!downloading && (
+          <div className="flex items-center gap-1 shrink-0">
+            {downloading && (
+              <button
+                type="button"
+                onClick={handleMinimizeToBackground}
+                aria-label="收起到后台下载"
+                title="收起到后台下载"
+                className="h-7 px-2 rounded-full ui-elevated flex items-center gap-1 text-[10.5px] font-semibold ui-text-secondary hover:ui-text-primary cursor-pointer"
+              >
+                <Minimize2 className="w-3 h-3" />
+                <span>后台</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleDismiss}
-              aria-label="关闭更新提示"
+              aria-label={downloading ? '关闭窗口并在后台下载' : '关闭更新提示'}
+              title={downloading ? '关闭窗口（后台继续下载，完成后自动提示安装）' : '关闭更新提示'}
               className="w-7 h-7 rounded-full ui-elevated flex items-center justify-center ui-text-muted hover:ui-text-primary cursor-pointer shrink-0"
             >
               <X className="w-3.5 h-3.5" />
             </button>
-          )}
+          </div>
         </div>
 
         {/* Release Notes */}
@@ -256,17 +326,35 @@ export function AppUpdateBanner() {
               )}
             </button>
 
-            {!downloading && (
-              <a
-                href={remote.apkUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="h-9 px-3 rounded-[11px] ui-elevated text-[11px] font-semibold ui-text-secondary flex items-center gap-1 shrink-0"
-                title="浏览器直接下载 APK"
+            {downloading ? (
+              <button
+                type="button"
+                onClick={handleMinimizeToBackground}
+                className="h-9 px-3 rounded-[11px] ui-elevated text-[11px] font-semibold ui-text-primary hover:border-[var(--border-strong)] border border-[var(--border-subtle)] flex items-center gap-1 shrink-0 cursor-pointer"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>直下</span>
-              </a>
+                <Minimize2 className="w-3.5 h-3.5" />
+                <span>后台下载</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleDismiss}
+                  className="h-9 px-3 rounded-[11px] ui-elevated text-[11px] font-semibold ui-text-secondary hover:ui-text-primary shrink-0 cursor-pointer"
+                >
+                  稍后
+                </button>
+                <a
+                  href={remote.apkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-9 px-3 rounded-[11px] ui-elevated text-[11px] font-semibold ui-text-secondary flex items-center gap-1 shrink-0"
+                  title="浏览器直接下载 APK"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>直下</span>
+                </a>
+              </>
             )}
           </div>
         )}

@@ -426,8 +426,24 @@ export function animateFeedbackPop(el: HTMLElement | null, kind: 'ok' | 'err' | 
 
 // Stable React 19 callback ref for standalone cinema layers; avoid moving
 // canvases, viewports or nested fixed controls during the fade.
+// Includes a hard failsafe timeout so mobile WebGL stalls NEVER freeze opacity mid-fade.
 export function fadeOverlayIn(element: HTMLDivElement | null) {
   if (!element || prefersReducedMotion()) return
-  const effect = animate(element, { opacity: [0, 1], duration: 260, ease: 'outCubic' })
-  return () => { effect.pause(); element.style.opacity = '' }
+  const failsafe = window.setTimeout(() => {
+    element.style.opacity = ''
+  }, 340)
+  const effect = animate(element, {
+    opacity: [0, 1],
+    duration: 220,
+    ease: 'outCubic',
+    onComplete: () => {
+      window.clearTimeout(failsafe)
+      element.style.opacity = ''
+    },
+  })
+  return () => {
+    window.clearTimeout(failsafe)
+    effect.pause()
+    element.style.opacity = ''
+  }
 }
