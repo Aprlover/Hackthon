@@ -301,8 +301,8 @@ export function WorldMapView({
   useEffect(() => {
     if (typeof window === 'undefined') return
     const params = new URLSearchParams(window.location.search)
-    const join = (params.get('join') || '').replace(/\D/g, '').slice(0, 6)
-    if (join.length === 6) {
+    const join = (params.get('join') || '').trim()
+    if (/^\d{6}$/.test(join)) {
       setTaskCodeInput(join)
       setPendingQrJoinCode(join)
       setActiveTab('map')
@@ -316,34 +316,6 @@ export function WorldMapView({
       }
     }
   }, [])
-
-  // Trigger crisp 2-line post-battle Galgame repair epilogue immediately after winning a study battle!
-  useEffect(() => {
-    if (!lastExitedBattleId) return
-    const history = loadBattleHistory()
-    const rec = history.find((h) => h.battleId === lastExitedBattleId)
-    const st = loadStoryProgress()
-    if (rec && rec.stars >= 1 && !(st.seenEpilogueBattleIds || []).includes(rec.battleId)) {
-      markBattleEpilogueSeen(rec.battleId)
-      const clearedCount = Math.max(
-        1,
-        Math.min(
-          AXIOM_CAMPAIGN_ACTS.length,
-          AXIOM_CAMPAIGN_ACTS.filter(
-            (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (st.homeworkActBonus[act.topic] || 0) > 0,
-          ).length,
-        ),
-      )
-      const axiomPct = Math.min(100, Math.round((clearedCount / AXIOM_CAMPAIGN_ACTS.length) * 100))
-      const triggersFinale = axiomPct >= 100 && !st.continentUnified
-      setPostBattleEpilogue({
-        scene: buildPostBattleRepairVNScene(rec, axiomPct, clearedCount, triggersFinale),
-        triggersFinale,
-      })
-      setCacheVersion((v) => v + 1)
-    }
-    onConsumedBattleEpilogue?.()
-  }, [lastExitedBattleId, onConsumedBattleEpilogue, profile?.specimenCabinet])
 
   const toggleType = (id: ProblemType) => {
     setSelectedTypes((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
@@ -491,11 +463,28 @@ export function WorldMapView({
   const grade = subjectPrefs.grade ?? 13
   const route = routes[grade - 1]
   const passed = gradeStages().filter(id => id.startsWith('math-' + grade + '-'))
-  const repairedActsCount = route ? passed.length : AXIOM_CAMPAIGN_ACTS.filter(
+  const clearedNodeIds = route ? passed : AXIOM_CAMPAIGN_ACTS.filter(
     (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
-  ).length
+  ).map((act) => `axiom-${act.topic}`)
+  const repairedActsCount = clearedNodeIds.length
   const cityRepairPct = Math.round((repairedActsCount / AXIOM_CAMPAIGN_ACTS.length) * 100)
-  void cityRepairPct
+  // Trigger crisp 2-line post-battle Galgame repair epilogue immediately after winning a study battle!
+  useEffect(() => {
+    if (!lastExitedBattleId) return
+    const history = loadBattleHistory()
+    const rec = history.find((h) => h.battleId === lastExitedBattleId)
+    const st = loadStoryProgress()
+    if (rec && rec.stars >= 1 && !(st.seenEpilogueBattleIds || []).includes(rec.battleId)) {
+      markBattleEpilogueSeen(rec.battleId)
+      const triggersFinale = cityRepairPct >= 100 && !st.continentUnified
+      setPostBattleEpilogue({
+        scene: buildPostBattleRepairVNScene(rec, cityRepairPct, repairedActsCount, triggersFinale),
+        triggersFinale,
+      })
+      setCacheVersion((v) => v + 1)
+    }
+    onConsumedBattleEpilogue?.()
+  }, [lastExitedBattleId, onConsumedBattleEpilogue, cityRepairPct, repairedActsCount])
 
   // Active daily study reminder ticker (fires at most once per local calendar day when dailyTime arrives!)
   useEffect(() => {
@@ -615,9 +604,6 @@ export function WorldMapView({
   )
   const isMapImmersive = activeTab === 'map'
   const isAtlasFullBleed = activeTab === 'map' && mapViewLevel === 'atlas'
-  const clearedNodeIds = route ? passed : AXIOM_CAMPAIGN_ACTS.filter(
-    (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
-  ).map((act) => `axiom-${act.topic}`)
   const recommendedNodeId =
     activeDomain.worldId === 'axiom'
       ? activeDomain.nodes.find((n) => !clearedNodeIds.includes(n.id))?.id || activeDomain.nodes[0]?.id

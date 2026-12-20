@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppUpdaterPlugin.class);
+        registerPlugin(TeaVideoPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Route Android swipe-back & hardware back gestures through the SPA LIFO back stack

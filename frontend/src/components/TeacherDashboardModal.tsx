@@ -20,7 +20,7 @@ import {
   Video,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ApiError,
   api,
@@ -95,7 +95,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
   const [authError, setAuthError] = useState<string | null>(null)
   const canViewDashboard = unlocked || demoSandbox
 
-  const [includeDemoClass, setIncludeDemoClass] = useState(true)
+  const [includeDemoClass, setIncludeDemoClass] = useState(false)
   const [analytics, setAnalytics] = useState<TeacherAnalytics | null>(null)
   const [tasks, setTasks] = useState<TeacherTaskCode[]>(() => loadSessionTeacherTasks())
   const [qrTask, setQrTask] = useState<TeacherTaskCode | null>(null)
@@ -249,6 +249,17 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
     setAuthError(null)
   }
 
+  const pendingByQuestion = useMemo(() => {
+    const groups = new Map<string, { stem: string; count: number }>()
+    for (const item of verifyQueue) {
+      if (item.status !== 'pending') continue
+      const key = JSON.stringify([item.problemType, item.stem, item.standardDisplay])
+      const group = groups.get(key)
+      if (group) group.count++
+      else groups.set(key, { stem: item.stem, count: 1 })
+    }
+    return Array.from(groups.values()).sort((a, b) => b.count - a.count)
+  }, [verifyQueue])
   const pendingCount = verifyQueue.filter((q) => q.status === 'pending').length
   const activeLecture = lectures.find((l) => l.videoId === selectedLectureId) || lectures[0] || null
 
@@ -291,7 +302,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
       })
       setBanner({
         kind: 'ok',
-        text: `已生成世界 Boss 作战口令 ${created.taskCode}，可点击「大屏二维码」投影给全班扫码协同攻坚。`,
+        text: `已生成课堂作业口令 ${created.taskCode}，可点击「大屏二维码」投影给全班扫码协同攻坚。`,
       })
     } catch (e) {
       if (!handleAuthFailure(e)) {
@@ -863,7 +874,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
               {tab === 'tasks' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="rounded-[14px] ui-elevated p-4 space-y-3">
-                    <div className="text-xs font-semibold ui-text-primary">一键生成 6 位数字课堂口令</div>
+                    <div className="text-xs font-semibold ui-text-primary">发布课堂作业 · 生成 6 位口令</div>
                     <input
                       type="text"
                       value={taskTitle}
@@ -945,7 +956,8 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                   </div>
 
                   <div className="space-y-2.5">
-                    <div className="text-xs font-semibold ui-text-primary">本次生成的课堂口令（同口令同套题，各学生独立战局）</div>
+                    <div className="text-xs font-semibold ui-text-primary">本次课堂口令 · 同卷独立作答</div>
+                    <p className="text-xs ui-text-secondary">将口令或二维码分享给学生。学生主动加入后开始作答，系统不会自动推送到个人设备。</p>
                     {tasks.length === 0 ? (
                       <div className="rounded-[12px] ui-elevated p-6 text-center text-xs ui-text-muted leading-relaxed">
                         点击左侧「生成 6 位数字口令」，即可获得实时可用的课堂挑战码，学生端首页输入 6 位数字即可直接开局。
@@ -998,8 +1010,20 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
               {tab === 'verify' && (
                 <div className="space-y-3">
                   <div className="text-xs ui-text-muted">
-                    学生在错题本发起「问老师」核验申请后将汇总于此；批准通过后加盖绿色认证章，退回修改后学生可按批注重新提问。
+                    此处仅显示主动提交的错题，并非全班逐题统计。学生在错题本发起「问老师」核验申请后将汇总于此；批准通过后加盖绿色认证章，退回修改后学生可按批注重新提问。
                   </div>
+                  {pendingByQuestion.length > 0 && (
+                    <section className="space-y-2 rounded-xl ui-surface p-3">
+                      <h3 className="text-sm font-bold ui-text-primary">待核验按题汇总 · {pendingByQuestion.length} 题</h3>
+                      <p className="text-xs ui-text-muted">按申请次数排序，处理后移出。次数不代表答错人数。</p>
+                      {pendingByQuestion.map((group, i) => (
+                        <div key={i} className="flex justify-between gap-3 text-xs ui-text-primary">
+                          <span className="break-words min-w-0">{formatHumanMathText(group.stem)}</span>
+                          <strong className="shrink-0" style={{color: 'var(--accent)'}}>{group.count} 次申请</strong>
+                        </div>
+                      ))}
+                    </section>
+                  )}
                   {verifyQueue.length === 0 ? (
                     <div className="py-10 text-center text-xs ui-text-muted rounded-[14px] ui-elevated">
                       当前暂无待处理的学生核验申请

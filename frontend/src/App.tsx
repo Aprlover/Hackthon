@@ -57,6 +57,7 @@ export default function App() {
       setProfile(prof)
       setWrongNotebook(wn)
       setBootError(null)
+      return true
     } catch (e) {
       const msg = e instanceof Error ? e.message : '网络不可达'
       setBootError(
@@ -71,9 +72,11 @@ export default function App() {
 
   const exitActiveBattle = useCallback(() => {
     if (!activeBattle) return
-    setLastExitedBattleId(activeBattle.battleId)
+    // The result scene must never consume the pre-battle profile.
     setActiveBattle(null)
-    void refreshData()
+    void refreshData().then(updated => {
+      if (updated) setLastExitedBattleId(activeBattle.battleId)
+    })
   }, [activeBattle, refreshData])
 
   useBackHandler(Boolean(activeBattle), () => {

@@ -13,7 +13,7 @@ export type TeaHouseTopic =
   | 'general'
 
 export type TeaHouseCategory = 'guide' | 'video' | 'game'
-export type TeaHouseCategoryFilter = 'all' | TeaHouseCategory | 'bookmarked'
+export type TeaHouseCategoryFilter = 'all' | TeaHouseCategory | 'bookmarked' | 'liked'
 
 export interface TeaHouseTopicMeta {
   id: TeaHouseTopic
@@ -401,6 +401,7 @@ export function saveTeaHousePosts(posts: TeaHousePost[]): void {
 
 export function clearTeaHouseUserCache(): void {
   try {
+    localStorage.removeItem(LECTURE_MARKS)
     localStorage.removeItem(STORAGE_KEY)
     localStorage.removeItem(LEGACY_STORAGE_KEY)
   } catch {
@@ -408,8 +409,21 @@ export function clearTeaHouseUserCache(): void {
   }
 }
 
+const LECTURE_MARKS = 'axiom_lecture_reactions_v1'
+function lectureMarks(): Record<string, { likedByMe?: boolean; bookmarkedByMe?: boolean }> {
+  try { return JSON.parse(localStorage.getItem(LECTURE_MARKS) || '{}') || {} }
+  catch { return {} }
+}
+
+export function markLecture(id: string, action: 'likedByMe' | 'bookmarkedByMe', value: boolean) {
+  const marks = lectureMarks()
+  marks[id] = { ...marks[id], [action]: value }
+  try { localStorage.setItem(LECTURE_MARKS, JSON.stringify(marks)) } catch { /* session only */ }
+}
+
 /** Convert backend teacher verified MicroLectureItem into a TeaHouse video card */
 export function microLectureToTeaHousePost(lec: MicroLectureItem): TeaHousePost {
+  const marks = lectureMarks()[`teacher-lec-${lec.videoId}`]
   return {
     id: `teacher-lec-${lec.videoId}`,
     author: lec.teacherVerified ? '教师核验微课' : '课程微课库',
@@ -432,8 +446,10 @@ export function microLectureToTeaHousePost(lec: MicroLectureItem): TeaHousePost 
     verifiedTeacher: lec.teacherVerified,
     teacherLecture: lec,
     tags: ['教师核验', '微课视频'],
-    likes: lec.teacherVerified ? 48 : 20,
-    bookmarks: lec.teacherVerified ? 38 : 15,
+    likedByMe: !!marks?.likedByMe,
+    bookmarkedByMe: !!marks?.bookmarkedByMe,
+    likes: (lec.teacherVerified ? 48 : 20) + Number(!!marks?.likedByMe),
+    bookmarks: (lec.teacherVerified ? 38 : 15) + Number(!!marks?.bookmarkedByMe),
     createdAt: lec.updatedAt ? lec.updatedAt.slice(0, 10) : '官方微课',
     featured: lec.teacherVerified,
   }

@@ -26,7 +26,10 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { api } from '../api'
+import { api, resolveApiUrl } from '../api'
+import { TeaVideoPlayer } from './TeaVideoPlayer'
+import { teaPlayerUrl, teaVideoLink, shortBiliCode } from '../utils/teaVideo'
+import { markLecture } from '../utils/teahouseStore'
 import { recordAchievementEvent } from '../utils/achievementStore'
 import {
   captureVideoElementFrame,
@@ -85,6 +88,12 @@ interface Props {
   onJumpToWorkshopSlot?: () => void
   onPlayForgedGame?: (game: ForgedGameItem) => void
   onEngagementChanged?: () => void
+}
+
+function scrollPlayerIntoView(node: HTMLDivElement | null) {
+  if (!node) return
+  const id = requestAnimationFrame(() => node.scrollIntoView({ block: 'center' }))
+  return () => cancelAnimationFrame(id)
 }
 
 function formatTimeSec(sec: number): string {
@@ -319,7 +328,8 @@ export function TeaHouseView({
     return combinedPosts.filter((p) => {
       if (selectedDiscipline !== 'all' && p.worldId !== selectedDiscipline) return false
       if (categoryFilter === 'bookmarked' && !p.bookmarkedByMe) return false
-      if (categoryFilter !== 'all' && categoryFilter !== 'bookmarked' && p.category !== categoryFilter) {
+      if (categoryFilter === 'liked' && !p.likedByMe) return false
+      if (categoryFilter !== 'all' && categoryFilter !== 'liked' && categoryFilter !== 'bookmarked' && p.category !== categoryFilter) {
         return false
       }
       if (q) {
@@ -330,6 +340,7 @@ export function TeaHouseView({
     })
   }, [combinedPosts, selectedDiscipline, categoryFilter, searchQuery])
 
+  const personal = categoryFilter === 'liked' || categoryFilter === 'bookmarked'
   const liveFormulaLatex = useMemo(() => formatFormulaToLatex(formula), [formula])
   const directRemoteVideoPreviewUrl = useMemo(() => {
     if (composeVideoPreviewUrl) return composeVideoPreviewUrl
@@ -353,6 +364,7 @@ export function TeaHouseView({
 
   const handleToggleLike = (post: TeaHousePost) => {
     const nextLiked = !post.likedByMe
+    if (post.teacherLecture) markLecture(post.id, 'likedByMe', nextLiked)
     if (post.id.startsWith('teacher-lec-')) {
       setTeacherPosts((prev) =>
         prev.map((p) =>
@@ -385,6 +397,7 @@ export function TeaHouseView({
 
   const handleToggleBookmark = (post: TeaHousePost) => {
     const nextBook = !post.bookmarkedByMe
+    if (post.teacherLecture) markLecture(post.id, 'bookmarkedByMe', nextBook)
     let bookmarkedCount = 0
     if (post.id.startsWith('teacher-lec-')) {
       setTeacherPosts((prev) =>
@@ -569,7 +582,7 @@ export function TeaHouseView({
     }
 
     let localVideoId: string | undefined
-    const rawVideoUrl = videoUrl.trim()
+    const rawVideoUrl = teaVideoLink(videoUrl)
     const cleanVideoUrl = sanitizeSafeExternalUrl(rawVideoUrl)
     let gameCode: string | undefined
     let resolvedCover = coverDataUrl
@@ -787,6 +800,27 @@ export function TeaHouseView({
     <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3.5 pb-3">
       {toastPortalNode && (typeof document !== 'undefined' ? createPortal(toastPortalNode, document.body) : toastPortalNode)}
 
+      <nav className="sticky top-0 z-20 grid grid-cols-3 p-1 gap-1 ui-surface rounded-xl shadow-sm" aria-label="茶馆个人列表">
+        {(['all', 'liked', 'bookmarked'] as const).map(tab => {
+          const active = tab === 'all' ? !personal : categoryFilter === tab
+          const Icon = tab === 'liked' ? Heart : tab === 'bookmarked' ? Bookmark : Flame
+          const label = tab === 'liked' ? '我的点赞' : tab === 'bookmarked' ? '我的收藏' : '热度榜'
+          const count = combinedPosts.filter(item => tab === 'liked' ? item.likedByMe : item.bookmarkedByMe).length
+          return (
+            <button key={tab} type="button" aria-label={label} aria-pressed={active}
+              className={`flex items-center justify-center gap-1 rounded-lg py-2 text-xs font-semibold ${active ? 'ui-pill-active' : 'ui-text-secondary'}`}
+              onClick={e => {
+                setSelectedDiscipline('all')
+                setSearchQuery('')
+                setCategoryFilter(tab)
+                setExpandedVideoId(null)
+                e.currentTarget.closest('nav')?.parentElement?.scrollTo({ top: 0 })
+              }}>
+              <Icon size={14}/>{label}{tab !== 'all' && <span className="tabular-nums">{count}</span>}
+            </button>
+          )
+        })}
+      </nav>
       {/* Decluttered Obsidian TeaHouse Control Header */}
       <div className="codex-page p-4 space-y-3">
         <div className="flex items-center justify-between gap-2.5 flex-wrap">
@@ -863,7 +897,7 @@ export function TeaHouseView({
           </div>
 
           <div
-            className="md:col-span-7 p-0.5 rounded-[10px] grid grid-cols-5 border border-[var(--border-subtle)]"
+            className="md:col-span-7 p-0.5 rounded-[10px] grid grid-cols-4 border border-[var(--border-subtle)]"
             style={{ background: 'var(--bg-elevated)' }}
           >
             {(
@@ -872,7 +906,6 @@ export function TeaHouseView({
                 { id: 'guide' as const, label: '秘籍' },
                 { id: 'video' as const, label: '视频' },
                 { id: 'game' as const, label: '游戏' },
-                { id: 'bookmarked' as const, label: '收藏' },
               ] as const
             ).map((c) => (
               <button
@@ -916,22 +949,22 @@ export function TeaHouseView({
       {filteredPosts.length === 0 ? (
         <div className="ui-surface rounded-[16px] p-8 text-center space-y-2.5">
           <div className="text-sm font-bold font-display ui-text-primary">
-            {categoryFilter === 'bookmarked' ? '你的收藏夹还是空的' : '未搜到匹配的高分秘籍、视频或游戏'}
+            {categoryFilter === 'liked' ? '还没有符合条件的点赞' : categoryFilter === 'bookmarked' ? '还没有符合条件的收藏' : '未搜到匹配的高分秘籍、视频或游戏'}
           </div>
           <div className="text-xs ui-text-muted">
-            {categoryFilter === 'bookmarked'
+            {categoryFilter === 'liked' ? '点亮作品下方的爱心，就能在这里找到它。' : categoryFilter === 'bookmarked'
               ? '给好用的秘籍、视频或自制游戏点「收藏」，随时在这里一键速查'
               : '换个关键词试试，或亲自上传一条带封面的视频/游戏作品！'}
           </div>
           <button
             type="button"
             onClick={() => {
-              if (categoryFilter === 'bookmarked') setCategoryFilter('all')
+              if (personal) { setCategoryFilter('all'); setSearchQuery(''); setSelectedDiscipline('all') }
               else setShowCompose(true)
             }}
             className="mt-1 px-4 py-2 rounded-full text-xs font-bold ui-btn-accent cursor-pointer"
           >
-            {categoryFilter === 'bookmarked' ? '浏览全部热度榜' : '+ 上传首条作品'}
+            {personal ? '浏览全部热度榜' : '+ 上传首条作品'}
           </button>
         </div>
       ) : (
@@ -942,6 +975,7 @@ export function TeaHouseView({
             const discColor = getDisciplineAccent(post.worldId)
             const isVideoExpanded = expandedVideoId === post.id
             const localVidUrl = post.localVideoId ? localVideoUrls[post.localVideoId] : undefined
+            const embedded = !!teaPlayerUrl(post.videoUrl) || !!shortBiliCode(post.videoUrl)
             const isMediaPost = post.category === 'video' || post.category === 'game'
             const mediaCover = getMediaCoverSrc(post)
 
@@ -1013,15 +1047,8 @@ export function TeaHouseView({
                       onClick={() => {
                         if (post.category === 'game' && post.gameCode) {
                           handleLaunchGameFromPost(post)
-                        } else if (
-                          post.videoBvid ||
-                          post.localVideoId ||
-                          post.teacherLecture ||
-                          isDirectPlayableVideoUrl(post.videoUrl)
-                        ) {
+                        } else if (post.category === 'video') {
                           setExpandedVideoId(post.id)
-                        } else if (sanitizeSafeExternalUrl(post.videoUrl)) {
-                          window.open(sanitizeSafeExternalUrl(post.videoUrl), '_blank', 'noopener,noreferrer')
                         } else {
                           setDetailPost(post)
                         }
@@ -1127,14 +1154,15 @@ export function TeaHouseView({
                   {/* Expanded Inline Video Player */}
                   {post.category === 'video' && isVideoExpanded && (
                     <div
+                      ref={scrollPlayerIntoView}
                       className="rounded-[13px] p-2.5 border border-[var(--border-subtle)] space-y-2"
                       style={{ background: 'var(--bg-elevated)' }}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-bold ui-text-primary flex items-center gap-1.5">
                           <Video className="w-3.5 h-3.5" style={{ color: discColor }} />
-                          {post.videoBvid
-                            ? `B 站精选视频 · ${post.videoBvid}`
+                          {embedded
+                            ? '站内播放器'
                             : post.localVideoId
                               ? '本地上传高分短视频'
                               : post.teacherLecture
@@ -1163,15 +1191,8 @@ export function TeaHouseView({
                         </div>
                       </div>
 
-                      {post.videoBvid && (
-                        <div className="w-full aspect-video rounded-[10px] overflow-hidden bg-black border border-white/10">
-                          <iframe
-                            title={post.title}
-                            src={`https://player.bilibili.com/player.html?bvid=${encodeURIComponent(post.videoBvid)}&high_quality=1&danmaku=0`}
-                            allowFullScreen
-                            className="w-full h-full border-0 block"
-                          />
-                        </div>
+                      {!post.localVideoId && (embedded || (!post.teacherLecture && !isDirectPlayableVideoUrl(post.videoUrl))) && (
+                        <TeaVideoPlayer key={post.videoUrl} title={post.title} url={post.videoUrl || ''}/>
                       )}
 
                       {post.localVideoId &&
@@ -1191,12 +1212,12 @@ export function TeaHouseView({
                           <div className="text-[11px] ui-text-muted py-2">正在从本机 IndexedDB 载入视频流...</div>
                         ))}
 
-                      {!post.videoBvid &&
+                      {!embedded &&
                         !post.localVideoId &&
                         !post.teacherLecture &&
                         isDirectPlayableVideoUrl(post.videoUrl) && (
                           <video
-                            src={sanitizeSafeExternalUrl(post.videoUrl)}
+                            src={resolveApiUrl(sanitizeSafeExternalUrl(post.videoUrl) || '')}
                             poster={post.coverDataUrl}
                             controls
                             playsInline
@@ -1204,37 +1225,21 @@ export function TeaHouseView({
                           />
                         )}
 
-                      {post.teacherLecture && <MicroLecturePlayer lecture={post.teacherLecture} />}
+                      {!embedded && post.teacherLecture && <MicroLecturePlayer lecture={post.teacherLecture} />}
                     </div>
                   )}
 
                   {/* Quick Action Strip for Video / Game */}
                   {post.category === 'video' && !isVideoExpanded && (
                     <div className="flex items-center gap-2">
-                      {(post.videoBvid ||
-                        post.localVideoId ||
-                        post.teacherLecture ||
-                        isDirectPlayableVideoUrl(post.videoUrl)) && (
-                        <button
+                      <button
                           type="button"
                           onClick={() => setExpandedVideoId(post.id)}
                           className="h-8 px-3 rounded-[9px] ui-btn-accent text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Play className="w-3 h-3 fill-current" />
                           站内播放视频
-                        </button>
-                      )}
-                      {sanitizeSafeExternalUrl(post.videoUrl) && (
-                        <a
-                          href={sanitizeSafeExternalUrl(post.videoUrl)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="h-8 px-3 rounded-[9px] ui-elevated border border-[var(--border-subtle)] text-[11px] font-semibold ui-text-primary flex items-center gap-1"
-                        >
-                          <ExternalLink className="w-3 h-3" style={{ color: 'var(--accent)' }} />
-                          原站打开
-                        </a>
-                      )}
+                      </button>
                     </div>
                   )}
 
@@ -1274,6 +1279,7 @@ export function TeaHouseView({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
+                        aria-label={post.likedByMe ? '取消点赞' : '点赞'} aria-pressed={!!post.likedByMe}
                         onClick={() => handleToggleLike(post)}
                         className="px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition border"
                         style={
@@ -1296,6 +1302,7 @@ export function TeaHouseView({
 
                       <button
                         type="button"
+                        aria-label={post.bookmarkedByMe ? '取消收藏' : '收藏'} aria-pressed={!!post.bookmarkedByMe}
                         onClick={() => handleToggleBookmark(post)}
                         className="px-2.5 py-1 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer transition border"
                         style={

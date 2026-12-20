@@ -1358,6 +1358,32 @@ await runTest('第三笔片尾结算与光效以视频帧为准，跳帧时不�
   }
 })
 
+await runTest('茶馆播放器保留分集，只允许受支持的站内播放器', async () => {
+  const { teaPlayerUrl, shortBiliCode } = await loadTsModule('utils/teaVideo.ts')
+  assert.equal(shortBiliCode('分享 https://b23.tv/exampleXYZ?share_source=copy'), 'exampleXYZ')
+  for (const link of ['https://b23.tv/tEWIJZ1','https://m.bilibili.com/video/BV193JS62EPF?p=23']) {
+    const player = new URL(teaPlayerUrl(link))
+    assert.equal(player.hostname, 'player.bilibili.com')
+    assert.equal(player.searchParams.get('page'), '23')
+    assert.equal(player.searchParams.get('bvid'), 'BV193JS62EPF')
+  }
+  assert.equal(teaPlayerUrl('https://bilibili.com.example.org/video/BV193JS62EPF'), undefined)
+  assert.equal(teaPlayerUrl('javascript:alert(1)'), undefined)
+  assert.ok(teaPlayerUrl('av12345').includes('aid=12345'))
+})
+
+await runTest('茶馆教师微课点赞与收藏跨页面保持，清理缓存后重置', async () => {
+  const tea = await loadTsModule('utils/teahouseStore.ts')
+  const item = { videoId: 'lecture-qa', teacherVerified: true, title: '示范课' }
+  const post = tea.microLectureToTeaHousePost(item)
+  tea.markLecture(post.id, 'likedByMe', true)
+  tea.markLecture(post.id, 'bookmarkedByMe', true)
+  assert.ok(tea.microLectureToTeaHousePost(item).bookmarkedByMe)
+  assert.equal(tea.microLectureToTeaHousePost(item).likes, post.likes + 1)
+  tea.clearTeaHouseUserCache()
+  assert.equal(tea.microLectureToTeaHousePost(item).bookmarkedByMe, false)
+})
+
 // Clean up tmp dir
 fs.rmSync(TMP_DIR, { recursive: true, force: true })
 

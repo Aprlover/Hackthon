@@ -29,7 +29,11 @@ export function QrProjectionModal({ task, onClose }: Props) {
   const [svgMarkup, setSvgMarkup] = useState<string>('')
   const [copied, setCopied] = useState(false)
 
-  const cleanOrigin = shareOrigin.trim().replace(/\/+$/, '')
+  let cleanOrigin = ''
+  try {
+    const url = new URL(shareOrigin.trim())
+    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) cleanOrigin = url.origin
+  } catch { /* Allow editing an incomplete address without publishing it. */ }
   const joinUrl = cleanOrigin ? `${cleanOrigin}/?join=${encodeURIComponent(task.taskCode)}` : task.taskCode
   const isLocalWarn = isUnreachableLocalOrigin(cleanOrigin)
 
@@ -37,7 +41,7 @@ export function QrProjectionModal({ task, onClose }: Props) {
     let active = true
     QRCode.toString(joinUrl, {
       type: 'svg',
-      margin: 2,
+      margin: 4,
       color: { dark: '#060d17', light: '#ffffff' },
     })
       .then((svg) => {
@@ -92,25 +96,13 @@ export function QrProjectionModal({ task, onClose }: Props) {
             </button>
           </div>
 
-          {/* Localhost / Capacitor Dead-QR Guardrail */}
-          {isLocalWarn && (
-            <div
-              data-anime-stagger
-              className="p-2.5 rounded-[11px] bg-amber-500/14 border border-amber-400/38 text-[11px] text-amber-200 space-y-1.5"
-            >
-              <div className="flex items-center gap-1.5 font-semibold">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#e6c36a]" />
-                当前为本机回环地址，手机扫码会打不开
-              </div>
-              <input
-                type="url"
-                value={shareOrigin}
-                onChange={(e) => setShareOrigin(e.target.value)}
-                placeholder="填入局域网地址（如 http://局域网IP:8000）或公网 HTTPS 域名"
-                className="w-full px-2.5 py-1.5 rounded-[8px] ui-input font-mono text-xs"
-              />
-            </div>
-          )}
+          <label className="block space-y-1.5 text-xs text-slate-200">
+            学生可访问的网页地址
+            <input type="url" value={shareOrigin} onChange={e => setShareOrigin(e.target.value)}
+              placeholder="https://学校网址" className="mt-1 w-full px-2.5 py-2 rounded-lg ui-input font-mono text-xs" />
+            {isLocalWarn && <span className="flex items-center gap-1 text-amber-200"><AlertTriangle size={15}/>
+              请填写手机能访问的网页地址，否则请学生在 App 中输入课堂口令。</span>}
+          </label>
 
           {/* High-Contrast Scannable QR Plate (White Quiet Zone inside Celestial Obsidian Frame) */}
           <div
