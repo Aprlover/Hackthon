@@ -27,8 +27,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api, resolveApiUrl } from '../api'
-import { TeaVideoPlayer } from './TeaVideoPlayer'
-import { teaPlayerUrl, teaVideoLink, shortBiliCode } from '../utils/teaVideo'
+import { teaVideoLink } from '../utils/teaVideo'
 import { markLecture } from '../utils/teahouseStore'
 import { recordAchievementEvent } from '../utils/achievementStore'
 import {
@@ -593,7 +592,7 @@ export function TeaHouseView({
         return
       }
       if (!cleanVideoUrl && !localVideoFile) {
-        setFormErr('请粘贴 B 站/公开课视频链接，或选择一个本地短视频文件（≤25MB）')
+        setFormErr('请选择一个本地原创 MP4 / WebM 短视频（≤25MB），或填写已授权的视频直链')
         return
       }
       if (!resolvedCover) {
@@ -978,7 +977,7 @@ export function TeaHouseView({
             const discColor = getDisciplineAccent(post.worldId)
             const isVideoExpanded = expandedVideoId === post.id
             const localVidUrl = post.localVideoId ? localVideoUrls[post.localVideoId] : undefined
-            const embedded = !!teaPlayerUrl(post.videoUrl) || !!shortBiliCode(post.videoUrl)
+            const isDirectVideo = isDirectPlayableVideoUrl(post.videoUrl)
             const isMediaPost = post.category === 'video' || post.category === 'game'
             const mediaCover = getMediaCoverSrc(post)
 
@@ -1164,13 +1163,13 @@ export function TeaHouseView({
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-bold ui-text-primary flex items-center gap-1.5">
                           <Video className="w-3.5 h-3.5" style={{ color: discColor }} />
-                          {embedded
-                            ? '站内播放器'
-                            : post.localVideoId
-                              ? '本地上传高分短视频'
-                              : post.teacherLecture
-                                ? '课程核验微课视频'
-                                : '高分精讲视频'}
+                          {post.localVideoId
+                            ? '本地上传原创短视频'
+                            : post.teacherLecture
+                              ? '知汐原创微课播放器'
+                              : isDirectVideo
+                                ? '授权视频直链播放器'
+                                : '外部公开课链接'}
                         </span>
                         <div className="flex items-center gap-1.5">
                           <button
@@ -1194,10 +1193,6 @@ export function TeaHouseView({
                         </div>
                       </div>
 
-                      {!post.localVideoId && (embedded || (!post.teacherLecture && !isDirectPlayableVideoUrl(post.videoUrl))) && (
-                        <TeaVideoPlayer key={post.videoUrl} title={post.title} url={post.videoUrl || ''}/>
-                      )}
-
                       {post.localVideoId &&
                         (localVidUrl === 'MISSING' ? (
                           <div className="text-[11px] ui-text-muted py-2">
@@ -1215,20 +1210,38 @@ export function TeaHouseView({
                           <div className="text-[11px] ui-text-muted py-2">正在从本机 IndexedDB 载入视频流...</div>
                         ))}
 
-                      {!embedded &&
-                        !post.localVideoId &&
-                        !post.teacherLecture &&
-                        isDirectPlayableVideoUrl(post.videoUrl) && (
-                          <video
-                            src={resolveApiUrl(sanitizeSafeExternalUrl(post.videoUrl) || '')}
-                            poster={post.coverDataUrl}
-                            controls
-                            playsInline
-                            className="w-full max-h-64 rounded-[10px] bg-black"
-                          />
-                        )}
+                      {!post.localVideoId && post.teacherLecture && (
+                        <MicroLecturePlayer lecture={post.teacherLecture} />
+                      )}
 
-                      {!embedded && post.teacherLecture && <MicroLecturePlayer lecture={post.teacherLecture} />}
+                      {!post.localVideoId && !post.teacherLecture && isDirectVideo && (
+                        <video
+                          src={resolveApiUrl(sanitizeSafeExternalUrl(post.videoUrl) || '')}
+                          poster={post.coverDataUrl}
+                          controls
+                          playsInline
+                          className="w-full max-h-64 rounded-[10px] bg-black"
+                        />
+                      )}
+
+                      {!post.localVideoId && !post.teacherLecture && !isDirectVideo && (
+                        <div className="rounded-[10px] p-3 ui-surface border border-[var(--border-subtle)] text-[11px] ui-text-secondary leading-relaxed space-y-2">
+                          <p>
+                            为尊重原创版权并避免移动端第三方播放器黑屏受限，站内仅直接播放原创微课与本地/授权 MP4 视频。
+                          </p>
+                          {sanitizeSafeExternalUrl(post.videoUrl) && (
+                            <a
+                              href={sanitizeSafeExternalUrl(post.videoUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] ui-btn-accent text-[11px] font-semibold"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              前往原平台观看
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1695,20 +1708,12 @@ export function TeaHouseView({
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-[#3fe0ee] flex items-center gap-1.5">
                         <Film className="w-3.5 h-3.5" />
-                        视频来源与封面截取台
+                        原创短视频上传与封面截取台
                       </span>
-                      <span className="text-[10px] text-slate-400">支持自定义封面或截取视频帧</span>
+                      <span className="text-[10px] text-slate-400">本地 MP4/WebM 或授权直链</span>
                     </div>
 
                     <div className="space-y-2">
-                      <input
-                        type="url"
-                        value={videoUrl}
-                        onChange={(e) => setVideoUrl(e.target.value)}
-                        placeholder="粘贴 B 站链接（BV...）或 MP4 直链"
-                        className="w-full rounded-[9px] px-2.5 py-2 text-xs font-mono ui-input"
-                      />
-
                       <div className="flex items-center gap-2">
                         <input
                           ref={videoFileRef}
@@ -1727,13 +1732,13 @@ export function TeaHouseView({
                         <button
                           type="button"
                           onClick={() => videoFileRef.current?.click()}
-                          className="flex-1 py-2 px-3 rounded-[9px] border border-dashed border-cyan-400/40 bg-cyan-500/8 hover:bg-cyan-500/14 text-xs text-cyan-100 flex items-center justify-center gap-1.5 cursor-pointer transition"
+                          className="flex-1 py-2.5 px-3 rounded-[9px] border border-dashed border-cyan-400/40 bg-cyan-500/10 hover:bg-cyan-500/16 text-xs text-cyan-100 flex items-center justify-center gap-1.5 cursor-pointer transition"
                         >
                           <Upload className="w-3.5 h-3.5 text-[#3fe0ee] shrink-0" />
                           <span className="truncate">
                             {localVideoFile
                               ? `已选：${localVideoFile.name} (${(localVideoFile.size / 1024 / 1024).toFixed(1)} MB)`
-                              : '选择本地 MP4 / WebM 视频（支持逐帧截封面）'}
+                              : '上传本地原创 MP4 / WebM 视频（支持逐帧截封面）'}
                           </span>
                         </button>
                         {localVideoFile && (
@@ -1747,6 +1752,17 @@ export function TeaHouseView({
                           </button>
                         )}
                       </div>
+
+                      <input
+                        type="url"
+                        value={videoUrl}
+                        onChange={(e) => setVideoUrl(e.target.value)}
+                        placeholder="选填：授权 MP4 直链或公开课外链"
+                        className="w-full rounded-[9px] px-2.5 py-2 text-xs font-mono ui-input"
+                      />
+                      <p className="text-[10px] text-slate-400 leading-relaxed">
+                        合规提示：请仅上传本人原创录屏或已获授权的视频直链，站内不嵌入第三方版权视频播放器。
+                      </p>
                     </div>
 
                     {/* Live HTML5 Video Frame Scrubber & Snapshot Capture */}

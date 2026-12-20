@@ -1092,8 +1092,9 @@ await runTest('Round 2 Visual & UX Regression Guards: TeaHouse Toast/Tabs, Battl
   assert.ok(!teaSrc.includes('aspect-[16/9] max-h-[230px]'), 'TeaHouse media cards must keep true uncropped 16:9 aspect ratio on desktop')
   assert.ok(teaSrc.includes('createPortal(toastPortalNode, document.body)'), 'TeaHouse toast should portal cleanly to document.body')
   assert.ok(teaSrc.includes('if (composeCategory === c.id) return') && teaSrc.includes("setContent('')"), 'Switching compose category tabs must clear stale content')
-  const placeholderMatch = teaSrc.match(/placeholder="(粘贴 B 站[^"]+)"/)
+  const placeholderMatch = teaSrc.match(/placeholder="(选填：授权 MP4[^"]+)"/)
   assert.ok(placeholderMatch && placeholderMatch[1].length <= 28, `Video URL placeholder too long for mobile: ${placeholderMatch?.[1]}`)
+  assert.ok(!teaSrc.includes('<TeaVideoPlayer'), 'TeaHouseView must not embed black-screen third-party TeaVideoPlayer iframe')
 
   const battleSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/BattleArenaView.tsx'), 'utf8')
   assert.ok(!battleSrc.includes('opacity-20 scale-105 blur-[3px]'), 'BattleArenaView backdrop must remain visibly legible, not crushed by opacity-20 + blur')

@@ -153,8 +153,38 @@ const SEED_POSTS: TeaHousePost[] = [
     category: 'video',
     title: '【原创演示微课】导数几何直觉与链式法则可视化',
     content:
-      '以割线趋近切线的动画直觉拆解导数与链式法则：外层变化率 × 内层变化率（本条目为合规合成演示卡片，不转载第三方版权视频）。',
+      '以割线趋近切线的动画直觉拆解导数与链式法则：外层变化率 × 内层变化率（本条目为合规合成演示微课，内置离线分镜动画，不转载第三方版权视频）。',
     coverDataUrl: '/assets/bg_axiom_city.jpg',
+    teacherLecture: {
+      videoId: 'seed-micro-calc-chain',
+      title: '导数几何直觉与链式法则可视化',
+      topic: 'derivative',
+      sourceType: 'ai_storyboard',
+      teacherVerified: true,
+      notice: '知汐原创合成演示微课，内置分镜动画离线可播，不涉及第三方版权视频。',
+      scenes: [
+        {
+          durationSec: 5,
+          heading: '1. 导数的几何直觉：割线逼近切线',
+          latex: 'f\'(x) = \lim_{\Delta x \to 0} \frac{f(x + \Delta x) - f(x)}{\Delta x}',
+          narration: '当横坐标增量 Δx 不断缩小时，割线斜率极限就是该点切线的瞬时变化率。',
+          callout: '核心直觉：导数 = 局部线性放大倍率',
+        },
+        {
+          durationSec: 6,
+          heading: '2. 链式法则：外层变化率 × 内层变化率',
+          latex: '\frac{d}{dx}[\sin(x^2)] = \cos(x^2) \cdot 2x',
+          narration: '把内层 u = x² 看作中间齿轮，x 变动带动 u 变动 2x 倍，u 再带动 sin(u) 变动 cos(u) 倍。',
+          callout: '防漏乘铁律：剥完外层立刻补乘内层导数',
+        },
+        {
+          durationSec: 5,
+          heading: '3. 人类手写习惯与符号验算对齐',
+          latex: '2x\cos x^2 \equiv 2\cdot x\cdot \cos(x^2)',
+          narration: '手写拍照时允许省略乘号和括号，知汐符号引擎会自动按数学习惯对齐并验算等价性。',
+        },
+      ],
+    },
     tags: ['原创演示', '可视化', '导数直觉'],
     likes: 92,
     bookmarks: 85,
@@ -195,16 +225,38 @@ const SEED_POSTS: TeaHousePost[] = [
   },
   {
     id: 'seed-video-py-algo',
-    author: '软工22·代码狂魔',
+    author: '示例学习卡片（合成演示）',
     worldId: 'cybermatrix',
     topic: 'general',
     category: 'video',
-    title: '【高分视频】Python 空值 None 陷阱与 O(n log n) 排序动画精讲',
+    title: '【原创演示微课】Python 空值 None 陷阱与 O(n log n) 复杂度拆解',
     content:
-      '写业务代码和刷机试题千万别用 if not x 判断空值，真零值 0 会被误杀！搭配视频里的分治排序可视化动画，一次搞懂复杂度差异。',
-    videoUrl: 'https://search.bilibili.com/all?keyword=Python+%E7%AE%97%E6%B3%95+%E6%97%B6%E9%97%B4%E5%A4%8D%E6%9D%82%E5%BA%A6&order=stow',
+      '写业务代码和刷机试题千万别用 if not x 判断空值，真零值 0 会被误杀！内置分镜精讲分治排序复杂度差异（合规合成演示卡片）。',
     coverDataUrl: '/assets/minigames/cybermatrix.jpg',
-    tags: ['Python', 'is None', '时间复杂度'],
+    teacherLecture: {
+      videoId: 'seed-micro-py-algo',
+      title: 'Python None 判空与分治复杂度拆解',
+      topic: 'limit',
+      sourceType: 'ai_storyboard',
+      teacherVerified: true,
+      notice: '知汐原创合成演示微课，内置分镜离线可播。',
+      scenes: [
+        {
+          durationSec: 5,
+          heading: '1. 为什么不能用 if not x 判断空值',
+          latex: 'x = 0 \implies \text{bool}(x) = \text{False},\quad x \text{ is None} = \text{False}',
+          narration: '在 Python 中 0、空字符串和空列表的布尔值都是 False，判空必须使用 is None。',
+          callout: '工程铁律：判空永远写 if x is None',
+        },
+        {
+          durationSec: 5,
+          heading: '2. 归并排序为什么是 O(n log n)',
+          latex: 'T(n) = 2T(n/2) + O(n) \implies T(n) = O(n \log n)',
+          narration: '递归树共有 log₂n 层，每层线性归并代价为 O(n)，总时间复杂度为 O(n log n)。',
+        },
+      ],
+    },
+    tags: ['原创演示', 'Python', '时间复杂度'],
     likes: 47,
     bookmarks: 39,
     createdAt: '昨天 18:10',
@@ -246,8 +298,31 @@ const SEED_POSTS: TeaHousePost[] = [
     category: 'video',
     title: '【原创演示微课】大学英语长难句与定语从句拆分法',
     content:
-      '四六级与考研阅读碰到长难句时，先用括号划出 that/which 修饰从句，剩下的主谓宾主干瞬间清晰（本条目为合规合成演示卡片）。',
+      '四六级与考研阅读碰到长难句时，先用括号划出 that/which 修饰从句，剩下的主谓宾主干瞬间清晰（本条目为合规合成演示微课）。',
     coverDataUrl: '/assets/minigames/babel.jpg',
+    teacherLecture: {
+      videoId: 'seed-micro-eng-clause',
+      title: '大学英语长难句主干拆分法',
+      topic: 'derivative',
+      sourceType: 'ai_storyboard',
+      teacherVerified: true,
+      notice: '知汐原创合成演示微课，内置分镜离线可播。',
+      scenes: [
+        {
+          durationSec: 5,
+          heading: '1. 找谓语动词，先剥离修饰外壳',
+          latex: '\text{Subject} + [\text{which / that clause}] + \text{Main Verb} + \text{Object}',
+          narration: '先给介词短语和 that/which 引导的定语从句打括号，立刻定位真正的主句谓语。',
+          callout: '四六级 / 考研阅读提速关键：先抓主谓宾，再回填定状补',
+        },
+        {
+          durationSec: 5,
+          heading: '2. 区分限制性与非限制性定语从句',
+          latex: '\text{Non-restrictive: } \dots,\ \text{which } + \text{Verb}',
+          narration: '逗号后的 which 可指代前面整件事，翻译时常拆成并列分句更符合中文语序。',
+        },
+      ],
+    },
     tags: ['原创演示', '长难句', '定语从句'],
     likes: 56,
     bookmarks: 48,
@@ -351,12 +426,39 @@ export function saveTeaHouseNickname(name: string): void {
 }
 
 export function loadTeaHousePosts(): TeaHousePost[] {
+  const seedById = new Map(SEED_POSTS.map((p) => [p.id, p]))
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return sortTeaHousePostsByHeat(parsed.map((p) => normalizePost(p as Partial<TeaHousePost>)))
+        let migrated = false
+        const refreshed = parsed.map((item) => {
+          const normalized = normalizePost(item as Partial<TeaHousePost>)
+          const latestSeed = seedById.get(normalized.id)
+          if (latestSeed) {
+            // Refresh cached seed posts so old third-party video embeds are cleanly replaced on upgrade.
+            if (
+              normalized.title !== latestSeed.title ||
+              normalized.videoUrl !== latestSeed.videoUrl ||
+              normalized.videoBvid !== latestSeed.videoBvid ||
+              Boolean(normalized.teacherLecture) !== Boolean(latestSeed.teacherLecture)
+            ) {
+              migrated = true
+            }
+            return normalizePost({
+              ...latestSeed,
+              likes: Math.max(latestSeed.likes, normalized.likes),
+              bookmarks: Math.max(latestSeed.bookmarks, normalized.bookmarks),
+              likedByMe: normalized.likedByMe,
+              bookmarkedByMe: normalized.bookmarkedByMe,
+            })
+          }
+          return normalized
+        })
+        const sorted = sortTeaHousePostsByHeat(refreshed)
+        if (migrated) saveTeaHousePosts(sorted)
+        return sorted
       }
     }
     // Migrate legacy v1 user posts on first upgrade while adding rich 9-discipline seed posts!
