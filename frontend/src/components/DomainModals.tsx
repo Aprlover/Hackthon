@@ -365,7 +365,7 @@ export function DomainNodeDetailModal({
 
             {/* Action Area */}
             <div data-anime-stagger className="pt-1">
-              {node.mathTopic ? (
+              {node.mathTopic || node.schoolStage ? (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-slate-300">对局模式</span>
@@ -386,7 +386,7 @@ export function DomainNodeDetailModal({
                           mode === 'challenge' ? 'ui-pill-active' : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        挑战 · 5水晶
+                        {node.schoolStage ? '挑战 · 3点生命' : '挑战 · 5水晶'}
                       </button>
                     </div>
                   </div>

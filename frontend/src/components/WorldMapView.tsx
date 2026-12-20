@@ -128,6 +128,9 @@ import { RubberBandViewport } from './RubberBandViewport'
 import { ShatteredContinentMap } from './ShatteredContinentMap'
 import { StoryTheaterModal } from './StoryTheaterModal'
 import { StudyPlanView } from './StudyPlanView'
+import { grades, routes } from '../utils/gradePractice'
+import { gradeStages, markGradeStage } from '../utils/v5LearningStore'
+import { GradeBattle } from './GradeBattle'
 import { SubjectSelectionModal } from './SubjectSelectionModal'
 import { TeaHouseView } from './TeaHouseView'
 import { TeacherDashboardModal } from './TeacherDashboardModal'
@@ -233,6 +236,7 @@ export function WorldMapView({
   const [theaterSequenceMode, setTheaterSequenceMode] = useState(false)
   const [selectedMapNode, setSelectedMapNode] = useState<DomainMapNode | null>(null)
   const [selectedMapNodeNonce, setSelectedMapNodeNonce] = useState(0)
+  const [schoolNode, setSchoolNode] = useState<DomainMapNode | null>(null)
   const [showQuickPractice, setShowQuickPractice] = useState(false)
   const [showRaidModal, setShowRaidModal] = useState(false)
 
@@ -484,7 +488,10 @@ export function WorldMapView({
     return getEquippedTitleMeta()
   })()
 
-  const repairedActsCount = AXIOM_CAMPAIGN_ACTS.filter(
+  const grade = subjectPrefs.grade ?? 13
+  const route = routes[grade - 1]
+  const passed = gradeStages().filter(id => id.startsWith('math-' + grade + '-'))
+  const repairedActsCount = route ? passed.length : AXIOM_CAMPAIGN_ACTS.filter(
     (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
   ).length
   const cityRepairPct = Math.round((repairedActsCount / AXIOM_CAMPAIGN_ACTS.length) * 100)
@@ -509,6 +516,7 @@ export function WorldMapView({
   }, [])
 
   const suppressAchievementToast =
+    !!schoolNode ||
     !subjectPrefs.hasCompletedOnboarding ||
     showPrologueInvite ||
     showSubjectEditor ||
@@ -565,7 +573,17 @@ export function WorldMapView({
     suppressAchievementToast,
   ])
 
-  const activeDomain = getDomainById(activeWorldId)
+  const baseDomain = getDomainById(activeWorldId)
+  const activeDomain = route && baseDomain.worldId === 'axiom' ? {
+    ...baseDomain,
+    heroQuote: grades[grade - 1] + ' · 一步一步解题，点亮七座塔。',
+    nodes: baseDomain.nodes.map((n,i) => ({
+      ...n, id: 'math-' + grade + '-' + i, name: route[i], subtitle: grades[grade - 1],
+      mathTopic: undefined, schoolStage: true, bossOrHazard: '谬误投影 · 第 ' + (i+1) + ' 关',
+      loreSnippet: '汐在塔中发现了三道关于「' + route[i] + '」的谜题。解开它们，让星灯重新亮起。',
+      mechanicPreview: '答对三道题即可修复。练习可反复尝试，挑战有三点生命。',
+    })),
+  } : baseDomain
   const isActiveWorldShrouded = !subjectPrefs.selectedWorldIds.includes(activeDomain.worldId)
   const activeChapterIndex = Math.max(0, AXIOMVERSE_DOMAINS.findIndex((d) => d.worldId === activeDomain.worldId))
   const chapterCnNames = ['一', '二', '三', '四', '五', '六', '七', '八', '九']
@@ -597,7 +615,7 @@ export function WorldMapView({
   )
   const isMapImmersive = activeTab === 'map'
   const isAtlasFullBleed = activeTab === 'map' && mapViewLevel === 'atlas'
-  const clearedNodeIds = AXIOM_CAMPAIGN_ACTS.filter(
+  const clearedNodeIds = route ? passed : AXIOM_CAMPAIGN_ACTS.filter(
     (act) => (profile?.specimenCabinet?.[act.topic] || 0) > 0 || (storyProgress.homeworkActBonus[act.topic] || 0) > 0,
   ).map((act) => `axiom-${act.topic}`)
   const recommendedNodeId =
@@ -1208,7 +1226,11 @@ export function WorldMapView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setShowQuickPractice(true)}
+                          onClick={() => {
+                            if (!route) return setShowQuickPractice(true)
+                            setMode('practice')
+                            setSchoolNode(activeDomain.nodes.find(n => n.id === recommendedNodeId) || activeDomain.nodes[0])
+                          }}
                           className="h-10 px-3 rounded-[11px] text-xs font-semibold text-slate-100 border border-cyan-300/20 flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition whitespace-nowrap bg-white/6 hover:bg-white/10"
                         >
                           <SlidersHorizontal className="w-3.5 h-3.5 shrink-0 text-[#3fe0ee]" />
@@ -1223,6 +1245,19 @@ export function WorldMapView({
                           <KeyRound className="w-3.5 h-3.5 shrink-0 text-[#e6c36a]" />
                           <span>课堂码</span>
                         </button>
+                      </>
+                    ) : route ? (
+                      <>
+                        <button type="button" className="order-cta h-10 flex-1 rounded-xl text-xs font-bold" onClick={() => {
+                          setForgePlayGame(null)
+                          setActiveFrontierSpot(null)
+                          setForgeTopicDraft({ worldId: activeDomain.worldId, subject: activeDomain.subject,
+                            topicPrompt: grades[grade-1] + ' · ' + activeDomain.subject + '基础知识，设计三个由浅入深的生活情境题，逐题解释。' })
+                          setShowWorkshop(true)
+                        }}>{grades[grade-1]} · AI 出题</button>
+                        <button type="button" className="ui-btn-accent h-10 px-3 rounded-xl text-xs"
+                          onClick={() => setActiveArcadeWorld(activeDomain.worldId as MiniGameWorldId)}>学科游戏</button>
+                        {activeDomain.worldId === 'entropy' && <button type="button" className="ui-btn-accent h-10 px-2 rounded-xl text-xs" onClick={() => setShowMotionLab(true)}>传感</button>}
                       </>
                     ) : activeDomain.worldId === 'entropy' ? (
                       <>
@@ -1961,7 +1996,7 @@ export function WorldMapView({
                     onClick={() => setShowSubjectEditor(true)}
                     className="h-8 px-3 rounded-[9px] ui-btn-accent text-xs font-bold shrink-0 cursor-pointer"
                   >
-                    修改学科
+                    {grades[grade - 1]} · 修改学科
                   </button>
                 </div>
 
@@ -2643,6 +2678,11 @@ export function WorldMapView({
           isCleared={clearedNodeIds.includes(selectedMapNode.id)}
           onModeChange={setMode}
           onStartMathAct={(node) => {
+            if (node.schoolStage) {
+              setSelectedMapNode(null)
+              setSchoolNode(node)
+              return
+            }
             if (!node.mathTopic) return
             setSelectedMapNode(null)
             void handleStartCampaignAct(node.mathTopic, `${node.subtitle} · ${node.name}`)
@@ -2654,6 +2694,14 @@ export function WorldMapView({
       )}
 
       {/* Floating Quick Practice & Presets Drawer (Anime.js Powered) */}
+      {schoolNode && (
+        <GradeBattle topic={schoolNode.name} grade={grade} mode={mode}
+          onExit={() => setSchoolNode(null)}
+          onWin={() => {
+            markGradeStage(schoolNode.id)
+            setCacheVersion(v => v + 1)
+          }} />
+      )}
       {showQuickPractice && (
         <AnimatedModal
           onClose={() => setShowQuickPractice(false)}

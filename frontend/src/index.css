@@ -199,19 +199,29 @@ html.theme-dark body,
   }
 }
 
-/* 3D Hardcover Codex Book-Opening & Page-Flip Ceremony */
-.codex-book-stage {
-  perspective: 1450px;
-  transform-style: preserve-3d;
+/* A single continuous reveal, with no delay before the page starts moving. */
+.codex-opening {
+  position:fixed; z-index:110; inset:0; display:grid; place-content:center; justify-items:center;
+  width:100%; gap:28px; color:#ffe4a6; font-size:23px; letter-spacing:.32em;
+  background:radial-gradient(ellipse at 50% 42%,#13455a,#061120 58%,#030810);
+  animation:codex-reveal 1s ease-in both;
 }
-.codex-book-cover,
-.codex-book-leaf {
-  transform-origin: left center;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  will-change: transform;
-  transition: transform 1280ms cubic-bezier(0.24, 0.9, 0.3, 1);
+.codex-opening .codex-book-stage {
+  position:relative; width:min(39vw,24vh,192px); aspect-ratio:3/4; perspective:900px;
+  background:#857758 url('/assets/continent_map_shattered.jpg') center/cover;
+  border:1px solid #e0c388; border-radius:3px 10px 10px 3px;
+  box-shadow:0 0 0 4px #0b2530,0 0 0 5px #bb9e62,0 0 85px #68e6ed77;
+  animation:codex-flight 1s cubic-bezier(.22,.7,.28,1) both;
 }
+.codex-book-cover {
+  position:absolute; inset:-2px; border-radius:inherit; transform-origin:left; backface-visibility:hidden;
+  background:url('/assets/codex_cover_diorama.jpg') center/cover;
+  box-shadow:inset 0 0 0 2px #d8bb75,inset 0 0 0 7px #07142896,inset 0 0 0 8px #fee1a66e;
+  animation:codex-flip .58s .13s cubic-bezier(.48,.02,.25,1) both;
+}
+@keyframes codex-flip { to { transform:rotateY(-132deg); } }
+@keyframes codex-flight { 0% {transform:scale(.84) rotate(-6deg)} 68% {transform:scale(1.04)} 100% {transform:scale(2)} }
+@keyframes codex-reveal { 0%,72% {opacity:1} 100% {opacity:0} }
 @keyframes codexCoverShimmer {
   0% { transform: translateX(-120%) skewX(-20deg); opacity: 0; }
   35% { opacity: 0.48; }
@@ -1180,4 +1190,39 @@ html.theme-light .force-dark .formula-stage,
     margin-bottom:12px; width:138px;
   }
   .theme-light .atlas-base::before { opacity:.25; }
+}
+
+/* Continuous mist behind the atlas, even when the user pulls past the coast. */
+.atlas-sea {
+  position:absolute; inset:0; pointer-events:none; overflow:hidden;
+  background:radial-gradient(ellipse at 25% 74%,#20465a,transparent 64%),linear-gradient(150deg,#081624,#102637 68%,#07121e);
+}
+.theme-light .atlas-sea {
+  background:radial-gradient(ellipse at 30% 75%,#a6c4c6,transparent 68%),linear-gradient(150deg,#e0dbc9,#b3c8ca 64%,#e6d8b8);
+}
+.atlas-sea::before, .atlas-sea::after {
+  content:""; position:absolute; inset:-36px;
+  background: url('/assets/atlas-mist.svg') repeat;
+  filter:blur(4px);
+  opacity:.22;
+}
+.atlas-sea::after { background-size:560px 345px; background-position:73px 91px; opacity:.18; }
+.theme-light .atlas-sea::before { opacity:.66; }
+.theme-light .atlas-sea::after { opacity:.54; }
+.atlas-plane > :is(.atlas-art,.atlas-edge,.atlas-haze) {
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 10% 90%,transparent),linear-gradient(transparent,#000 9% 86%,transparent);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(to right,transparent,#000 10% 90%,transparent),linear-gradient(transparent,#000 9% 86%,transparent);
+  mask-composite:intersect;
+}
+@keyframes atlas-fog-drift {
+  from { transform:translate3d(-28px,8px,0); }
+  to { transform:translate3d(28px,-8px,0); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .atlas-sea::before { animation:atlas-fog-drift 16s ease-in-out infinite alternate; }
+  .atlas-sea::after { animation:atlas-fog-drift 25s ease-in-out infinite alternate-reverse; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .atlas-plane { transition:none !important; }
 }

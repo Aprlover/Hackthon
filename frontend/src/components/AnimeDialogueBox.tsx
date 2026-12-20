@@ -22,12 +22,7 @@ const HERO_IMG: Record<HeroMood, string> = {
   smug: '/assets/vn/xi_warm.png',
 }
 
-const RIVAL_IMG: Record<RivalMood, string> = {
-  smug: '/assets/rival_smug.png',
-  panic: '/assets/rival_panic.png',
-  angry: '/assets/rival_angry.png',
-  defeat: '/assets/rival_defeat.png',
-}
+const RIVAL_IMG = '/assets/third-stroke-sovereign.jpg'
 
 interface BubbleSpeakerProps {
   side: 'left' | 'right'
@@ -144,7 +139,7 @@ function ComicSpeakerCard({
   const { theme } = useAppTheme()
   const isDark = theme === 'dark'
   const isLeft = side === 'left'
-  const imgSrc = role === 'hero' ? HERO_IMG[mood as HeroMood] : RIVAL_IMG[mood as RivalMood]
+  const imgSrc = role === 'hero' ? HERO_IMG[mood as HeroMood] : RIVAL_IMG
   const bubbleBg = isDark
     ? urgent
       ? 'rgba(42, 16, 26, 0.94)'
@@ -283,7 +278,7 @@ export function AnimeDialogueBox({
               title="切换查看黑棋台词"
               className="pointer-events-auto cursor-pointer shrink-0 w-10 h-10 rounded-xl border-2 border-amber-300/85 bg-slate-900 p-0.5 shadow-lg overflow-hidden opacity-90 active:scale-95"
             >
-              <img src={RIVAL_IMG[rivalMood]} alt="黑棋" className="w-full h-full object-cover object-top rounded-lg" />
+              <img src={RIVAL_IMG} alt="铁笼谬误君主" className="w-full h-full object-cover object-top rounded-lg" />
             </button>
           </>
         ) : (

@@ -202,7 +202,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
   // Pure countdown tick (freezes cleanly during entrance animation, intro cutscene, pause, textbook review, recognition, or advance!)
   useEffect(() => {
     if (
-      paused ||
+      paused || showFinisher ||
       showTextbook ||
       showIntroCutscene ||
       enteringScene ||
@@ -218,7 +218,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
       setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0))
     }, 1000)
     return () => clearInterval(timer)
-  }, [paused, showTextbook, showIntroCutscene, enteringScene, submitting, recognizingPhoto, animatingAdvance, settlement, currentProb?.problemId])
+  }, [paused, showFinisher, showTextbook, showIntroCutscene, enteringScene, submitting, recognizingPhoto, animatingAdvance, settlement, currentProb?.problemId])
 
   const handleTimeout = useCallback(async () => {
     if (!currentProb || settlement || timeoutInFlightRef.current) return
@@ -255,7 +255,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
   useEffect(() => {
     if (
       timeLeft === 0 &&
-      !paused &&
+      !paused && !showFinisher &&
       !showIntroCutscene &&
       !enteringScene &&
       !submitting &&
@@ -265,7 +265,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
     ) {
       void handleTimeout()
     }
-  }, [timeLeft, paused, showIntroCutscene, enteringScene, submitting, animatingAdvance, settlement, currentProb, handleTimeout])
+  }, [timeLeft, paused, showFinisher, showIntroCutscene, enteringScene, submitting, animatingAdvance, settlement, currentProb, handleTimeout])
 
   // Called by AxiomBoard3D strictly AFTER the 3D capture/shatter animation completes!
   const handleCutsceneComplete = useCallback(() => {
@@ -732,7 +732,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               speedMode={speedMode}
               urgencyRatio={urgencyRatio}
               focusMode={focusMode}
-              paused={paused}
+              paused={paused || showFinisher}
               theaterMode={theaterMode}
               fillHeight={isMobile}
               inGameDialogue={inGameDialogue}
@@ -1361,43 +1361,18 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
           />
         )}
 
-        {/* 8–11s Animated 2D Character Execution Finisher synced to real battle problem count */}
-        {showFinisher && (() => {
-          const typeShortMap: Record<string, string> = {
-            derivative: '求导',
-            higher_derivative: '高阶导',
-            monotonicity_extrema: '极值',
-            concavity_inflection: '拐点',
-            definite_integral: '定积分',
-            indefinite_integral: '不定积分',
-            limit: '极限',
-          }
-          const totalQ = Math.max(1, battle.problems.length || battle.totalProblems)
-          const solvedQ = settlement?.triggerFullExecution
-            ? totalQ
-            : settlement
-              ? Math.max(1, battle.problems.filter((p) => p.status === 'solved' && !p.redMark).length)
-              : totalQ
-          const comboQ = settlement?.maxCombo
-            ? Math.min(totalQ, Math.max(solvedQ, settlement.maxCombo))
-            : Math.max(battle.maxCombo, solvedQ)
-          const problemSummaries = battle.problems.map((p, idx) => ({
-            index: p.originalNumber || idx + 1,
-            topicLabel: typeShortMap[p.problemType] || '微积分',
-            pieceName: p.pieceName,
-          }))
-          return (
-            <ExecutionFinisher
-              totalSolved={solvedQ}
-              totalProblems={totalQ}
-              maxCombo={comboQ}
-              episodeTitle={story?.episodeTitle || battle.title}
-              problemSummaries={problemSummaries}
-              speedMode={speedMode}
-              onDone={() => setShowFinisher(false)}
-            />
-          )
-        })()}
+        {showFinisher && (
+          <ExecutionFinisher
+            totalSolved={battle.problems.filter(p => p.status === 'solved').length}
+            totalProblems={battle.totalProblems}
+            maxCombo={settlement?.maxCombo ?? battle.maxCombo}
+            mistakes={battle.problems.reduce((sum, p) => sum + (p.wrongAttempts ?? 0), 0)}
+            episodeTitle={story?.episodeTitle || battle.title}
+            preview={!settlement}
+            speedMode={speedMode}
+            onDone={() => setShowFinisher(false)}
+          />
+        )}
 
         {/* 4-Panel Story-Aware Click-to-Advance Failure Comic */}
         {showFailureComic && (

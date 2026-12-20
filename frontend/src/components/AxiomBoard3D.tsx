@@ -1770,8 +1770,8 @@ function BoardScene({
       </Environment>
 
       {/* Selective Bloom with 4x MSAA in HD mode: razor-sharp marble tiles & chess pieces on retina phone screens! */}
-      <EffectComposer multisampling={highQuality ? 4 : 0}>
-        <Bloom mipmapBlur luminanceThreshold={1.25} luminanceSmoothing={0.22} intensity={0.54} radius={0.62} />
+      <EffectComposer multisampling={highQuality ? (window.innerWidth < 640 ? 2 : 4) : 0}>
+        <Bloom mipmapBlur luminanceThreshold={1.25} luminanceSmoothing={0.22} intensity={0.34} radius={0.45} />
       </EffectComposer>
 
       <OrbitControls
@@ -1813,7 +1813,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
   const [showDirectorBar, setShowDirectorBar] = useState(false)
   const [showDialogue, setShowDialogue] = useState(true)
   const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 640 : false))
-  const [highQuality, setHighQuality] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 640 : true))
+  const [highQuality, setHighQuality] = useState(true)
   const [muted, setMuted] = useState(false)
 
   const regionMeta = REGION_BACKDROPS[props.regionId || 'axiom'] || REGION_BACKDROPS.axiom
@@ -2124,7 +2124,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
                 onClick={props.onDemoFinisher}
                 className="px-2 py-1 rounded bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/40 text-amber-200 text-[10px] sm:text-[11px] cursor-pointer"
               >
-                ⚔ 2D处决
+                裂隙终结
               </button>
             )}
             {props.onDemoComic && (
@@ -2169,7 +2169,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
         <Canvas
           className="!w-full !h-full !max-w-full block"
           style={{ width: '100%', height: '100%', maxWidth: '100%' }}
-          dpr={highQuality ? (isMobile ? [1.25, 1.65] : [1.5, 2]) : [1, 1.35]}
+          dpr={highQuality ? (isMobile ? [1.5, 2.25] : [1.5, 2]) : [1, 1.35]}
           shadows
           camera={{ position: isMobile ? [10.6, 12.6, 12.2] : [8.2, 9.6, 9.5], fov: isMobile ? 42 : 38 }}
           gl={{

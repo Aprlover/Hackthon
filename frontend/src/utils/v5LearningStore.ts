@@ -74,6 +74,7 @@ export interface CrossSubjectLabRecord {
 }
 
 export interface SubjectSelectionPrefs {
+  grade?: number
   hasCompletedOnboarding: boolean
   selectedWorldIds: string[]
   customSubjectEnabled: boolean
@@ -367,12 +368,22 @@ export function saveCrossSubjectLab(
 
 // ===== 6.5 First-Launch Subject Onboarding & Fog Selection =====
 
+export function gradeStages(): string[] {
+  const saved = readJson<string[]>(getLocal(), 'axiom_grade_stages', [])
+  return Array.isArray(saved) ? saved.filter(id => typeof id === 'string') : []
+}
+
+export function markGradeStage(id: string) {
+  writeJson(getLocal(), 'axiom_grade_stages', [...new Set([...gradeStages(), id])])
+}
+
 export function loadSubjectPrefs(): SubjectSelectionPrefs {
   const raw = readJson<Partial<SubjectSelectionPrefs>>(getLocal(), KEY_SUBJECT_PREFS, {})
   const selectedWorldIds = Array.isArray(raw.selectedWorldIds)
     ? raw.selectedWorldIds.filter((id): id is string => typeof id === 'string' && ALL_DISCIPLINE_WORLD_IDS.includes(id))
     : DEFAULT_SELECTED_WORLD_IDS
   return {
+    grade: typeof raw.grade === 'number' && Number.isInteger(raw.grade) && raw.grade >= 1 && raw.grade <= 13 ? raw.grade : 13,
     hasCompletedOnboarding: Boolean(raw.hasCompletedOnboarding),
     selectedWorldIds: selectedWorldIds.length > 0 ? selectedWorldIds : DEFAULT_SELECTED_WORLD_IDS,
     customSubjectEnabled: Boolean(raw.customSubjectEnabled),
@@ -386,6 +397,7 @@ export function saveSubjectPrefs(prefs: SubjectSelectionPrefs): SubjectSelection
   )
   const cleanCustomName = prefs.customSubjectName.trim().slice(0, 14)
   const next: SubjectSelectionPrefs = {
+    grade: prefs.grade ?? 13,
     hasCompletedOnboarding: true,
     selectedWorldIds: cleanIds.length > 0 ? cleanIds : ['axiom'],
     customSubjectEnabled: Boolean(prefs.customSubjectEnabled && cleanCustomName),
@@ -426,6 +438,8 @@ export function clearLocalLearningCaches(): void {
     KEY_STORY_STATE,
     KEY_CROSS_LABS,
     KEY_SUBJECT_PREFS,
+    'axiom_grade_stages',
+    'axiom_intro_seen_v2',
   ].forEach((k) => {
     try {
       ls?.removeItem(k)

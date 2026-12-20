@@ -1287,8 +1287,8 @@ await runTest('Real-Device Polish Audit (6 Fixes): static print() caret, GameFor
   assert.ok(battleSrc.includes('showIntroCutscene && introScript ?'), 'BattleArenaView must defer AxiomBoard3D WebGL mount until opening cutscene finishes')
   assert.ok(animeSrc.includes('const failsafe = window.setTimeout') && animeSrc.includes("element.style.opacity = ''"), 'fadeOverlayIn must include failsafe opacity cleanup')
 
-  // 6. Extended 3D hardcover book-flip intro (>= 2.5s multi-phase with portal + stable ref)
-  assert.ok(atlasSrc.includes('codex-book-cover') && atlasSrc.includes('rotateY(-132deg)') && atlasSrc.includes('createPortal(introNode'), 'Book intro must render full 3D hardcover page flip in portal')
+  // 6. Short first-visit codex reveal
+  assert.ok(atlasSrc.includes('codex-book-cover') && atlasSrc.includes('axiom_intro_seen_v2') && atlasSrc.includes('setShowIntro(false), 1050') && fs.readFileSync(path.join(SRC_ROOT, 'index.css'), 'utf8').includes('rotateY(-132deg)') && atlasSrc.includes('createPortal(introNode'), 'Book intro must render full 3D hardcover page flip in portal')
 })
 
 await runTest('Fast APK Updater (Plan A): prioritizes self-hosted & domestic mirrors before GitHub direct, 64KB buffer & 6s failover', () => {
@@ -1307,6 +1307,51 @@ await runTest('Fast APK Updater (Plan A): prioritizes self-hosted & domestic mir
   assert.ok(javaSrc.includes('new byte[65536]') && javaSrc.includes('65536'), 'AppUpdaterPlugin must use 64KB buffered I/O')
   assert.ok(javaSrc.includes('setConnectTimeout(6000)'), 'AppUpdaterPlugin must use 6s fast connect timeout')
   assert.ok(javaSrc.includes('speedBps') && javaSrc.includes('sourceHost'), 'AppUpdaterPlugin must report speedBps and sourceHost')
+})
+
+await runTest('十二个年级的数学关卡、练习题和本地进度隔离', async () => {
+  const practice = await loadTsModule('utils/gradePractice.ts')
+  assert.equal(practice.routes.length, 12)
+  for (const route of practice.routes) {
+    assert.equal(route.length, 7)
+    for (const topic of route) {
+      for (let offset = 0; offset < 6; offset++) {
+        const deck = practice.makePractice(topic, offset)
+        assert.equal(deck.length, 3)
+        assert.equal(new Set(deck.map(q => q.question)).size, 3, topic)
+        for (const q of deck) {
+          assert.ok(q.question && q.hint && Number.isSafeInteger(q.answer))
+        }
+      }
+    }
+  }
+  const store = await loadTsModule('utils/v5LearningStore.ts')
+  const prefs = store.loadSubjectPrefs()
+  store.saveSubjectPrefs({ ...prefs, grade: 1 })
+  store.markGradeStage('math-1-0')
+  store.markGradeStage('math-1-0')
+  store.saveSubjectPrefs({ ...prefs, grade: 9 })
+  assert.equal(store.loadSubjectPrefs().grade, 9)
+  assert.deepEqual(store.gradeStages(), ['math-1-0'])
+})
+
+await runTest('第三笔片尾结算与光效以视频帧为准，跳帧时不会残留冲击波', async () => {
+  const { drawFinisherFx, REVEAL_AT } = await loadTsModule('utils/finisherFx.ts')
+  const effects = []
+  const ctx = new Proxy({}, { get: (_, key) => () => effects.push(key) })
+  for (const f of [12, 99, 115, 163, 208]) {
+    effects.length = 0
+    drawFinisherFx(ctx, f / 24)
+    assert.equal(effects[0], 'clearRect')
+    assert.ok(effects.includes(f === 115 ? 'stroke' : 'fill'), 'effect frame ' + f)
+  }
+  effects.length = 0
+  drawFinisherFx(ctx, 170 / 24)
+  assert.deepEqual(effects, ['clearRect', 'save', 'restore'])
+  assert.equal(REVEAL_AT, 217 / 24)
+  for (const file of ['third-stroke.mp4', 'third-stroke-end.jpg', 'atlas-mist.svg', 'third-stroke-sovereign.jpg']) {
+    assert.ok(fs.statSync(path.join(FRONTEND_ROOT, 'public/assets', file)).size > 100)
+  }
 })
 
 // Clean up tmp dir

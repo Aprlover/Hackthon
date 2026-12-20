@@ -59,6 +59,8 @@ import {
   sortTeaHousePostsByHeat,
 } from '../../utils/teahouseStore'
 import { animateProblemCardTransition } from '../../utils/animeMotion'
+import { grades } from '../../utils/gradePractice'
+import { loadSubjectPrefs } from '../../utils/v5LearningStore'
 import { AnimatedModal } from '../AnimatedModal'
 import { CanvasDslPlayer } from './CanvasDslPlayer'
 
@@ -213,7 +215,9 @@ export function GameForgeModal({
     const theme = (override?.prompt ?? topicPrompt).trim() || `${dom?.subject || '微积分'}核心考点闯关`
     const requirements = Object.entries(brief).filter(([, value]) => value.trim())
       .map(([key, value]) => key + '：' + value.trim())
-    const cleanP = [theme.slice(0, 3400), ...requirements].join('\n')
+    const grade = loadSubjectPrefs().grade ?? 13
+    const level = grade < 13 ? ['学习水平：' + grades[grade - 1] + '。按这个年级出题，用本年级能理解的语言讲解，不引入超纲公式。'] : []
+    const cleanP = [theme.slice(0, 3400), ...level, ...requirements].join('\n')
     setCompilingDsl(true)
     setSandboxScoreMsg(null)
     setSandboxErrorMsg(null)

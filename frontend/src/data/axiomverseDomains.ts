@@ -22,6 +22,7 @@ export interface DomainMapNode {
   y: number
   playable: boolean
   /** For Math domain: links directly to an Axiom campaign act topic */
+  schoolStage?: boolean
   mathTopic?: ProblemType
   /** For Physics domain: opens the Motion Calculus Sensor Lab */
   opensMotionLab?: boolean

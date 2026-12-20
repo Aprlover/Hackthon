@@ -6,6 +6,7 @@ import {
   DEFAULT_SELECTED_WORLD_IDS,
   type SubjectSelectionPrefs,
 } from '../utils/v5LearningStore'
+import { grades } from '../utils/gradePractice'
 import { AnimatedModal } from './AnimatedModal'
 
 interface Props {
@@ -18,6 +19,8 @@ interface Props {
 const OTHER_SUBJECT_SUGGESTIONS = ['线性代数', '概率统计', '经济学', '法学', '心理学', '艺术设计']
 
 export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }: Props) {
+  const [grade, setGrade] = useState<number | undefined>(mode === 'edit' ? initialPrefs.grade ?? 13 : undefined)
+  const [choosingGrade, setChoosingGrade] = useState(mode === 'onboarding')
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
     initialPrefs.selectedWorldIds.length > 0 ? [...initialPrefs.selectedWorldIds] : [...DEFAULT_SELECTED_WORLD_IDS],
   )
@@ -53,6 +56,7 @@ export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }
       return
     }
     onConfirm({
+      grade,
       hasCompletedOnboarding: true,
       selectedWorldIds: selectedIds.length > 0 ? selectedIds : ['axiom'],
       customSubjectEnabled: customEnabled && Boolean(trimmedCustom),
@@ -69,7 +73,32 @@ export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }
       staggerMs={26}
       panelClassName="force-dark w-full md:max-w-lg max-h-[92dvh] rounded-t-[24px] md:rounded-[24px] border border-[#e6c36a]/35 bg-[#091120] text-slate-100 flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.75)] safe-bottom"
     >
-      {(requestClose) => (
+      {(requestClose) => choosingGrade ? (
+        <div className="overflow-y-auto p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-amber-200 tracking-[.18em]">万象裂陆 · 学习起点</span>
+            {mode === 'edit' && <button onClick={requestClose} aria-label="关闭"><X /></button>}
+          </div>
+          <div>
+            <h2 className="font-display text-xl font-bold">你想学哪个年级的内容？</h2>
+            <p className="mt-2 text-xs text-slate-300 leading-relaxed">选择适合你的水平。数学地图和工坊 AI 会据此出题，之后可在档案中调整。</p>
+          </div>
+          {['小学','初中','高中','大学及以上'].map((section,i) => (
+            <fieldset key={section}>
+              {i < 3 && <legend className="text-xs text-slate-400 mb-2">{section}</legend>}
+              <div className={i === 3 ? 'grid' : 'grid grid-cols-3 gap-2'}>
+                {grades.slice([0,6,9,12][i], [6,9,12,13][i]).map(label => {
+                  const id = grades.indexOf(label) + 1
+                  return <button type="button" key={label} aria-pressed={grade === id} onClick={() => setGrade(id)}
+                    className="rounded-xl border border-white/15 bg-white/5 py-3 text-sm aria-pressed:border-cyan-300 aria-pressed:bg-cyan-300/15 aria-pressed:text-cyan-200">{label}</button>
+                })}
+              </div>
+            </fieldset>
+          ))}
+          <button type="button" disabled={!grade} onClick={() => setChoosingGrade(false)}
+            className="order-cta rounded-xl py-3 w-full font-semibold disabled:opacity-40">下一步 · 选择学科 →</button>
+        </div>
+      ) : (
         <>
         {/* Header */}
         <div
@@ -104,10 +133,13 @@ export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }
             )}
           </div>
 
+          <button type="button" className="mt-2 text-xs text-cyan-200 py-1" onClick={() => setChoosingGrade(true)}>
+            {grades[(grade ?? 13) - 1]} · 更换年级
+          </button>
           {/* Fast Presets Bar (Judge-Friendly Zero Friction) */}
           <div className="mt-2.5 flex items-center justify-between gap-2 flex-wrap">
             <div className="text-[11px] text-slate-300 tabular-nums">
-              已选 <strong className="text-[#3fe0ee]">{selectedIds.length}</strong> / 9 大学科
+              已选 <strong className="text-[#3fe0ee]">{selectedIds.length}</strong> / 9 门学科
               {customEnabled && customName.trim() && (
                 <span className="ml-1.5 text-[#e6c36a] font-semibold">+ {customName.trim()}</span>
               )}
@@ -291,6 +323,7 @@ export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }
               type="button"
               onClick={() =>
                 onConfirm({
+                  grade,
                   hasCompletedOnboarding: true,
                   selectedWorldIds: [...ALL_DISCIPLINE_WORLD_IDS],
                   customSubjectEnabled: false,
