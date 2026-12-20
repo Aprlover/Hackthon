@@ -152,12 +152,18 @@ public class AppUpdaterPlugin extends Plugin {
                     outFile.delete();
                 }
 
+                // Parallel 256KB Range speed-probe across all mirrors so throttled nodes (e.g. 16 KB/s)
+                // are bypassed immediately in favor of the fastest reachable mirror on the user's network.
+                List<String> orderedCandidates = rankCandidatesBySpeed(candidates);
+
                 Exception lastErr = null;
                 boolean ok = false;
 
-                for (String targetUrl : candidates) {
+                for (int i = 0; i < orderedCandidates.size(); i++) {
+                    String targetUrl = orderedCandidates.get(i);
+                    boolean allowSlowFailover = (i < orderedCandidates.size() - 1);
                     try {
-                        downloadFileWithRedirects(targetUrl, outFile);
+                        downloadFileWithRedirects(targetUrl, outFile, allowSlowFailover);
                         if (!isValidApkFile(outFile)) {
                             lastErr = new Exception("下载文件校验失败（非有效 APK 包）");
                             outFile.delete();
@@ -200,7 +206,111 @@ public class AppUpdaterPlugin extends Plugin {
         });
     }
 
-    private void downloadFileWithRedirects(String startUrl, File outFile) throws Exception {
+    private List<String> rankCandidatesBySpeed(List<String> candidates) {
+        if (candidates.size() <= 1) {
+            return candidates;
+        }
+        int poolSize = Math.min(candidates.size(), 5);
+        ExecutorService probePool = Executors.newFixedThreadPool(poolSize);
+        final long[] speeds = new long[candidates.size()];
+        List<java.util.concurrent.Future<?>> futures = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            final int idx = i;
+            final String u = candidates.get(i);
+            futures.add(probePool.submit(() -> {
+                speeds[idx] = probeMirrorSpeedBps(u);
+            }));
+        }
+        long deadline = System.currentTimeMillis() + 3600L;
+        for (java.util.concurrent.Future<?> f : futures) {
+            long rem = Math.max(50L, deadline - System.currentTimeMillis());
+            try {
+                f.get(rem, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (Exception ignored) {
+                f.cancel(true);
+            }
+        }
+        probePool.shutdownNow();
+
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) {
+            order.add(i);
+        }
+        order.sort((a, b) -> Long.compare(speeds[b], speeds[a]));
+
+        List<String> ranked = new ArrayList<>(candidates.size());
+        for (int idx : order) {
+            ranked.add(candidates.get(idx));
+        }
+        return ranked;
+    }
+
+    private long probeMirrorSpeedBps(String startUrl) {
+        HttpURLConnection conn = null;
+        try {
+            String currentUrl = startUrl;
+            int redirects = 0;
+            long startedAt = System.currentTimeMillis();
+            while (redirects < 5) {
+                URL url = new URL(currentUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(false);
+                conn.setUseCaches(false);
+                conn.setConnectTimeout(2200);
+                conn.setReadTimeout(2500);
+                conn.setRequestProperty("User-Agent", "CalculusGambit-Android-Updater/5.4");
+                conn.setRequestProperty("Accept-Encoding", "identity");
+                conn.setRequestProperty("Range", "bytes=0-262143");
+                conn.setRequestProperty("Cache-Control", "no-cache");
+                int code = conn.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307
+                    || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    conn.disconnect();
+                    if (loc == null || loc.isEmpty()) return 0L;
+                    currentUrl = new URL(url, loc).toExternalForm();
+                    redirects++;
+                    continue;
+                }
+                if (code != 200 && code != 206) {
+                    conn.disconnect();
+                    return 0L;
+                }
+                break;
+            }
+            if (conn == null) return 0L;
+
+            byte[] buf = new byte[32768];
+            long totalRead = 0;
+            long maxBytes = 262144L;
+            long readStart = System.currentTimeMillis();
+            try (InputStream in = conn.getInputStream()) {
+                int n;
+                while (totalRead < maxBytes && (n = in.read(buf)) != -1) {
+                    totalRead += n;
+                    if (System.currentTimeMillis() - startedAt > 3000L) {
+                        break;
+                    }
+                }
+            }
+            long elapsed = Math.max(1L, System.currentTimeMillis() - readStart);
+            return totalRead > 0 ? (totalRead * 1000L) / elapsed : 0L;
+        } catch (Exception ignored) {
+            return 0L;
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+    }
+
+    private void downloadFileWithRedirects(String startUrl, File outFile, boolean allowSlowFailover) throws Exception {
         String currentUrl = startUrl;
         HttpURLConnection conn = null;
         int redirects = 0;
@@ -212,8 +322,8 @@ public class AppUpdaterPlugin extends Plugin {
             conn.setUseCaches(false);
             // Faster failover so slow/blocked mirrors switch to the next candidate quickly
             conn.setConnectTimeout(6000);
-            conn.setReadTimeout(15000);
-            conn.setRequestProperty("User-Agent", "CalculusGambit-Android-Updater/5.3");
+            conn.setReadTimeout(12000);
+            conn.setRequestProperty("User-Agent", "CalculusGambit-Android-Updater/5.4");
             conn.setRequestProperty("Accept-Encoding", "identity");
             conn.setRequestProperty("Cache-Control", "no-cache");
             conn.setRequestProperty("Pragma", "no-cache");
@@ -252,12 +362,14 @@ public class AppUpdaterPlugin extends Plugin {
             sourceHost = new URL(startUrl).getHost();
         } catch (Exception ignored) {
         }
+        final long minAcceptableSpeedBps = 120L * 1024L; // 120 KB/s sustained floor when faster mirrors remain
+        final long downloadStartMs = System.currentTimeMillis();
         try (InputStream in = new BufferedInputStream(conn.getInputStream(), 65536);
              FileOutputStream fos = new FileOutputStream(outFile)) {
             byte[] buf = new byte[65536];
             long downloaded = 0;
             long windowStartBytes = 0;
-            long windowStartMs = System.currentTimeMillis();
+            long windowStartMs = downloadStartMs;
             long lastNotify = 0;
             long smoothedSpeedBps = 0;
             int read;
@@ -278,6 +390,15 @@ public class AppUpdaterPlugin extends Plugin {
                     }
                     lastNotify = now;
                     emitProgress(downloaded, totalBytes, sourceHost, smoothedSpeedBps);
+
+                    // Auto-failover if a mirror throttles below 120 KB/s after 5 seconds and another mirror exists
+                    long totalElapsedMs = now - downloadStartMs;
+                    if (allowSlowFailover && totalElapsedMs >= 5000L) {
+                        long avgSpeedBps = (downloaded * 1000L) / Math.max(1L, totalElapsedMs);
+                        if (avgSpeedBps < minAcceptableSpeedBps && smoothedSpeedBps < minAcceptableSpeedBps) {
+                            throw new Exception("当前镜像限速过慢 (" + (avgSpeedBps / 1024L) + " KB/s)，自动切换高速源");
+                        }
+                    }
                 }
             }
             fos.flush();

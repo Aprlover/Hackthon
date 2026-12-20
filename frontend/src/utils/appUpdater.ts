@@ -62,7 +62,12 @@ const RELEASE_TAG = 'latest-apk'
 const DIRECT_APK_DEFAULT = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/${RELEASE_TAG}/calculus-gambit-android.apk`
 const DIRECT_JSON_DEFAULT = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/${RELEASE_TAG}/version.json`
 const GITHUB_API_RELEASE = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/tags/${RELEASE_TAG}`
-const DOMESTIC_MIRROR_PREFIXES = ['https://gh-proxy.com/', 'https://ghfast.top/']
+const DOMESTIC_MIRROR_PREFIXES = [
+  'https://gh-proxy.com/',
+  'https://ghfast.top/',
+  'https://hk.gh-proxy.com/',
+  'https://ghproxy.net/',
+]
 
 /**
  * Build an ordered, deduplicated list of APK download URLs:
