@@ -46,6 +46,7 @@ interface AppUpdaterPluginInterface {
     url: string
     fallbackUrl?: string
     urls?: string[]
+    expectedVersionCode?: number
   }): Promise<{ status: 'installing' | 'needs_permission'; message?: string; path?: string }>
   addListener(
     eventName: 'downloadProgress',
@@ -69,12 +70,23 @@ const DOMESTIC_MIRROR_PREFIXES = ['https://gh-proxy.com/', 'https://ghfast.top/'
  * 2. Fast mainland-China GitHub Release mirrors (ghfast.top, gh-proxy.com)
  * 3. Direct GitHub Releases URL as final fallback
  */
-export function buildApkCandidateUrls(directOrPrimaryUrl: string, selfHostedUrl?: string): string[] {
+function withVersionQuery(url: string, versionCode?: number): string {
+  const clean = url.trim()
+  if (!clean || !versionCode || versionCode <= 0) return clean
+  if (/[?&]v=\d+/.test(clean)) return clean
+  return `${clean}${clean.includes('?') ? '&' : '?'}v=${versionCode}`
+}
+
+export function buildApkCandidateUrls(
+  directOrPrimaryUrl: string,
+  selfHostedUrl?: string,
+  versionCode?: number,
+): string[] {
   const cleanDirect = (directOrPrimaryUrl || DIRECT_APK_DEFAULT).trim()
   const isGithubUrl = /^https:\/\/github\.com\//i.test(cleanDirect)
   const urls: string[] = []
   const pushUnique = (u?: string) => {
-    const clean = (u || '').trim()
+    const clean = withVersionQuery(u || '', versionCode)
     if (clean && /^https?:\/\//i.test(clean) && !urls.includes(clean)) {
       urls.push(clean)
     }
@@ -198,7 +210,7 @@ function parseManifestFromGithubRelease(rel: GithubReleasePayload): RemoteAppRel
 
   if (!parsed.versionCode) return null
   const directUrl = parsed.apkUrl || apkUrl
-  const candidateUrls = buildApkCandidateUrls(directUrl)
+  const candidateUrls = buildApkCandidateUrls(directUrl, undefined, Number(parsed.versionCode))
   return {
     versionCode: Number(parsed.versionCode),
     versionName: parsed.versionName || `5.2.${parsed.versionCode}`,
@@ -225,7 +237,7 @@ async function fetchLatestReleaseManifest(): Promise<RemoteAppRelease | null> {
         const selfApkUrl = m.apkUrl && /^https?:\/\//i.test(m.apkUrl)
           ? m.apkUrl
           : `${apiBase}/apk/calculus-gambit-android.apk`
-        const candidateUrls = buildApkCandidateUrls(DIRECT_APK_DEFAULT, selfApkUrl)
+        const candidateUrls = buildApkCandidateUrls(DIRECT_APK_DEFAULT, selfApkUrl, Number(m.versionCode))
         return {
           versionCode: Number(m.versionCode),
           versionName: m.versionName || `5.2.${m.versionCode}`,
@@ -252,7 +264,7 @@ async function fetchLatestReleaseManifest(): Promise<RemoteAppRelease | null> {
       )
       if (m.versionCode) {
         const directUrl = m.apkUrl || DIRECT_APK_DEFAULT
-        const candidateUrls = buildApkCandidateUrls(directUrl)
+        const candidateUrls = buildApkCandidateUrls(directUrl, undefined, Number(m.versionCode))
         return {
           versionCode: Number(m.versionCode),
           versionName: m.versionName || `5.2.${m.versionCode}`,
@@ -326,11 +338,12 @@ export async function startInAppApkUpdate(
     const candidateUrls =
       remote.candidateUrls && remote.candidateUrls.length > 0
         ? remote.candidateUrls
-        : buildApkCandidateUrls(remote.apkUrl)
+        : buildApkCandidateUrls(remote.apkUrl, undefined, remote.versionCode)
     const res = await AppUpdaterNative.downloadAndInstall({
       url: candidateUrls[0] || remote.apkUrl,
       fallbackUrl: candidateUrls[1] || remote.fallbackApkUrl,
       urls: candidateUrls,
+      expectedVersionCode: remote.versionCode,
     })
     return res
   } finally {

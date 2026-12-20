@@ -92,16 +92,20 @@ jobs:
       - name: Prepare APK and version.json manifest
         run: |
           mkdir -p apk-out
+          VERSIONED_APK="zhixi-v${APP_VERSION_NAME}.apk"
+          cp frontend/android/app/build/outputs/apk/debug/app-debug.apk "apk-out/${VERSIONED_APK}"
           cp frontend/android/app/build/outputs/apk/debug/app-debug.apk apk-out/calculus-gambit-android.apk
+          export VERSIONED_APK
           python3 - <<'PY'
           import datetime, json, os
+          versioned_apk = os.environ["VERSIONED_APK"]
           manifest = {
               "versionCode": int(os.environ["APP_VERSION_CODE"]),
               "versionName": os.environ["APP_VERSION_NAME"],
               "buildCommit": os.environ["APP_BUILD_COMMIT"],
               "publishedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
               "notes": os.environ["APP_RELEASE_NOTES"],
-              "apkUrl": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/latest-apk/calculus-gambit-android.apk",
+              "apkUrl": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/latest-apk/{versioned_apk}",
           }
           with open("apk-out/version.json", "w", encoding="utf-8") as f:
               json.dump(manifest, f, ensure_ascii=False, indent=2)
@@ -120,6 +124,7 @@ jobs:
         with:
           name: calculus-gambit-apk
           path: |
+            apk-out/zhixi-v*.apk
             apk-out/calculus-gambit-android.apk
             apk-out/version.json
           retention-days: 30
@@ -128,13 +133,21 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VERSIONED_APK="zhixi-v${APP_VERSION_NAME}.apk"
           if gh release view latest-apk >/dev/null 2>&1; then
-            gh release upload latest-apk apk-out/calculus-gambit-android.apk apk-out/version.json --clobber
+            # Remove older versioned APK assets so rolling release stays clean while never reusing stale CDN filenames
+            OLD_ASSETS=$(gh release view latest-apk --json assets --jq '.assets[].name' | grep -E '^zhixi-v.*\.apk$' || true)
+            for asset in $OLD_ASSETS; do
+              if [ "$asset" != "$VERSIONED_APK" ]; then
+                gh release delete-asset latest-apk "$asset" --yes || true
+              fi
+            done
+            gh release upload latest-apk "apk-out/${VERSIONED_APK}" apk-out/calculus-gambit-android.apk apk-out/version.json --clobber
             gh release edit latest-apk \
               --title "知汐 Android 最新版 v${APP_VERSION_NAME}" \
               --notes-file apk-out/release-notes.md
           else
-            gh release create latest-apk apk-out/calculus-gambit-android.apk apk-out/version.json \
+            gh release create latest-apk "apk-out/${VERSIONED_APK}" apk-out/calculus-gambit-android.apk apk-out/version.json \
               --title "知汐 Android 最新版 v${APP_VERSION_NAME}" \
               --notes-file apk-out/release-notes.md
           fi

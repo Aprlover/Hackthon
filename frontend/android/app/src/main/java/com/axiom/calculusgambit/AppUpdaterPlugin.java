@@ -86,6 +86,7 @@ public class AppUpdaterPlugin extends Plugin {
         final String primaryUrl = call.getString("url", "").trim();
         final String fallbackUrl = call.getString("fallbackUrl", "").trim();
         final JSArray urlsArray = call.getArray("urls");
+        final long expectedVersionCode = call.getInt("expectedVersionCode", 0);
 
         final List<String> candidates = new ArrayList<>();
         if (urlsArray != null) {
@@ -157,13 +158,21 @@ public class AppUpdaterPlugin extends Plugin {
                 for (String targetUrl : candidates) {
                     try {
                         downloadFileWithRedirects(targetUrl, outFile);
-                        if (isValidApkFile(outFile)) {
-                            ok = true;
-                            break;
-                        } else {
+                        if (!isValidApkFile(outFile)) {
                             lastErr = new Exception("下载文件校验失败（非有效 APK 包）");
                             outFile.delete();
+                            continue;
                         }
+                        if (expectedVersionCode > 0) {
+                            long downloadedCode = getApkVersionCode(outFile);
+                            if (downloadedCode > 0 && downloadedCode < expectedVersionCode) {
+                                lastErr = new Exception("镜像返回旧版本安装包 (#" + downloadedCode + " < #" + expectedVersionCode + ")，已自动切换下一源");
+                                outFile.delete();
+                                continue;
+                            }
+                        }
+                        ok = true;
+                        break;
                     } catch (Exception e) {
                         lastErr = e;
                         if (outFile.exists()) {
@@ -200,11 +209,14 @@ public class AppUpdaterPlugin extends Plugin {
             URL url = new URL(currentUrl);
             conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(false);
+            conn.setUseCaches(false);
             // Faster failover so slow/blocked mirrors switch to the next candidate quickly
             conn.setConnectTimeout(6000);
             conn.setReadTimeout(15000);
             conn.setRequestProperty("User-Agent", "CalculusGambit-Android-Updater/5.3");
             conn.setRequestProperty("Accept-Encoding", "identity");
+            conn.setRequestProperty("Cache-Control", "no-cache");
+            conn.setRequestProperty("Pragma", "no-cache");
             int code = conn.getResponseCode();
 
             if (code == HttpURLConnection.HTTP_MOVED_PERM
@@ -319,6 +331,21 @@ public class AppUpdaterPlugin extends Plugin {
             return b0 == 0x50 && b1 == 0x4B;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    private long getApkVersionCode(File apkFile) {
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            PackageInfo info = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
+            if (info == null) {
+                return -1;
+            }
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? info.getLongVersionCode()
+                : (long) info.versionCode;
+        } catch (Exception e) {
+            return -1;
         }
     }
 

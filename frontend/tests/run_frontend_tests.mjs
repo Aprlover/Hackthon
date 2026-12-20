@@ -1311,6 +1311,10 @@ await runTest('Fast APK Updater (Plan A): prioritizes self-hosted & domestic mir
   assert.ok(javaSrc.includes('new byte[65536]') && javaSrc.includes('65536'), 'AppUpdaterPlugin must use 64KB buffered I/O')
   assert.ok(javaSrc.includes('setConnectTimeout(6000)'), 'AppUpdaterPlugin must use 6s fast connect timeout')
   assert.ok(javaSrc.includes('speedBps') && javaSrc.includes('sourceHost'), 'AppUpdaterPlugin must report speedBps and sourceHost')
+  assert.ok(updTs.includes('expectedVersionCode') && updTs.includes('withVersionQuery'), 'appUpdater must append version query & pass expectedVersionCode')
+  assert.ok(javaSrc.includes('Cache-Control') && javaSrc.includes('getPackageArchiveInfo') && javaSrc.includes('expectedVersionCode'), 'AppUpdaterPlugin must disable HTTP cache & reject stale cached APKs')
+  const wfSrc = fs.readFileSync(path.join(FRONTEND_ROOT, '../.github/workflows/build-apk.yml'), 'utf8')
+  assert.ok(wfSrc.includes('zhixi-v${APP_VERSION_NAME}.apk'), 'build-apk.yml must publish immutable versioned APK filename in version.json')
 })
 
 await runTest('十二个年级的数学关卡、练习题和本地进度隔离', async () => {
