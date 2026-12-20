@@ -1027,7 +1027,7 @@ export function WorldMapView({
                           }}
                         >
                           <img
-                            src={`/assets/islands/${activeDomain.worldId}.png`}
+                            src={`/assets/islands/${activeDomain.worldId}.webp`}
                             alt={activeDomain.name}
                             className="w-[130%] max-w-none h-auto"
                           />
@@ -1782,7 +1782,7 @@ export function WorldMapView({
                     style={{ border: '1.5px solid var(--order)', boxShadow: '0 0 12px var(--order-glow)' }}
                   >
                     <img
-                      src="/assets/vn/xi_calm.png"
+                      src="/assets/vn/xi_calm.webp"
                       alt="汐 · 秩序校准师"
                       className="w-full h-full object-cover object-top bg-[#0b1324]"
                     />

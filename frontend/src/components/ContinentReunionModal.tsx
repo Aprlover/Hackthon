@@ -198,7 +198,7 @@ export function ContinentReunionModal({
 
                 <div className="relative z-10 flex items-center justify-center gap-3">
                   <img
-                    src="/assets/vn/xi_warm.png"
+                    src="/assets/vn/xi_warm.webp"
                     alt="本大陆唯一的汐"
                     className="w-16 h-16 shrink-0 rounded-2xl object-cover object-top bg-[#0c1424] border-2 border-[#3fe0ee] shadow-[0_0_18px_rgba(63,224,238,0.55)]"
                   />

@@ -105,7 +105,7 @@ export const AXIOMVERSE_DOMAINS: AxiomverseDomain[] = [
     heroRole: '秩序修复者',
     heroQuote: '「把第三笔写回去。在确认真实变化率之前，别发出安全结论。」',
     heroArtifact: '《万象公理典 · 微积分卷》',
-    heroAvatarUrl: '/assets/vn/xi_calm.png',
+    heroAvatarUrl: '/assets/vn/xi_calm.webp',
     heroMonogram: '∫',
     accent: '#0fb5c8',
     accentSoftLight: '#e6f8fa',

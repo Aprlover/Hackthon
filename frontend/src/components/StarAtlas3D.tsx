@@ -39,7 +39,7 @@ const ISLAND_SLOTS: Record<string, IslandSlot> = {
   terra: { pos: [1.2, -2.54, -1.42], size: 1.52, phase: 6.2, shortGlyph: '地理' },
 }
 
-const ISLAND_TEXTURE_URLS = AXIOMVERSE_DOMAINS.map((d) => `/assets/islands/${d.worldId}.png`)
+const ISLAND_TEXTURE_URLS = AXIOMVERSE_DOMAINS.map((d) => `/assets/islands/${d.worldId}.webp`)
 
 const OVERVIEW_CAM = new THREE.Vector3(0, -0.92, 12.75)
 const OVERVIEW_TARGET = new THREE.Vector3(0, -1.16, -0.35)

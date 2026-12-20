@@ -210,7 +210,7 @@ export function DomainMapCanvas({
           : 'linear-gradient(#fffcf5d9, #fffdfa26 42%, #fff6e633 70%, #fffcf5cc)',
       }} />
       {domain.worldId !== 'axiom' && (
-        <img className="chapter-island" alt="" src={`/assets/islands/${domain.worldId}.png`} />
+        <img className="chapter-island" alt="" src={`/assets/islands/${domain.worldId}.webp`} />
       )}
       <BiomeBackdropSvg domain={domain} isDark={isDark} />
 
@@ -230,7 +230,7 @@ export function DomainMapCanvas({
                 className="w-11 h-11 rounded-[12px] shrink-0 overflow-hidden flex items-center justify-center"
                 style={{ background: 'radial-gradient(circle at 50% 40%, #12223a 0%, #05080f 75%)', border: `1.5px solid ${domain.accent}` }}
               >
-                <img src={`/assets/islands/${domain.worldId}.png`} alt={domain.name} className="w-[130%] max-w-none h-auto" />
+                <img src={`/assets/islands/${domain.worldId}.webp`} alt={domain.name} className="w-[130%] max-w-none h-auto" />
               </div>
             )}
             <div className="min-w-0">

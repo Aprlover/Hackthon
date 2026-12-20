@@ -11,13 +11,13 @@ export type VNSpriteKey =
   | 'iron_king'
 
 export const VN_SPRITE_SRC: Record<VNSpriteKey, string> = {
-  xi_calm: '/assets/vn/xi_calm.png',
-  xi_focused: '/assets/vn/xi_focused.png',
-  xi_surprised: '/assets/vn/xi_surprised.png',
-  xi_warm: '/assets/vn/xi_warm.png',
-  cenzhou_calm: '/assets/vn/cenzhou_calm.png',
-  cenzhou_warm: '/assets/vn/cenzhou_warm.png',
-  iron_king: '/assets/vn/iron_king.png',
+  xi_calm: '/assets/vn/xi_calm.webp',
+  xi_focused: '/assets/vn/xi_focused.webp',
+  xi_surprised: '/assets/vn/xi_surprised.webp',
+  xi_warm: '/assets/vn/xi_warm.webp',
+  cenzhou_calm: '/assets/vn/cenzhou_calm.webp',
+  cenzhou_warm: '/assets/vn/cenzhou_warm.webp',
+  iron_king: '/assets/vn/iron_king.webp',
 }
 
 export type VNBackgroundKey = 'ark_bridge_rain' | 'axiom_tower' | 'reunited_dawn'

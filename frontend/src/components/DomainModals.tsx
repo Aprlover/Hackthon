@@ -92,7 +92,7 @@ export function WorldSwitcherModal({ activeWorldId, isDark, onSelectWorld, onClo
                         }}
                       >
                         <img
-                          src={`/assets/islands/${d.worldId}.png`}
+                          src={`/assets/islands/${d.worldId}.webp`}
                           alt={d.name}
                           className="w-[130%] max-w-none h-auto group-hover:scale-110 transition-transform duration-300"
                         />

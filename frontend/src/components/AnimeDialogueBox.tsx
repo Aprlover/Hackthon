@@ -16,10 +16,10 @@ export interface InGameDialogueData {
 }
 
 const HERO_IMG: Record<HeroMood, string> = {
-  calm: '/assets/vn/xi_calm.png',
-  sweat: '/assets/vn/xi_surprised.png',
-  angry: '/assets/vn/xi_focused.png',
-  smug: '/assets/vn/xi_warm.png',
+  calm: '/assets/vn/xi_calm.webp',
+  sweat: '/assets/vn/xi_surprised.webp',
+  angry: '/assets/vn/xi_focused.webp',
+  smug: '/assets/vn/xi_warm.webp',
 }
 
 const RIVAL_IMG = '/assets/third-stroke-sovereign.jpg'

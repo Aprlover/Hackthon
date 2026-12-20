@@ -285,7 +285,7 @@ export function ShatteredContinentMap({
         <div className="atlas-margins" aria-hidden="true" key={focus.worldId}>
           <div>
             <div className="atlas-seal">
-              <img alt="" src={`/assets/islands/${focus.worldId}.png`} />
+              <img alt="" src={`/assets/islands/${focus.worldId}.webp`} />
             </div>
             <strong className="font-display">{focus.name}</strong>
             <small>{focus.enTitle}</small>
