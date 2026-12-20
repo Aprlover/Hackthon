@@ -10,7 +10,8 @@
 }
 .stroke-window {
   position: absolute;
-  width: min(100%, 56.604dvh);
+  width: min(100%, 56.604vh);
+  width: min(100%, calc(var(--vh, 1vh) * 56.604));
   height: 100%;
   overflow: hidden;
   box-shadow: 0 0 90px #47d7dd26;
@@ -76,7 +77,8 @@
 .stroke-report header span::after { transform: rotate(180deg); }
 .stroke-report h2 {
   margin: 4px 0 2px;
-  font: 800 clamp(22px, 3.5dvh, 32px)/1.28 var(--font-display, serif);
+  font: 800 clamp(22px, 3.5vh, 32px)/1.28 var(--font-display, serif);
+  font: 800 clamp(22px, calc(var(--vh, 1vh) * 3.5), 32px)/1.28 var(--font-display, serif);
   letter-spacing: .12em;
   text-shadow: 0 0 16px #4bbdca80;
 }

@@ -22,6 +22,7 @@ from .config import (
     VISION_FALLBACK_MODEL,
     VISION_MODEL,
 )
+from .math_worker import MathUnavailable, run_math
 from .schemas import (
     BLACK_PIECE_META,
     BattleProblemItem,
@@ -33,6 +34,9 @@ from .schemas import (
     FailureComicPanel,
     ProblemType,
     RecognizeAnswerResponse,
+    SolveMathImageResponse,
+    SolvedMathProblemItem,
+    SolvedMathStep,
     StoryMissionItem,
     StoryPack,
 )
@@ -258,7 +262,7 @@ EXTRACT_SYSTEM_PROMPT = """你是极速高等数学拆题引擎。从图片提�
 极速输出规则：
 - exprSympy 必须为合法 Python SymPy 表达式（*、**、exp()、log()、sqrt()、atan()、asin()、acos()、pi、oo）。
 - 支持题型的 openingTaunt、unsupportedReason、aiUnverifiedSolution 一律留空 ""（后端自动补齐以节省耗时）。
-- unsupported 题型只写 <=20 字 unsupportedReason 与 <=35 字简短思路。
+- unsupported 题型写 <=20 字 unsupportedReason 与 <=180 字清晰的分步解题思路和最终结论。
 - 严格返回：{"problems":[{"tempId":"q1","problemType":"indefinite_integral","stem":"题干","exprSympy":"x*sin(x)","variable":"x","lowerBound":null,"upperBound":null,"llmDifficultyEstimate":2,"unsupportedReason":"","aiUnverifiedSolution":""}]}"""
 
 
@@ -346,6 +350,191 @@ def extract_problems_from_image(image_base64: str) -> ExtractImageResponse:
         unsupportedProblems=unsupported,
         modelUsed=used_model,
     )
+
+
+SOLVE_ALL_MATH_SYSTEM_PROMPT = """你是严谨清晰的「全学科数学拍题精讲导师」。从图片中识别所有数学题（最多 4 道；支持全部数学题型：一元/多元微积分、证明题、微分方程、级数、线性代数、概率统计、解析几何、立体几何、函数方程、数列不等式、中小学数学与应用题等），直接给出教科书级分步解析，严格返回合法 JSON（不要 markdown 说明文字）。
+
+输出格式要求：
+{
+  "problems": [
+    {
+      "id": "s1",
+      "category": "学科分类（如：微分方程 / 线性代数·特征值 / 证明题·中值定理 / 微积分·分部积分 / 解析几何）",
+      "stem": "完整可读题干（中文自然数学表述）",
+      "stemLatex": "核心题干公式的纯 LaTeX（不要包含 $ 或 $$，无核心公式可留空字符串）",
+      "keyConcept": "本题核心考点与解题策略（<=60字）",
+      "steps": [
+        {
+          "stepTitle": "简短步骤标题（如：构造辅助函数 / 分离变量积分）",
+          "reasoning": "通俗清晰的文字推导说明",
+          "formulaLatex": "该步核心推导公式的纯 LaTeX（不含 $，可留空）"
+        }
+      ],
+      "finalAnswer": "清晰最终结论或证毕说明",
+      "finalAnswerLatex": "最终结论的纯 LaTeX（不含 $，证明题或纯文字可留空）",
+      "pitfallWarning": "1句高价值易错提醒（如定义域、漏项、积分常数、增根、矩阵不可交换等）",
+      "sympyCheck": null
+    }
+  ]
+}
+
+补充规则：
+1. 若某题恰好属于一元微积分 7 类可符号验算题型（derivative / higher_derivative / extrema / inflection / definite_integral / indefinite_integral / limit），则把 sympyCheck 填为：
+   {"problemType":"...","exprSympy":"合法SymPy表达式","variable":"x","lowerBound":null,"upperBound":null}
+   （其余任意数学题型一律将 sympyCheck 设为 null，照常给出完整步骤与最终结论！）
+2. 每题给 2~6 步精炼清晰的步骤，公式必须标准 LaTeX 且去掉首尾 $ 符号。
+3. 严禁虚构题目；若图片过于模糊无法辨认，返回 {"problems":[]}。"""
+
+
+def _clip_str(val: Any, max_len: int, default: str = "") -> str:
+    text = str(val if val is not None else default).strip()
+    if not text:
+        return default
+    return text[:max_len]
+
+
+def _strip_latex_delimiters(raw: Any, max_len: int) -> str:
+    text = _clip_str(raw, max_len + 12, "")
+    if not text:
+        return ""
+    text = re.sub(r"^\$+|\$+$", "", text).strip()
+    text = re.sub(r"^\\\[|\\\]$", "", text).strip()
+    text = re.sub(r"^\\\(|\\\)$", "", text).strip()
+    return text[:max_len]
+
+
+def solve_math_from_image(image_base64: str, problem_hint: str = "") -> SolveMathImageResponse:
+    """Solve ANY math problem from a photo with step-by-step LaTeX and hybrid SymPy verification when applicable."""
+    data_url = _normalize_data_url(image_base64)
+    hint_line = f"补充说明：{problem_hint.strip()[:120]}。" if problem_hint.strip() else ""
+    messages = [
+        {"role": "system", "content": SOLVE_ALL_MATH_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": f"请识别图中数学题并给出完整分步精讲（最多4题），严格输出 JSON。{hint_line}"},
+                {"type": "image_url", "image_url": {"url": data_url}},
+            ],
+        },
+    ]
+    used_model = VISION_MODEL
+    if not VISION_API_KEY:
+        raise ModelUnavailable("拍题解答服务尚未启用视觉模型，请先配置服务端模型或体验下方全题型示范解析。")
+    try:
+        raw = _call_chat_completion(messages, require_json=True, max_tokens=2600)
+        parsed = json.loads(_strip_json_fences(raw))
+    except Exception:
+        if VISION_FALLBACK_MODEL and VISION_FALLBACK_MODEL != VISION_MODEL:
+            used_model = VISION_FALLBACK_MODEL
+            raw = _call_chat_completion(
+                messages, require_json=True, max_tokens=2600, model_override=VISION_FALLBACK_MODEL
+            )
+            parsed = json.loads(_strip_json_fences(raw))
+        else:
+            raise
+
+    raw_items = parsed.get("problems", []) if isinstance(parsed, dict) else []
+    solved_items: list[SolvedMathProblemItem] = []
+
+    for idx, raw_item in enumerate(raw_items[:4]):
+        if not isinstance(raw_item, dict):
+            continue
+        stem = _clip_str(raw_item.get("stem"), 600)
+        if not stem:
+            continue
+
+        raw_steps = raw_item.get("steps") if isinstance(raw_item.get("steps"), list) else []
+        steps: list[SolvedMathStep] = []
+        for s_idx, st in enumerate(raw_steps[:10]):
+            if not isinstance(st, dict):
+                continue
+            reasoning = _clip_str(st.get("reasoning"), 600)
+            if not reasoning:
+                continue
+            steps.append(
+                SolvedMathStep(
+                    stepTitle=_clip_str(st.get("stepTitle"), 80, f"步骤 {s_idx + 1}"),
+                    reasoning=reasoning,
+                    formulaLatex=_strip_latex_delimiters(st.get("formulaLatex"), 360),
+                )
+            )
+        if not steps:
+            steps.append(
+                SolvedMathStep(
+                    stepTitle="核心推导",
+                    reasoning=_clip_str(raw_item.get("finalAnswer"), 600, "请结合题干条件按定义展开推导。"),
+                    formulaLatex=_strip_latex_delimiters(raw_item.get("finalAnswerLatex"), 360),
+                )
+            )
+
+        final_answer = _clip_str(raw_item.get("finalAnswer"), 360, "见分步推导结论")
+        final_latex = _strip_latex_delimiters(raw_item.get("finalAnswerLatex"), 360)
+        sympy_verified = False
+        verification_note = "由 AI 视觉与数学模型生成完整分步解析（未经过符号引擎自动验算），关键推导请结合教材或教师核验。"
+        can_enter_battle = False
+        battle_candidate: Optional[ExtractedProblemInput] = None
+
+        # Hybrid SymPy verification whenever the problem falls inside our 7 verifiable calculus types
+        check = raw_item.get("sympyCheck")
+        if isinstance(check, dict) and check.get("problemType") in SUPPORTED_TYPES:
+            expr_clean = _clean_vlm_sympy_expr(str(check.get("exprSympy") or ""))
+            if expr_clean:
+                ptype = str(check["problemType"])
+                lb = check.get("lowerBound")
+                ub = check.get("upperBound")
+                lb_clean = _clean_vlm_sympy_expr(str(lb)).replace("∞", "oo") if lb not in (None, "") else None
+                if ub not in (None, ""):
+                    ub_s = str(ub).strip()
+                    ub_clean = ub_s if ub_s in ("+", "-") else _clean_vlm_sympy_expr(ub_s).replace("∞", "oo")
+                else:
+                    ub_clean = None
+                if ptype == "limit" and not lb_clean:
+                    lb_clean = "0"
+                if ptype == "higher_derivative" and not ub_clean:
+                    ub_clean = "2"
+                cand = ExtractedProblemInput(
+                    tempId=f"solve-b{idx + 1}",
+                    problemType=ptype,  # type: ignore[arg-type]
+                    stem=stem[:400],
+                    exprSympy=expr_clean[:200],
+                    variable=_clip_str(check.get("variable"), 8, "x"),
+                    lowerBound=lb_clean,
+                    upperBound=ub_clean,
+                    llmDifficultyEstimate=2,
+                    openingTaunt=BLACK_PIECE_META[ptype]["defaultOpening"],
+                )
+                try:
+                    prepared = run_math("prepare", problems=[cand.model_dump()])
+                    if prepared:
+                        std = ComputedStandardAnswer.model_validate(prepared[0]["standard"])
+                        sympy_verified = True
+                        final_answer = _clip_str(std.standardDisplay, 360, final_answer)
+                        final_latex = _strip_latex_delimiters(std.standardLatex, 360) or final_latex
+                        verification_note = "最终结果已由 SymPy 符号计算引擎独立验算；分步文字由 AI 梳理，请结合教材核验。"
+                        can_enter_battle = True
+                        battle_candidate = cand
+                except (MathUnavailable, ValueError, TypeError, KeyError):
+                    pass
+
+        solved_items.append(
+            SolvedMathProblemItem(
+                id=_clip_str(raw_item.get("id"), 40, f"s{idx + 1}"),
+                category=_clip_str(raw_item.get("category"), 48, "综合数学"),
+                stem=stem,
+                stemLatex=_strip_latex_delimiters(raw_item.get("stemLatex"), 420),
+                keyConcept=_clip_str(raw_item.get("keyConcept"), 180),
+                finalAnswer=final_answer,
+                finalAnswerLatex=final_latex,
+                steps=steps,
+                pitfallWarning=_clip_str(raw_item.get("pitfallWarning"), 260),
+                sympyVerified=sympy_verified,
+                verificationNote=verification_note,
+                canEnterBattle=can_enter_battle,
+                battleCandidate=battle_candidate,
+            )
+        )
+
+    return SolveMathImageResponse(problems=solved_items, modelUsed=used_model)
 
 
 def recognize_answer_from_image(image_base64: str, problem_type: ProblemType) -> RecognizeAnswerResponse:

@@ -54,6 +54,34 @@ export interface ExtractImageResponse {
   modelUsed: string
 }
 
+export interface SolvedMathStep {
+  stepTitle: string
+  reasoning: string
+  formulaLatex: string
+}
+
+export interface SolvedMathProblemItem {
+  id: string
+  category: string
+  stem: string
+  stemLatex: string
+  keyConcept: string
+  finalAnswer: string
+  finalAnswerLatex: string
+  steps: SolvedMathStep[]
+  pitfallWarning: string
+  sympyVerified: boolean
+  verificationNote: string
+  canEnterBattle: boolean
+  battleCandidate?: ExtractedProblemInput | null
+}
+
+export interface SolveMathImageResponse {
+  problems: SolvedMathProblemItem[]
+  privacyNotice: string
+  modelUsed: string
+}
+
 export interface TangentData {
   x0: number
   y0: number

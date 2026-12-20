@@ -1115,7 +1115,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
         ) : (
           /* Streamlined Settlement Screen */
           settlement && (
-            <div className="shrink-0 max-h-[48dvh] md:max-h-none overflow-y-auto md:overflow-visible ui-surface rounded-[16px] p-4 md:p-6 space-y-4 md:space-y-5">
+            <div className="shrink-0 max-h-[calc(var(--vh,1vh)*48)] md:max-h-none overflow-y-auto md:overflow-visible ui-surface rounded-[16px] p-4 md:p-6 space-y-4 md:space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3 md:pb-4">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -1226,7 +1226,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
             onClose={() => setMobileSheet(null)}
             zIndexClass="z-50 md:hidden"
             sheetOnMobile
-            panelClassName="force-dark obsidian-glass w-full max-h-[82dvh] rounded-t-[24px] p-4 flex flex-col gap-3 safe-bottom overflow-y-auto shadow-2xl border-t border-[#e6c36a]/30"
+            panelClassName="force-dark obsidian-glass w-full max-h-[calc(var(--vh,1vh)*82)] rounded-t-[24px] p-4 flex flex-col gap-3 safe-bottom overflow-y-auto shadow-2xl border-t border-[#e6c36a]/30"
           >
             {(requestClose) => (
               <>

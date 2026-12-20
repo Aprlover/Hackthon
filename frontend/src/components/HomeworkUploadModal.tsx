@@ -25,6 +25,7 @@ import type {
   ExtractedNotePoint,
   ExtractedProblemInput,
   ProblemType,
+  SolvedMathProblemItem,
 } from '../types'
 import { recordAchievementEvent } from '../utils/achievementStore'
 import { animateProblemCardTransition } from '../utils/animeMotion'
@@ -44,6 +45,7 @@ import {
 } from '../utils/teahouseStore'
 import { saveArchivedNote } from '../utils/v5LearningStore'
 import { AnimatedModal } from './AnimatedModal'
+import { DEMO_ALL_MATH_SOLUTIONS, PhotoMathSolutionModal } from './PhotoMathSolutionModal'
 import { ProblemFolio } from './ProblemFolio'
 import { MathLatex } from './MathLatex'
 
@@ -103,8 +105,14 @@ export function HomeworkUploadModal({
   const [subjectFormulaDraft, setSubjectFormulaDraft] = useState('')
   const [subjectNoteDraft, setSubjectNoteDraft] = useState('')
   const [subjectSavedMsg, setSubjectSavedMsg] = useState<string | null>(null)
-  const [uploadKind, setUploadKind] = useState<'homework' | 'notes'>('homework')
+  const [uploadKind, setUploadKind] = useState<'solve' | 'homework' | 'notes'>('solve')
   const [step, setStep] = useState<'upload' | 'confirm'>('upload')
+  const [solvedPack, setSolvedPack] = useState<{
+    problems: SolvedMathProblemItem[]
+    privacyNotice?: string
+    modelUsed?: string
+    isDemoSample?: boolean
+  } | null>(null)
   const [imgSrc, setImgSrc] = useState<string | null>(null)
   const [privacyChecked, setPrivacyChecked] = useState(true)
   const [copyrightChecked, setCopyrightChecked] = useState(true)
@@ -275,7 +283,19 @@ export function HomeworkUploadModal({
     setError(null)
     try {
       const maskedDataUrl = buildUploadDataUrl()
-      if (uploadKind === 'notes') {
+      if (uploadKind === 'solve') {
+        const solvedRes = await api.solveMathImage(maskedDataUrl, privacyChecked)
+        if (!solvedRes.problems || solvedRes.problems.length === 0) {
+          setError('未在画面中识别到清晰数学题，请使用「框选题目区域」放大单题后再试。')
+          return
+        }
+        setSolvedPack({
+          problems: solvedRes.problems,
+          privacyNotice: solvedRes.privacyNotice,
+          modelUsed: solvedRes.modelUsed,
+          isDemoSample: false,
+        })
+      } else if (uploadKind === 'notes') {
         const notesRes = await api.extractNotesImage(maskedDataUrl, '自有课堂笔记/公开教学材料')
         setNoteTitle(notesRes.title)
         setNotePoints(notesRes.keyPoints)
@@ -308,6 +328,65 @@ export function HomeworkUploadModal({
     } finally {
       setExtracting(false)
     }
+  }
+
+  const loadDemoSolveSheet = () => {
+    setError(null)
+    setSolvedPack({
+      problems: DEMO_ALL_MATH_SOLUTIONS,
+      privacyNotice: '内置示范精讲（离线亦可预览 Anime.js 弹窗与分步推演体验）。',
+      modelUsed: 'demo',
+      isDemoSample: true,
+    })
+  }
+
+  const handleLaunchBattleFromSolution = async (candidate: ExtractedProblemInput) => {
+    setError(null)
+    try {
+      const battle = await api.startCustomBattle({
+        title: `拍题实战 · ${activeDomain.subject}`,
+        sourceType: 'photo_homework',
+        mode,
+        sortByDifficulty: false,
+        goalText: '拍题精讲一键转入 SymPy 棋盘验算演练',
+        problems: [candidate],
+      })
+      setSolvedPack(null)
+      onBattleCreated(battle)
+    } catch (err) {
+      setSolvedPack(null)
+      setError(err instanceof Error ? err.message : '棋局初始化失败，请确认网络与后端连接后重试。')
+    }
+  }
+
+  const openUnsupportedInSolutionModal = () => {
+    if (unsupported.length === 0) return
+    const mapped: SolvedMathProblemItem[] = unsupported.map((u, idx) => ({
+      id: u.tempId || `u-${idx + 1}`,
+      category: '扩展数学题型',
+      stem: u.stem,
+      stemLatex: '',
+      keyConcept: u.unsupportedReason || '非一元微积分自动验算题型',
+      steps: [
+        {
+          stepTitle: 'AI 解题思路',
+          reasoning: u.aiUnverifiedSolution || '本题不在 7 类 SymPy 棋局范围内，可切换至「全题型精讲」模式获取完整分步推导。',
+          formulaLatex: '',
+        },
+      ],
+      finalAnswer: u.aiUnverifiedSolution || '请切换至「全题型精讲」重新拍题获取完整步骤。',
+      finalAnswerLatex: '',
+      pitfallWarning: '非符号引擎自动验算题型，关键步骤请结合教材或教师复核。',
+      sympyVerified: false,
+      verificationNote: u.unsupportedReason || '由 AI 生成思路参考，须结合教材核验。',
+      canEnterBattle: false,
+      battleCandidate: null,
+    }))
+    setSolvedPack({
+      problems: mapped,
+      privacyNotice: '如需更完整的分步 LaTeX 推导，建议切换至「全题型精讲」直接拍题。',
+      isDemoSample: false,
+    })
   }
 
   const loadDemoNotesSheet = () => {
@@ -411,14 +490,15 @@ export function HomeworkUploadModal({
   const liveSubjectFormulaLatex = formatFormulaToLatex(subjectFormulaDraft)
 
   return (
+    <>
     <AnimatedModal
       onClose={onClose}
       zIndexClass="z-[84]"
       staggerMs={34}
-      panelClassName="force-dark relative w-full sm:max-w-2xl rounded-t-[26px] sm:rounded-[26px] overflow-hidden border border-[#e6c36a]/32 bg-[#07111e] text-slate-100 shadow-[0_32px_96px_rgba(0,0,0,0.88)] max-h-[92dvh] flex flex-col"
+      panelClassName="force-dark relative w-full sm:max-w-2xl rounded-t-[26px] sm:rounded-[26px] overflow-hidden border border-[#e6c36a]/32 bg-[#07111e] text-slate-100 shadow-[0_32px_96px_rgba(0,0,0,0.88)] max-h-[calc(var(--vh,1vh)*92)] flex flex-col"
     >
       {(requestClose) => (
-        <div className="relative flex flex-col max-h-[92dvh] overflow-hidden">
+        <div className="relative flex flex-col max-h-[calc(var(--vh,1vh)*92)] overflow-hidden">
           {/* Full-Modal Subtle Continent Ambient Backdrop */}
           <img
             src={activeBackdropUrl}
@@ -640,19 +720,32 @@ export function HomeworkUploadModal({
 
                 {/* Mode Switcher for Axiom Math vs Context Card for Other Continents */}
                 {selectedWorldId === 'axiom' ? (
-                  <div className="p-0.5 rounded-[11px] grid grid-cols-2 border border-white/12 bg-white/[0.04]">
+                  <div className="p-0.5 rounded-[11px] grid grid-cols-3 border border-white/12 bg-white/[0.04]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUploadKind('solve')
+                        setError(null)
+                      }}
+                      className={`py-2 px-1 rounded-[9px] text-[11px] sm:text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                        uploadKind === 'solve' ? 'ui-pill-active' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      全题型精讲
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
                         setUploadKind('homework')
                         setError(null)
                       }}
-                      className={`py-2 rounded-[9px] text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                      className={`py-2 px-1 rounded-[9px] text-[11px] sm:text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
                         uploadKind === 'homework' ? 'ui-pill-active' : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      <ScanLine className="w-3.5 h-3.5" />
-                      作业拍照拆题实战
+                      <ScanLine className="w-3.5 h-3.5 shrink-0" />
+                      棋局实战
                     </button>
                     <button
                       type="button"
@@ -660,12 +753,12 @@ export function HomeworkUploadModal({
                         setUploadKind('notes')
                         setError(null)
                       }}
-                      className={`py-2 rounded-[9px] text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 ${
+                      className={`py-2 px-1 rounded-[9px] text-[11px] sm:text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
                         uploadKind === 'notes' ? 'ui-pill-active' : 'text-slate-400 hover:text-white'
                       }`}
                     >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      拍自有笔记 / 板书
+                      <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                      拍笔记板书
                     </button>
                   </div>
                 ) : (
@@ -763,15 +856,19 @@ export function HomeworkUploadModal({
 
                     <div className="space-y-1.5 max-w-md mx-auto">
                       <h3 className="text-[15px] font-bold font-display text-white">
-                        {uploadKind === 'notes'
-                          ? `拍摄或导入「${activeDomain.subject}」课堂笔记 / 板书`
-                          : `拍摄或导入「${activeDomain.name}」作业与练习题`}
+                        {uploadKind === 'solve'
+                          ? '全题型数学拍题精讲（证明 / 线代 / 方程 / 微积分全覆盖）'
+                          : uploadKind === 'notes'
+                            ? `拍摄或导入「${activeDomain.subject}」课堂笔记 / 板书`
+                            : `拍摄或导入「${activeDomain.name}」作业与练习题`}
                       </h3>
                       <p className="text-xs text-slate-300 leading-relaxed">
                         {selectedWorldId === 'axiom'
-                          ? uploadKind === 'notes'
-                            ? '智能提炼核心定理、公式卡片与易错提示，并自动生成 SymPy 可验算对弈题卷'
-                            : '支持框选单题/多题与一键涂黑姓名学号；服务器不留存原图，识别后直入 3D 棋盘对战'
+                          ? uploadKind === 'solve'
+                            ? '任意数学题型拍照直出分步 LaTeX 精讲与避坑提醒（无需游戏化）；一元微积分还将叠加 SymPy 独立验算'
+                            : uploadKind === 'notes'
+                              ? '智能提炼核心定理、公式卡片与易错提示，并自动生成 SymPy 可验算对弈题卷'
+                              : '支持框选单题/多题与一键涂黑姓名学号；服务器不留存原图，识别后直入 3D 棋盘对战'
                           : `以「${activeDomain.name}」视觉场景整理题图、公式与错因笔记，支持一键归档或分享茶馆`}
                       </p>
                     </div>
@@ -788,13 +885,21 @@ export function HomeworkUploadModal({
                       {selectedWorldId === 'axiom' && (
                         <button
                           type="button"
-                          onClick={() => (uploadKind === 'notes' ? void loadDemoNotesSheet() : loadDemoHomeworkSheet())}
+                          onClick={() =>
+                            uploadKind === 'solve'
+                              ? loadDemoSolveSheet()
+                              : uploadKind === 'notes'
+                                ? void loadDemoNotesSheet()
+                                : loadDemoHomeworkSheet()
+                          }
                           className="h-10 px-4 rounded-[12px] bg-white/8 hover:bg-white/14 border border-[#e6c36a]/35 text-[#fef08a] font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition"
                         >
                           <Sparkles className="w-3.5 h-3.5 text-[#e6c36a]" />
-                          {uploadKind === 'notes'
-                            ? '体验示例板书提炼'
-                            : '载入 4 题示例作业卷（即刻体验）'}
+                          {uploadKind === 'solve'
+                            ? '预览全题型精讲弹窗（4 类示例）'
+                            : uploadKind === 'notes'
+                              ? '体验示例板书提炼'
+                              : '载入 4 题示例作业卷（即刻体验）'}
                         </button>
                       )}
                     </div>
@@ -1107,20 +1212,32 @@ export function HomeworkUploadModal({
                           onClick={handleExtract}
                           className="flex-1 h-11 rounded-[12px] order-cta font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
                         >
-                          <ScanLine className="w-4 h-4" />
+                          {uploadKind === 'solve' ? <Sparkles className="w-4 h-4" /> : <ScanLine className="w-4 h-4" />}
                           {extracting
-                            ? uploadKind === 'notes'
-                              ? '正在提炼板书知识点...'
-                              : '多模态识图拆题中...'
-                            : uploadKind === 'notes'
-                              ? '提炼微教材要点与练习题'
-                              : cropRect
-                                ? '识别框选区域题目 →'
-                                : '开始智能识图拆题 →'}
+                            ? uploadKind === 'solve'
+                              ? 'AI 分步精讲与验算生成中...'
+                              : uploadKind === 'notes'
+                                ? '正在提炼板书知识点...'
+                                : '多模态识图拆题中...'
+                            : uploadKind === 'solve'
+                              ? cropRect
+                                ? '解答框选区域全部数学题 →'
+                                : '开始全题型拍题精讲 →'
+                              : uploadKind === 'notes'
+                                ? '提炼微教材要点与练习题'
+                                : cropRect
+                                  ? '识别框选区域题目 →'
+                                  : '开始智能识图拆题 →'}
                         </button>
                         <button
                           type="button"
-                          onClick={() => (uploadKind === 'notes' ? void loadDemoNotesSheet() : loadDemoHomeworkSheet())}
+                          onClick={() =>
+                            uploadKind === 'solve'
+                              ? loadDemoSolveSheet()
+                              : uploadKind === 'notes'
+                                ? void loadDemoNotesSheet()
+                                : loadDemoHomeworkSheet()
+                          }
                           className="h-11 px-3.5 rounded-[12px] bg-white/8 hover:bg-white/14 border border-white/14 text-xs text-slate-200 cursor-pointer shrink-0 transition"
                         >
                           用示例体验
@@ -1432,18 +1549,28 @@ export function HomeworkUploadModal({
                   </div>
                 </div>
 
-                {/* Honest Unsupported Problems List */}
+                {/* Honest Unsupported Problems List + One-Tap Solution Modal Viewer */}
                 {unsupported.length > 0 && (
                   <div className="p-3 rounded-[13px] space-y-2 bg-amber-500/12 border border-amber-400/35">
-                    <div className="text-xs font-bold text-amber-200">
-                      暂不支持自动验算（{unsupported.length} 题 · 不计入棋局）
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="text-xs font-bold text-amber-200">
+                        暂不支持棋局自动验算（{unsupported.length} 题 · 可直接查看精讲）
+                      </div>
+                      <button
+                        type="button"
+                        onClick={openUnsupportedInSolutionModal}
+                        className="px-2.5 py-1 rounded-full bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/45 text-[11px] font-bold text-amber-100 flex items-center gap-1 cursor-pointer transition"
+                      >
+                        <Sparkles className="w-3 h-3" />
+                        打开精讲弹窗 →
+                      </button>
                     </div>
                     {unsupported.map((u) => (
                       <div key={u.tempId} className="text-xs space-y-1 bg-[#081322] border border-white/10 rounded-[9px] p-2.5">
                         <div className="text-white font-medium">{formatHumanMathText(u.stem)}</div>
                         <div className="text-amber-300 text-[11px]">{u.unsupportedReason}</div>
                         {u.aiUnverifiedSolution && (
-                          <div className="text-slate-300 pt-1 text-[11px]">
+                          <div className="text-slate-300 pt-1 text-[11px] leading-relaxed">
                             {formatHumanMathText(u.aiUnverifiedSolution)}
                           </div>
                         )}
@@ -1509,5 +1636,17 @@ export function HomeworkUploadModal({
         </div>
       )}
     </AnimatedModal>
+    {solvedPack && (
+      <PhotoMathSolutionModal
+        problems={solvedPack.problems}
+        privacyNotice={solvedPack.privacyNotice}
+        modelUsed={solvedPack.modelUsed}
+        isDemoSample={solvedPack.isDemoSample}
+        onClose={() => setSolvedPack(null)}
+        onStartBattle={handleLaunchBattleFromSolution}
+        onArchived={() => onDataChanged?.()}
+      />
+    )}
+    </>
   )
 }

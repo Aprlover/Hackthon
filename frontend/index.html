@@ -36,6 +36,17 @@
           document.documentElement.dataset.theme = 'dark';
           document.documentElement.classList.add('theme-dark');
         }
+        try {
+          var syncVh = function () {
+            if (!window.CSS || !window.CSS.supports || !window.CSS.supports('height', '100dvh')) {
+              var h = window.innerHeight || document.documentElement.clientHeight;
+              if (h > 0) document.documentElement.style.setProperty('--vh', (h * 0.01) + 'px');
+            }
+          };
+          syncVh();
+          window.addEventListener('resize', syncVh);
+          window.addEventListener('orientationchange', syncVh);
+        } catch (e) {}
       })();
     </script>
   </head>

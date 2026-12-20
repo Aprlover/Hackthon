@@ -268,7 +268,7 @@ export function FormulaKeyboard({
         <AnimatedModal
           onClose={() => setSheetOpen(false)}
           zIndexClass="z-[90] md:hidden"
-          panelClassName="w-full ui-surface rounded-t-2xl p-4 space-y-2.5 shadow-2xl safe-bottom max-h-[92dvh] overflow-y-auto"
+          panelClassName="w-full ui-surface rounded-t-2xl p-4 space-y-2.5 shadow-2xl safe-bottom max-h-[calc(var(--vh,1vh)*92)] overflow-y-auto"
         >
           {(requestClose) => (
             <>

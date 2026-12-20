@@ -565,7 +565,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
         onClose={onClose}
         zIndexClass="z-[85]"
         staggerMs={32}
-        panelClassName="w-full md:max-w-4xl max-h-[92dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--border-strong)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
+        panelClassName="w-full md:max-w-4xl max-h-[calc(var(--vh,1vh)*92)] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--border-strong)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
       >
         {(requestClose) => (
           <>

@@ -10,6 +10,7 @@ import type {
   PresetSummary,
   ProblemType,
   ProfileSummary,
+  SolveMathImageResponse,
   StoryPack,
   SubmitAnswerResponse,
   TeacherAnalytics,
@@ -166,6 +167,12 @@ export const api = {
     req<ExtractImageResponse>('/api/vision/extract-problems', {
       method: 'POST',
       body: JSON.stringify({ imageBase64, privacyMaskedConfirmed }),
+    }),
+
+  solveMathImage: (imageBase64: string, privacyMaskedConfirmed: boolean, problemHint = '') =>
+    req<SolveMathImageResponse>('/api/vision/solve-math-image', {
+      method: 'POST',
+      body: JSON.stringify({ imageBase64, privacyMaskedConfirmed, problemHint }),
     }),
 
   recognizeAnswerImage: (imageBase64: string, problemType: ProblemType) =>

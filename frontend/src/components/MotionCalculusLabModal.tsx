@@ -398,7 +398,7 @@ export function MotionCalculusLabModal({ mode, onClose, onBattleCreated }: Props
       onClose={onClose}
       zIndexClass="z-[95]"
       staggerMs={35}
-      panelClassName="w-full md:max-w-xl max-h-[90dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--codex-line)] p-4 md:p-5 flex flex-col gap-3 overflow-y-auto safe-bottom shadow-2xl"
+      panelClassName="w-full md:max-w-xl max-h-[calc(var(--vh,1vh)*90)] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--codex-line)] p-4 md:p-5 flex flex-col gap-3 overflow-y-auto safe-bottom shadow-2xl"
     >
       {(requestClose) => (
         <>

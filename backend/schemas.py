@@ -158,6 +158,48 @@ class ExtractImageResponse(BaseModel):
     modelUsed: str
 
 
+class SolveMathImageRequest(BaseModel):
+    """All-math photo solver request (supports any math topic, no game required; never saved on disk)."""
+
+    imageBase64: str = Field(..., min_length=20)
+    privacyMaskedConfirmed: bool = Field(
+        default=True,
+        description="Student confirmed name/student ID was cropped or masked before upload",
+    )
+    problemHint: str = Field(default="", max_length=160)
+
+
+class SolvedMathStep(BaseModel):
+    stepTitle: str = Field(..., min_length=1, max_length=80)
+    reasoning: str = Field(..., min_length=1, max_length=600)
+    formulaLatex: str = Field(default="", max_length=360)
+
+
+class SolvedMathProblemItem(BaseModel):
+    id: str = Field(..., min_length=1, max_length=40)
+    category: str = Field(default="综合数学", max_length=48)
+    stem: str = Field(..., min_length=1, max_length=600)
+    stemLatex: str = Field(default="", max_length=420)
+    keyConcept: str = Field(default="", max_length=180)
+    finalAnswer: str = Field(..., min_length=1, max_length=360)
+    finalAnswerLatex: str = Field(default="", max_length=360)
+    steps: list[SolvedMathStep] = Field(default_factory=list, max_length=12)
+    pitfallWarning: str = Field(default="", max_length=260)
+    sympyVerified: bool = False
+    verificationNote: str = Field(
+        default="由 AI 视觉与数学模型生成完整分步解析（未经过符号引擎自动验算），关键推导请结合教材或教师核验。",
+        max_length=220,
+    )
+    canEnterBattle: bool = False
+    battleCandidate: Optional[ExtractedProblemInput] = None
+
+
+class SolveMathImageResponse(BaseModel):
+    problems: list[SolvedMathProblemItem] = Field(default_factory=list)
+    privacyNotice: str = "原图仅在内存中用于本次识别后立即丢弃，未在服务器落盘保存。"
+    modelUsed: str = ""
+
+
 class ComputedStandardAnswer(BaseModel):
     problemType: ProblemType
     exprSympy: str

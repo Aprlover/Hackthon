@@ -20,7 +20,7 @@ export function WorldSwitcherModal({ activeWorldId, isDark, onSelectWorld, onClo
       onClose={onClose}
       zIndexClass="z-[75]"
       staggerMs={28}
-      panelClassName="realm-dialog realm-switch realm-body obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/28 overflow-hidden shadow-[0_28px_80px_rgba(0,0,0,0.82)] max-h-[86dvh] flex flex-col"
+      panelClassName="realm-dialog realm-switch realm-body obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/28 overflow-hidden shadow-[0_28px_80px_rgba(0,0,0,0.82)] max-h-[calc(var(--vh,1vh)*86)] flex flex-col"
     >
       {(requestClose) => (
         <>
@@ -182,7 +182,7 @@ export function DomainNodeDetailModal({
       onClose={onClose}
       zIndexClass="z-[78]"
       staggerMs={46}
-      panelClassName="realm-dialog obsidian-glass w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] max-h-[92dvh] overflow-y-auto shadow-[0_30px_90px_rgba(0,0,0,0.88)] border border-[#e6c36a]/30"
+      panelClassName="realm-dialog obsidian-glass w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] max-h-[calc(var(--vh,1vh)*92)] overflow-y-auto shadow-[0_30px_90px_rgba(0,0,0,0.88)] border border-[#e6c36a]/30"
     >
       {(requestClose) => (
         <div className="relative">

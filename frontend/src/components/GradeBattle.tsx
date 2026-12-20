@@ -70,7 +70,7 @@ export function GradeBattle({grade,topic,mode,onWin,onExit}: Props) {
           <h2 className="font-display flex-1">{title}</h2>
           <span className="text-sm text-cyan-200">{mode === 'challenge' ? '♥ ' + (3-mistakes) : '练习'} · {Math.min(deck.length,round+1)}/{deck.length}</span>
         </header>
-        <div className="h-[43dvh] min-h-[230px]">
+        <div className="h-[calc(var(--vh,1vh)*43)] min-h-[230px]">
           <AxiomBoard3D fillHeight currentIndex={round} totalProblems={deck.length} mode={mode}
             problemRoles={['knight','rook','king']} activePieceRole={['knight','rook','king'][round] || 'king'}
             activePieceName={topic} animationEvent={event} eventNonce={nonce} speedMode="2x"

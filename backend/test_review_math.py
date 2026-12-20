@@ -108,6 +108,80 @@ class ReviewTests(TestCase):
             self.assertEqual(picked, base)
             self.assertIsNone(coach)
 
+    def test_solve_math_image_all_types_and_hybrid_sympy(self):
+        import json
+        from fastapi.testclient import TestClient
+        from backend import main as backend_main
+
+        mock_vlm_payload = {
+            "problems": [
+                {
+                    "id": "p-proof",
+                    "category": "证明题 · 不等式",
+                    "stem": "证明当 x > 0 时 ln(1+x) > x/(1+x)",
+                    "stemLatex": "$\\ln(1+x) > \\frac{x}{1+x}$",
+                    "keyConcept": "拉格朗日中值定理",
+                    "steps": [
+                        {"stepTitle": "应用拉格朗日中值定理", "reasoning": "存在 ξ ∈ (0, x)", "formulaLatex": "$$\\frac{x}{1+\\xi} > \\frac{x}{1+x}$$"}
+                    ],
+                    "finalAnswer": "命题得证",
+                    "finalAnswerLatex": "",
+                    "pitfallWarning": "注意 x > 0 保证严格不等",
+                    "sympyCheck": None,
+                },
+                {
+                    "id": "p-calc",
+                    "category": "微积分 · 导数",
+                    "stem": "求 y = sin(x^2) 的导数",
+                    "stemLatex": "y = \\sin(x^2)",
+                    "keyConcept": "链式法则",
+                    "steps": [
+                        {"stepTitle": "链式求导", "reasoning": "外层求导乘以内层导数 2x", "formulaLatex": "y' = 2x\\cos(x^2)"}
+                    ],
+                    "finalAnswer": "故意写错的AI答案 cos(x^2)",
+                    "finalAnswerLatex": "\\cos(x^2)",
+                    "pitfallWarning": "别漏乘内层导数 2x",
+                    "sympyCheck": {
+                        "problemType": "derivative",
+                        "exprSympy": "sin(x**2)",
+                        "variable": "x",
+                        "lowerBound": None,
+                        "upperBound": None,
+                    },
+                },
+            ]
+        }
+
+        client = TestClient(backend_main.app)
+        # 1) Must reject unconfirmed privacy mask
+        bad_resp = client.post(
+            "/api/vision/solve-math-image",
+            json={"imageBase64": "data:image/jpeg;base64," + "A" * 40, "privacyMaskedConfirmed": False},
+        )
+        self.assertEqual(bad_resp.status_code, 400)
+
+        # 2) Hybrid solve: proof stays AI-marked with stripped LaTeX delimiters; calculus gets SymPy-verified truth!
+        with patch.object(vision_service, "VISION_API_KEY", "test-key"), patch.object(
+            vision_service, "_call_chat_completion", return_value=json.dumps(mock_vlm_payload, ensure_ascii=False)
+        ):
+            ok_resp = client.post(
+                "/api/vision/solve-math-image",
+                json={"imageBase64": "data:image/jpeg;base64," + "A" * 40, "privacyMaskedConfirmed": True},
+            )
+            self.assertEqual(ok_resp.status_code, 200, ok_resp.text)
+            body = ok_resp.json()
+            self.assertEqual(len(body["problems"]), 2)
+            proof, calc = body["problems"]
+            self.assertFalse(proof["sympyVerified"])
+            self.assertFalse(proof["canEnterBattle"])
+            self.assertFalse(proof["stemLatex"].startswith("$"))
+            self.assertFalse(proof["steps"][0]["formulaLatex"].startswith("$"))
+            # Calculus item MUST override wrong AI answer with SymPy verified true derivative!
+            self.assertTrue(calc["sympyVerified"])
+            self.assertTrue(calc["canEnterBattle"])
+            self.assertIsNotNone(calc["battleCandidate"])
+            self.assertIn("2*x*cos(x**2)", calc["finalAnswer"].replace(" ", ""))
+
 
 if __name__ == "__main__":
     main()

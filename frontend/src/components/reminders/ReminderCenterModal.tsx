@@ -107,7 +107,7 @@ export function ReminderCenterModal({
       onClose={onClose}
       zIndexClass="z-[96]"
       staggerMs={38}
-      panelClassName="w-full md:max-w-lg max-h-[90dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--border-strong)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
+      panelClassName="w-full md:max-w-lg max-h-[calc(var(--vh,1vh)*90)] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--border-strong)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
     >
       {(requestClose) => (
         <>

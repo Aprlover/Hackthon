@@ -1476,6 +1476,70 @@ await runTest('掌握度证据引擎：区分独立答对与订正/借力、三�
     'TeacherDashboardModal must honestly label demo class as synthetic data')
 })
 
+await runTest('全题型拍题精讲弹窗：Anime.js 分步动效、KaTeX 渲染、混合 SymPy 验算与三模式接入', () => {
+  const modalSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/PhotoMathSolutionModal.tsx'), 'utf8')
+  assert.ok(modalSrc.includes('AnimatedModal') && modalSrc.includes('animateSolutionChoreography') && modalSrc.includes('animateSingleStepReveal'),
+    'PhotoMathSolutionModal must use AnimatedModal and Anime.js v5 choreography helpers')
+  assert.ok(modalSrc.includes('data-anime-crest') && modalSrc.includes('data-anime-draw') && modalSrc.includes('data-solution-step') && modalSrc.includes('data-solution-seal'),
+    'PhotoMathSolutionModal must annotate crest, SVG astrolabe, step cards, and answer seal for Anime.js')
+  assert.ok(modalSrc.includes('SymPy 终值已验算') && modalSrc.includes('AI 分步精讲 · 须核验'),
+    'PhotoMathSolutionModal must distinguish SymPy-verified answers from AI-only solutions honestly')
+  assert.ok(modalSrc.includes('逐步推演') && modalSrc.includes('全部展开') && modalSrc.includes('<MathLatex'),
+    'PhotoMathSolutionModal must provide guided step-by-step toggle and KaTeX formula rendering')
+  assert.ok(modalSrc.includes('证明题') && modalSrc.includes('常微分方程') && modalSrc.includes('线性代数') && modalSrc.includes('微积分'),
+    'DEMO_ALL_MATH_SOLUTIONS must demonstrate proof, ODE, linear algebra, and calculus')
+
+  const motionSrc = fs.readFileSync(path.join(SRC_ROOT, 'utils/animeMotion.ts'), 'utf8')
+  assert.ok(motionSrc.includes('export function animateSolutionChoreography') && motionSrc.includes('export function animateSingleStepReveal'),
+    'animeMotion.ts must export solution modal choreography helpers')
+
+  const hwSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/HomeworkUploadModal.tsx'), 'utf8')
+  assert.ok(hwSrc.includes("api.solveMathImage(") && hwSrc.includes('<PhotoMathSolutionModal') && hwSrc.includes('全题型精讲'),
+    'HomeworkUploadModal must wire solveMathImage API and PhotoMathSolutionModal')
+  assert.ok(hwSrc.includes('openUnsupportedInSolutionModal') && hwSrc.includes('打开精讲弹窗'),
+    'HomeworkUploadModal must bridge unsupported homework items into PhotoMathSolutionModal')
+})
+
+await runTest('全机型 Android WebView 视口与立绘适配守卫：禁止裸 dvh 单位与无上限立绘缩放', () => {
+  // 1) index.html & index.css must define universal --vh fallback for Chromium < 108 WebViews
+  const htmlSrc = fs.readFileSync(path.join(FRONTEND_ROOT, 'index.html'), 'utf8')
+  assert.ok(htmlSrc.includes("'--vh'") && htmlSrc.includes("CSS.supports('height', '100dvh')"),
+    'index.html must sync --vh on older Android WebViews lacking dvh')
+  const cssSrc = fs.readFileSync(path.join(SRC_ROOT, 'index.css'), 'utf8')
+  assert.ok(cssSrc.includes('--vh: 1vh;') && cssSrc.includes('@supports (height: 100dvh)') && cssSrc.includes('height: calc(var(--vh, 1vh) * 100);'),
+    'index.css must provide 1vh fallback and @supports (height: 100dvh) upgrade')
+
+  // 2) Scan ALL .ts/.tsx/.css files in frontend/src for bare dvh/svh/lvh units outside @supports
+  const walk = (dir) => {
+    const out = []
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name)
+      if (ent.isDirectory()) out.push(...walk(full))
+      else if (/\.(tsx?|css)$/.test(ent.name)) out.push(full)
+    }
+    return out
+  }
+  const bareDvhHits = []
+  for (const file of walk(SRC_ROOT)) {
+    const rel = path.relative(SRC_ROOT, file)
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/)
+    lines.forEach((line, i) => {
+      if (/^\s*(\*|\/\/)/.test(line)) return
+      if (rel === 'index.css' && (line.includes('@supports (height: 100dvh)') || line.includes('--vh: 1dvh'))) return
+      if (/\d+(?:\.\d+)?[dsl]vh\b/.test(line)) {
+        bareDvhHits.push(`${rel}:${i + 1}: ${line.trim()}`)
+      }
+    })
+  }
+  assert.deepEqual(bareDvhHits, [], `Found bare dvh/svh/lvh units that break Android WebView < 108:\n${bareDvhHits.join('\n')}`)
+
+  // 3) GalgameNovelOverlay standing portraits must NEVER use max-w-none and must clamp max-h-full
+  const vnSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/GalgameNovelOverlay.tsx'), 'utf8')
+  assert.ok(!vnSrc.includes('max-w-none'), 'GalgameNovelOverlay portraits must NOT use max-w-none (causes 2K intrinsic zoom overflow)')
+  assert.ok(vnSrc.includes('max-h-full w-auto max-w-full object-contain object-bottom'),
+    'GalgameNovelOverlay portraits must clamp both max-h-full and max-w-full')
+})
+
 // Clean up tmp dir
 fs.rmSync(TMP_DIR, { recursive: true, force: true })
 

@@ -57,6 +57,8 @@ from .schemas import (
     RecognizeAnswerResponse,
     RevealAnswerRequest,
     SelectThemeRequest,
+    SolveMathImageRequest,
+    SolveMathImageResponse,
     StartBattleRequest,
     StoryGenerateRequest,
     StoryPack,
@@ -75,6 +77,7 @@ from .vision_service import (
     generate_mistake_diagnosis,
     generate_story_pack,
     recognize_answer_from_image,
+    solve_math_from_image,
 )
 
 # In-memory cache for pre-generated story-aware failure comics (keyed by battleId)
@@ -229,6 +232,18 @@ def api_extract_problems(req: ExtractImageRequest) -> ExtractImageResponse:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=422, detail="题目识别解析失败，请换一张清晰图片重试。") from exc
+
+
+@app.post("/api/vision/solve-math-image", response_model=SolveMathImageResponse)
+def api_solve_math_image(req: SolveMathImageRequest) -> SolveMathImageResponse:
+    if not req.privacyMaskedConfirmed:
+        raise HTTPException(status_code=400, detail="上传前请先裁剪并确认遮挡姓名与学号等个人信息。")
+    try:
+        return solve_math_from_image(req.imageBase64, req.problemHint)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="拍题精讲解析失败，请框选清晰单题后重试。") from exc
 
 
 @app.post("/api/vision/recognize-answer", response_model=RecognizeAnswerResponse)

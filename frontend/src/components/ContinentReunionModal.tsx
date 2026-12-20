@@ -78,7 +78,7 @@ export function ContinentReunionModal({
       zIndexClass="z-[98]"
       sheetOnMobile={false}
       staggerMs={40}
-      panelClassName="force-dark obsidian-glass w-full max-w-lg rounded-[24px] overflow-hidden shadow-2xl flex flex-col max-h-[90dvh] border border-[#e6c36a]/38"
+      panelClassName="force-dark obsidian-glass w-full max-w-lg rounded-[24px] overflow-hidden shadow-2xl flex flex-col max-h-[calc(var(--vh,1vh)*90)] border border-[#e6c36a]/38"
     >
       {(requestClose) => (
         <>

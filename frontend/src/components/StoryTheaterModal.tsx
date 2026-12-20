@@ -17,7 +17,7 @@ export function StoryTheaterModal({ open, onClose, onPlayFullSequence, onSelectE
       onClose={onClose}
       zIndexClass="z-[98]"
       staggerMs={42}
-      panelClassName="force-dark w-full max-w-lg rounded-t-[24px] md:rounded-[24px] bg-[#091220] border border-[#e6c36a]/35 text-slate-100 shadow-[0_32px_90px_rgba(0,0,0,0.88)] overflow-hidden flex flex-col max-h-[88dvh] safe-bottom"
+      panelClassName="force-dark w-full max-w-lg rounded-t-[24px] md:rounded-[24px] bg-[#091220] border border-[#e6c36a]/35 text-slate-100 shadow-[0_32px_90px_rgba(0,0,0,0.88)] overflow-hidden flex flex-col max-h-[calc(var(--vh,1vh)*88)] safe-bottom"
     >
       {(requestClose) => (
         <>

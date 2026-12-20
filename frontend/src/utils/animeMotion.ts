@@ -447,3 +447,119 @@ export function fadeOverlayIn(element: HTMLDivElement | null) {
     element.style.opacity = ''
   }
 }
+
+/**
+ * Orchestrates Anime.js v5 step-by-step choreography inside PhotoMathSolutionModal:
+ * 1) Problem folio glide-in (`[data-solution-folio]`)
+ * 2) Vertical timeline rail liquid draw (`[data-solution-rail]`)
+ * 3) Staggered spring entrance of derivation steps (`[data-solution-step]`)
+ * 4) Glowing Final Answer seal spring pop (`[data-solution-seal]`)
+ */
+export function animateSolutionChoreography(container: HTMLElement | null): () => void {
+  if (!container) return () => undefined
+  const reduced = prefersReducedMotion()
+  const folio = container.querySelector<HTMLElement>('[data-solution-folio]')
+  const rail = container.querySelector<HTMLElement>('[data-solution-rail]')
+  const steps = Array.from(container.querySelectorAll<HTMLElement>('[data-solution-step]'))
+  const seal = container.querySelector<HTMLElement>('[data-solution-seal]')
+
+  const resetAll = () => {
+    if (folio) { folio.style.opacity = ''; folio.style.transform = '' }
+    if (rail) { rail.style.transform = '' }
+    steps.forEach((s) => { s.style.opacity = ''; s.style.transform = '' })
+    if (seal) { seal.style.opacity = ''; seal.style.transform = '' }
+  }
+
+  if (reduced) {
+    resetAll()
+    return () => undefined
+  }
+
+  const handles: AnimHandle[] = []
+  const failsafe = window.setTimeout(resetAll, 1400)
+
+  if (folio) {
+    handles.push(
+      animate(folio, {
+        opacity: [0, 1],
+        translateY: [14, 0],
+        duration: 300,
+        ease: 'outCubic',
+        onComplete: () => { folio.style.transform = ''; folio.style.opacity = '' },
+      }),
+    )
+  }
+
+  if (rail) {
+    rail.style.transformOrigin = '50% 0%'
+    handles.push(
+      animate(rail, {
+        scaleY: [0, 1],
+        duration: 480,
+        delay: 70,
+        ease: 'outQuart',
+        onComplete: () => { rail.style.transform = '' },
+      }),
+    )
+  }
+
+  if (steps.length > 0) {
+    handles.push(
+      animate(steps, {
+        opacity: [0, 1],
+        translateY: [18, 0],
+        delay: stagger(68, { start: 85 }),
+        ease: spring({ bounce: 0.22, duration: 460 }),
+        onComplete: () => {
+          steps.forEach((s) => { s.style.transform = ''; s.style.opacity = '' })
+        },
+      }),
+    )
+  }
+
+  if (seal) {
+    const sealDelay = Math.min(460, 130 + steps.length * 62)
+    handles.push(
+      animate(seal, {
+        opacity: [0, 1],
+        scale: [0.95, 1],
+        translateY: [14, 0],
+        delay: sealDelay,
+        ease: spring({ bounce: 0.28, duration: 500 }),
+        onComplete: () => { seal.style.transform = ''; seal.style.opacity = '' },
+      }),
+    )
+  }
+
+  return () => {
+    window.clearTimeout(failsafe)
+    handles.forEach((h) => {
+      try { h.pause?.() } catch { /* ignore */ }
+    })
+    resetAll()
+  }
+}
+
+/**
+ * Spring-pops a newly revealed step card when the student taps "揭晓下一步" in guided mode.
+ */
+export function animateSingleStepReveal(el: HTMLElement | null): () => void {
+  if (!el || prefersReducedMotion()) return () => undefined
+  const anim = animate(el, {
+    opacity: [0, 1],
+    translateY: [20, 0],
+    scale: [0.97, 1],
+    ease: spring({ bounce: 0.26, duration: 440 }),
+    onComplete: () => {
+      el.style.transform = ''
+      el.style.opacity = ''
+    },
+  })
+  return () => {
+    try {
+      anim.pause()
+      el.style.transform = ''
+      el.style.opacity = ''
+    } catch { /* ignore */ }
+  }
+}

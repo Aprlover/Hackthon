@@ -30,7 +30,7 @@ export function MicroTextbookModal({
       onClose={onClose}
       zIndexClass="z-[85]"
       staggerMs={32}
-      panelClassName="w-full md:max-w-3xl max-h-[90dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--codex-line)] p-4 md:p-5 flex flex-col gap-3 overflow-hidden shadow-2xl safe-bottom"
+      panelClassName="w-full md:max-w-3xl max-h-[calc(var(--vh,1vh)*90)] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--codex-line)] p-4 md:p-5 flex flex-col gap-3 overflow-hidden shadow-2xl safe-bottom"
     >
       {(requestClose) => (
         <>

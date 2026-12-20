@@ -577,7 +577,7 @@ export function GameForgeModal({
       onClose={onClose}
       zIndexClass="z-[94]"
       staggerMs={35}
-      panelClassName="force-dark obsidian-glass w-full sm:max-w-2xl rounded-t-[24px] sm:rounded-[24px] flex flex-col max-h-[92dvh] overflow-hidden shadow-2xl border border-[#e6c36a]/28 safe-bottom"
+      panelClassName="force-dark obsidian-glass w-full sm:max-w-2xl rounded-t-[24px] sm:rounded-[24px] flex flex-col max-h-[calc(var(--vh,1vh)*92)] overflow-hidden shadow-2xl border border-[#e6c36a]/28 safe-bottom"
     >
       {(requestClose) => (
         <>

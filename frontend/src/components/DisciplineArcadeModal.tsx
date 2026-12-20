@@ -55,7 +55,7 @@ export function DisciplineArcadeModal({ worldId, onClose, onCompleted, onSwitchT
       onClose={onClose}
       zIndexClass="z-[94]"
       staggerMs={35}
-      panelClassName="force-dark w-full md:max-w-xl max-h-[94dvh] rounded-t-[24px] md:rounded-[24px] bg-[#09111f] text-slate-100 border border-[#e6c36a]/28 flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.85)] safe-bottom"
+      panelClassName="force-dark w-full md:max-w-xl max-h-[calc(var(--vh,1vh)*94)] rounded-t-[24px] md:rounded-[24px] bg-[#09111f] text-slate-100 border border-[#e6c36a]/28 flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.85)] safe-bottom"
     >
       {(requestClose) => (
         <>

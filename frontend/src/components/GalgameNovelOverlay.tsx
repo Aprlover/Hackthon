@@ -285,7 +285,7 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
       className="fixed inset-0 z-[102] bg-[#080d16] text-slate-100 overflow-hidden select-none"
     >
       <style>{`
-        @keyframes vnMistRain { 0% { transform: translate3d(12px,-36px,0) rotate(10deg); opacity: 0; } 25% { opacity: 0.42; } 100% { transform: translate3d(-28px,100dvh,0) rotate(10deg); opacity: 0; } }
+        @keyframes vnMistRain { 0% { transform: translate3d(12px,-36px,0) rotate(10deg); opacity: 0; } 25% { opacity: 0.42; } 100% { transform: translate3d(-28px,100vh,0) rotate(10deg); opacity: 0; } }
         @keyframes vnBokehDrift { 0% { transform: translate3d(0,22px,0) scale(0.88); opacity: 0; } 35% { opacity: 0.48; } 75% { opacity: 0.35; } 100% { transform: translate3d(20px,-75px,0) scale(1.18); opacity: 0; } }
         @keyframes vnBgBreathe { 0%,100% { transform: scale(1.03); } 50% { transform: scale(1.08); } }
         @keyframes vnLightSweep { 0%,100% { opacity: 0.32; transform: translateX(-3%) rotate(-18deg); } 50% { opacity: 0.54; transform: translateX(3%) rotate(-16deg); } }
@@ -446,7 +446,7 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
 
           {centerSprite && (
             <div
-              className={`absolute bottom-[-36px] left-1/2 -translate-x-1/2 h-[64dvh] max-h-[540px] flex items-end justify-center transition-all duration-500 ${
+              className={`absolute bottom-[-24px] left-1/2 -translate-x-1/2 h-[calc(var(--vh,1vh)*60)] max-h-[520px] max-w-[92vw] flex items-end justify-center transition-all duration-500 ${
                 activeSide === 'center' ? 'opacity-100 scale-[1.03] z-20' : 'opacity-82 scale-95 z-10'
               }`}
             >
@@ -454,17 +454,17 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
                 src={VN_SPRITE_SRC[centerSprite]}
                 alt={activeSpeakerName}
                 style={getPortraitLightStyle(activeSide === 'center', activeSide === 'none')}
-                className="h-full w-auto max-w-none object-contain transition-all duration-500"
+                className="h-full max-h-full w-auto max-w-full object-contain object-bottom transition-all duration-500"
               />
             </div>
           )}
 
           {!centerSprite && leftSprite && (
             <div
-              className={`absolute bottom-[-24px] transition-all duration-500 flex items-end ${
+              className={`absolute bottom-[-20px] transition-all duration-500 flex items-end ${
                 rightSprite
-                  ? 'left-[-14%] md:left-[2%] h-[46dvh] md:h-[58dvh] max-h-[410px] md:max-h-[500px]'
-                  : 'left-1/2 -translate-x-1/2 h-[62dvh] max-h-[530px]'
+                  ? 'left-[-6%] md:left-[2%] h-[calc(var(--vh,1vh)*48)] md:h-[calc(var(--vh,1vh)*58)] max-h-[420px] md:max-h-[500px] max-w-[66vw] md:max-w-[48%]'
+                  : 'left-1/2 -translate-x-1/2 h-[calc(var(--vh,1vh)*60)] max-h-[520px] max-w-[92vw]'
               } ${
                 activeSide === 'left'
                   ? 'opacity-100 scale-[1.04] -translate-y-1 z-20'
@@ -477,17 +477,17 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
                 src={VN_SPRITE_SRC[leftSprite]}
                 alt="左侧角色立绘"
                 style={getPortraitLightStyle(activeSide === 'left', activeSide === 'none')}
-                className="h-full w-auto max-w-none object-contain transition-all duration-500"
+                className="h-full max-h-full w-auto max-w-full object-contain object-bottom transition-all duration-500"
               />
             </div>
           )}
 
           {!centerSprite && rightSprite && (
             <div
-              className={`absolute bottom-[-24px] transition-all duration-500 flex items-end ${
+              className={`absolute bottom-[-20px] transition-all duration-500 flex items-end ${
                 leftSprite
-                  ? 'right-[-14%] md:right-[2%] h-[46dvh] md:h-[58dvh] max-h-[410px] md:max-h-[500px]'
-                  : 'left-1/2 -translate-x-1/2 h-[62dvh] max-h-[530px]'
+                  ? 'right-[-6%] md:right-[2%] h-[calc(var(--vh,1vh)*48)] md:h-[calc(var(--vh,1vh)*58)] max-h-[420px] md:max-h-[500px] max-w-[66vw] md:max-w-[48%]'
+                  : 'left-1/2 -translate-x-1/2 h-[calc(var(--vh,1vh)*60)] max-h-[520px] max-w-[92vw]'
               } ${
                 activeSide === 'right'
                   ? 'opacity-100 scale-[1.04] -translate-y-1 z-20'
@@ -500,7 +500,7 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
                 src={VN_SPRITE_SRC[rightSprite]}
                 alt="右侧角色立绘"
                 style={getPortraitLightStyle(activeSide === 'right', activeSide === 'none')}
-                className="h-full w-auto max-w-none object-contain transition-all duration-500"
+                className="h-full max-h-full w-auto max-w-full object-contain object-bottom transition-all duration-500"
               />
             </div>
           )}
@@ -689,7 +689,7 @@ export function GalgameNovelOverlay({ scene, onComplete }: Props) {
       {/* Dialogue History Log Modal */}
       {showLog && (
         <AnimatedModal onClose={() => setShowLog(false)} zIndexClass="z-[115]" sheetOnMobile={false}
-          panelClassName="force-dark w-full max-w-lg max-h-[78dvh] rounded-[20px] bg-[#0b101d] border border-[#f3d485]/30 shadow-2xl flex flex-col overflow-hidden">
+          panelClassName="force-dark w-full max-w-lg max-h-[calc(var(--vh,1vh)*78)] rounded-[20px] bg-[#0b101d] border border-[#f3d485]/30 shadow-2xl flex flex-col overflow-hidden">
           {(requestClose) => (
             <>
             <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">

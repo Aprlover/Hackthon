@@ -286,7 +286,7 @@ export function CinemaAnimationOverlay({ film, onComplete, onSkip }: Props) {
       <div
         className={`film-layout z-10 flex flex-col justify-between transition-all duration-300 ${
           landscapeMode
-            ? 'film-turned absolute top-1/2 left-1/2 w-[100dvh] h-[100vw] -translate-x-1/2 -translate-y-1/2 rotate-90 p-3'
+            ? 'film-turned absolute top-1/2 left-1/2 w-[calc(var(--vh,1vh)*100)] h-[100vw] -translate-x-1/2 -translate-y-1/2 rotate-90 p-3'
             : 'relative w-full h-full max-w-2xl mx-auto px-3.5 pt-3.5 pb-4 safe-top safe-bottom'
         }`}
       >

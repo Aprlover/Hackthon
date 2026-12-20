@@ -46,7 +46,7 @@ export function ComplianceAboutModal({ onClose }: Props) {
       onClose={onClose}
       zIndexClass="z-[95]"
       staggerMs={38}
-      panelClassName="w-full md:max-w-xl max-h-[88dvh] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--border-strong)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
+      panelClassName="w-full md:max-w-xl max-h-[calc(var(--vh,1vh)*88)] ui-surface rounded-t-[24px] md:rounded-[24px] border border-[var(--border-strong)] flex flex-col overflow-hidden shadow-2xl safe-bottom"
     >
       {(requestClose) => (
         <>
