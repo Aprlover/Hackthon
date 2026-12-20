@@ -21,7 +21,7 @@ import {
   animateSolutionChoreography,
 } from '../utils/animeMotion'
 import { formatHumanMathText } from '../utils/mathFormat'
-import { saveArchivedNote } from '../utils/v5LearningStore'
+import { recordHomeworkStoryContribution, saveArchivedNote } from '../utils/v5LearningStore'
 import { AnimatedModal } from './AnimatedModal'
 import { MathLatex } from './MathLatex'
 
@@ -266,6 +266,11 @@ export function PhotoMathSolutionModal({
       suggestedProblems: problem.battleCandidate ? [problem.battleCandidate] : [],
       notice: problem.verificationNote,
     })
+    if (!isDemoSample && Object.keys(archivedIds).length === 0) {
+      const rawType = problem.battleCandidate?.problemType
+      const inferredTopic = rawType && rawType !== 'unsupported' ? rawType : 'derivative'
+      recordHomeworkStoryContribution([inferredTopic])
+    }
     setArchivedIds((prev) => ({ ...prev, [problem.id]: true }))
     onArchived?.()
   }

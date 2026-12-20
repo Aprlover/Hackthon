@@ -699,10 +699,15 @@ export function buildPostBattleRepairVNScene(
     }
   }
 
+  const isHomeworkChapter = record.sourceType === 'photo_homework' || Boolean(record.homeworkChapterNo)
+  const chapterLabel = isHomeworkChapter && record.homeworkChapterNo
+    ? `作业小章节 · 第 ${record.homeworkChapterNo} 节（修复度 ${Math.min(100, axiomPct)}%）`
+    : `实证修复推进 · ${Math.min(100, axiomPct)}%`
+
   return {
     id: `vn-epilogue-${record.battleId}`,
-    chapterLabel: `实证修复推进 · ${Math.min(100, axiomPct)}%`,
-    title: `${record.title} · 校准完成`,
+    chapterLabel,
+    title: isHomeworkChapter ? `作业小章节 · ${record.title}` : `${record.title} · 校准完成`,
     defaultBg: 'axiom_tower',
     defaultAtmosphere: 'tower',
     ctaLabel: '返回大陆 · 推进下一幕',
@@ -711,7 +716,9 @@ export function buildPostBattleRepairVNScene(
         speakerRole: 'xi',
         speakerName: '汐',
         speakerTitle: '秩序校准师',
-        text: `刚刚亲手求证的 ${record.totalProblems} 道实证题（评级 ${starText}）已经写回真实日志！这段失控的齿轮重新稳稳咬合，假绿灯熄灭了。`,
+        text: isHomeworkChapter
+          ? `你亲手完成的这份作业（共 ${record.totalProblems} 题，评级 ${starText}）已化作第 ${record.homeworkChapterNo || Math.max(1, clearedCount)} 节真实校录！失控的齿轮重新咬合，假绿灯熄灭了。`
+          : `刚刚亲手求证的 ${record.totalProblems} 道实证题（评级 ${starText}）已经写回真实日志！这段失控的齿轮重新稳稳咬合，假绿灯熄灭了。`,
         leftSprite: 'xi_warm',
         rightSprite: 'cenzhou_calm',
         activeSide: 'left',
@@ -720,7 +727,7 @@ export function buildPostBattleRepairVNScene(
         speakerRole: 'cenzhou',
         speakerName: '岑舟',
         speakerTitle: '方舟桥城 · 守桥师',
-        text: `干得漂亮，丫头。阿克西姆城邦的真实修复度已经推进到 ${axiomPct}%（已完成 ${clearedCount}/7 处核心设施）——一步一步来，别把整片大陆一个人扛太重。`,
+        text: `干得漂亮，丫头。阿克西姆城邦的真实修复度已经推进到 ${axiomPct}%（已完成 ${clearedCount}/7 处核心设施）——每做完一份作业就推进一步，别把整片大陆一个人扛太重。`,
         leftSprite: 'xi_warm',
         rightSprite: 'cenzhou_calm',
         activeSide: 'right',

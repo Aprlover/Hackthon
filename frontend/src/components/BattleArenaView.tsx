@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Compass,
+  Copy,
   Eye,
   EyeOff,
   Flame,
@@ -136,6 +137,15 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
   const [revealedInfo, setRevealedInfo] = useState<{ display: string; explanation: string; notice: string } | null>(null)
 
   const [settlement, setSettlement] = useState<SettlementData | null>(null)
+  const [battleMistakes, setBattleMistakes] = useState<Array<{
+    problemId: string
+    stem: string
+    pieceName: string
+    userAnswer?: string
+    reason: string
+    standardDisplay: string
+  }>>([])
+  const [copiedSummary, setCopiedSummary] = useState(false)
   const [showFinisher, setShowFinisher] = useState(false)
   const [showFailureComic, setShowFailureComic] = useState(false)
 
@@ -287,6 +297,19 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
     if (nextSettlement) {
       setSettlement(nextSettlement)
       const resolvedBattle = nextBattle || battle
+      let homeworkChapterNo: number | undefined
+      if (resolvedBattle.sourceType === 'photo_homework') {
+        const solvedTopics = resolvedBattle.problems
+          .filter((p) => p.status === 'solved')
+          .map((p) => p.problemType)
+        const topicsToRecord = solvedTopics.length > 0
+          ? solvedTopics
+          : resolvedBattle.problems.map((p) => p.problemType)
+        if (topicsToRecord.length > 0) {
+          const updatedStory = recordHomeworkStoryContribution(topicsToRecord)
+          homeworkChapterNo = updatedStory.homeworkChaptersCompleted
+        }
+      }
       saveBattleHistory({
         battleId: resolvedBattle.battleId,
         title: resolvedBattle.title,
@@ -296,15 +319,11 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
         endingType: nextSettlement.endingType,
         maxCombo: nextSettlement.maxCombo,
         totalProblems: resolvedBattle.totalProblems,
+        sourceType: resolvedBattle.sourceType,
+        homeworkChapterNo,
         isWorldBoss: initialBattle.isWorldBoss,
         taskCode: initialBattle.worldBossCode,
       })
-      if (resolvedBattle.sourceType === 'photo_homework') {
-        const solvedTopics = resolvedBattle.problems
-          .filter((p) => p.status === 'solved')
-          .map((p) => p.problemType)
-        if (solvedTopics.length > 0) recordHomeworkStoryContribution(solvedTopics)
-      }
       if (initialBattle.isWorldBoss) {
         recordWorldBossCleared(initialBattle.worldBossCode || resolvedBattle.title)
       }
@@ -380,6 +399,19 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
         setAnimEvent(res.animationEvent)
         setEventNonce((n) => n + 1)
       } else {
+        const reasonText = res.aiSuspectedMistake || res.ruleMistakeHint || res.feedbackDetail || '推导步骤或符号化简存在偏差'
+        const submittedText = answerInput.trim()
+        setBattleMistakes((prev) => [
+          ...prev,
+          {
+            problemId: currentProb.problemId,
+            stem: currentProb.stem,
+            pieceName: currentProb.pieceName,
+            userAnswer: submittedText || undefined,
+            reason: reasonText,
+            standardDisplay: currentProb.standardAnswer.standardDisplay,
+          },
+        ])
         const isNear = res.animationEvent?.combatOutcome === 'near_miss_blocked'
         setDialogueState({
           heroMood: isNear ? 'sweat' : 'angry',
@@ -450,6 +482,19 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
     helped.current.add(currentProb.problemId)
     const res = await api.revealAnswer(battle.battleId, currentProb.problemId)
     setRevealedInfo({ display: res.standardDisplay, explanation: res.explanation, notice: res.notice })
+    setBattleMistakes((prev) => {
+      if (prev.some((m) => m.problemId === currentProb.problemId)) return prev
+      return [
+        ...prev,
+        {
+          problemId: currentProb.problemId,
+          stem: currentProb.stem,
+          pieceName: currentProb.pieceName,
+          reason: '本题借助了完整解析提示，建议遮住步骤独立复推一遍',
+          standardDisplay: res.standardDisplay,
+        },
+      ]
+    })
     const fresh = await api.getBattle(battle.battleId)
     setBattle(fresh)
   }
@@ -1181,6 +1226,150 @@ export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
                   </button>
                 </div>
               </div>
+
+              {/* Dedicated Per-Battle Wrong-Answer Review Summary Card */}
+              {(() => {
+                const redMarkProblems = battle.problems.filter((p) => p.redMark || (p.wrongAttempts ?? 0) > 0)
+                const mistakeMap = new Map<string, {
+                  problemId: string
+                  stem: string
+                  pieceName: string
+                  userAnswers: string[]
+                  reasons: string[]
+                  standardDisplay: string
+                }>()
+                for (const m of battleMistakes) {
+                  const cur = mistakeMap.get(m.problemId)
+                  if (cur) {
+                    if (m.userAnswer && !cur.userAnswers.includes(m.userAnswer)) cur.userAnswers.push(m.userAnswer)
+                    if (m.reason && !cur.reasons.includes(m.reason)) cur.reasons.push(m.reason)
+                  } else {
+                    mistakeMap.set(m.problemId, {
+                      problemId: m.problemId,
+                      stem: m.stem,
+                      pieceName: m.pieceName,
+                      userAnswers: m.userAnswer ? [m.userAnswer] : [],
+                      reasons: m.reason ? [m.reason] : [],
+                      standardDisplay: m.standardDisplay,
+                    })
+                  }
+                }
+                for (const p of redMarkProblems) {
+                  if (!mistakeMap.has(p.problemId)) {
+                    mistakeMap.set(p.problemId, {
+                      problemId: p.problemId,
+                      stem: p.stem,
+                      pieceName: p.pieceName,
+                      userAnswers: [],
+                      reasons: ['本题曾出现失误、超时或查看解析，已自动记入错题红印'],
+                      standardDisplay: p.standardAnswer.standardDisplay,
+                    })
+                  }
+                }
+                const mistakeItems = Array.from(mistakeMap.values())
+                const weakTopics = Array.from(new Set(mistakeItems.map((m) => m.pieceName)))
+
+                const copyMistakeSummary = async () => {
+                  const lines: string[] = [
+                    `【知汐 · 本局错题复盘总结】${battle.title}`,
+                    mistakeItems.length === 0
+                      ? `本局共 ${battle.totalProblems} 题全部零失误一次通过！`
+                      : `本局共 ${battle.totalProblems} 题，定位到 ${mistakeItems.length} 道错题/红印题，重点薄弱模块：${weakTopics.join('、')}`,
+                    '',
+                    ...mistakeItems.map((item, idx) => [
+                      `${idx + 1}. [${item.pieceName}] ${formatHumanMathText(item.stem)}`,
+                      item.userAnswers.length > 0 ? `   你的作答：${item.userAnswers.join(' / ')}` : '',
+                      `   标准结论：${item.standardDisplay}`,
+                      `   错因定位：${item.reasons.join('；')}`,
+                    ].filter(Boolean).join('\n')),
+                  ]
+                  try {
+                    await navigator.clipboard.writeText(lines.join('\n'))
+                    setCopiedSummary(true)
+                    window.setTimeout(() => setCopiedSummary(false), 1800)
+                  } catch {
+                    // ignore clipboard errors
+                  }
+                }
+
+                if (mistakeItems.length === 0) {
+                  return (
+                    <div
+                      className="rounded-[14px] p-3.5 border flex items-center justify-between gap-2 text-xs"
+                      style={{ background: 'var(--semantic-ok-soft)', borderColor: 'rgba(21,128,61,0.28)' }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--semantic-ok)' }} />
+                        <span className="font-semibold ui-text-primary">
+                          零失误复盘总结：本局 {battle.totalProblems} 道题全部独立一次通过，无错题红印！
+                        </span>
+                      </div>
+                    </div>
+                  )
+                }
+
+                return (
+                  <section
+                    className="rounded-[14px] p-3.5 md:p-4 border space-y-3 text-xs"
+                    style={{ background: 'var(--semantic-err-soft)', borderColor: 'rgba(190,18,60,0.28)' }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: 'var(--semantic-err)' }} />
+                        <strong className="text-sm ui-text-primary">本局错题复盘总结</strong>
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[11px] font-bold"
+                          style={{ background: 'var(--bg-surface)', color: 'var(--semantic-err)' }}
+                        >
+                          共 {mistakeItems.length} 题需复盘
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={copyMistakeSummary}
+                        className="px-2.5 py-1 rounded-[8px] ui-surface-interactive ui-text-primary text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        {copiedSummary ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--semantic-ok)' }} /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedSummary ? '已复制总结' : '复制复盘总结'}</span>
+                      </button>
+                    </div>
+
+                    <p className="ui-text-secondary leading-relaxed">
+                      本次失误集中在 <strong className="ui-text-primary">{weakTopics.join('、')}</strong>。
+                      已逐题记录你的作答偏差与错因诊断，建议先核对以下要点，再用下方三题变式训练趁热巩固：
+                    </p>
+
+                    <div className="space-y-2">
+                      {mistakeItems.map((item, idx) => (
+                        <div key={item.problemId} className="rounded-[10px] p-2.5 md:p-3 ui-surface border border-[var(--border-subtle)] space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold ui-text-primary truncate">
+                              {idx + 1}. {formatHumanMathText(item.stem)}
+                            </span>
+                            <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
+                              {item.pieceName}
+                            </span>
+                          </div>
+                          {item.userAnswers.length > 0 && (
+                            <div className="text-[11px] ui-text-secondary">
+                              你的作答：<span className="font-mono" style={{ color: 'var(--semantic-err)' }}>{item.userAnswers.join(' / ')}</span>
+                            </div>
+                          )}
+                          <div className="text-[11px] ui-text-secondary flex flex-wrap items-center gap-1.5">
+                            <span>标准结论：</span>
+                            <span className="ui-text-primary font-semibold">
+                              <MathLatex latex={sympyToHumanLatex(item.standardDisplay)} />
+                            </span>
+                          </div>
+                          <div className="text-[11px] leading-relaxed ui-text-primary">
+                            <strong>错因定位：</strong>{item.reasons.join('；')}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )
+              })()}
 
               <MasteryPanel battle={battle} onStart={onPractice} />
 

@@ -105,6 +105,8 @@ export interface BattleHistoryRecord {
   endingType: EndingType
   maxCombo: number
   totalProblems: number
+  sourceType?: string
+  homeworkChapterNo?: number
   isWorldBoss?: boolean
   taskCode?: string
   createdAt: string
@@ -133,6 +135,8 @@ export interface StoryProgressState {
   prologueSeen?: boolean
   /** Battle IDs whose post-victory Galgame repair epilogue has already played */
   seenEpilogueBattleIds?: string[]
+  /** Cumulative count of user-completed homework mini-chapters (each homework = +1 mini-chapter) */
+  homeworkChaptersCompleted?: number
 }
 
 function readJson<T>(storage: Storage | undefined, key: string, fallback: T): T {
@@ -277,13 +281,37 @@ export function markActSeen(topic: ProblemType): StoryProgressState {
   return cur
 }
 
+const ORDERED_CAMPAIGN_TOPICS: ProblemType[] = [
+  'derivative',
+  'higher_derivative',
+  'extrema',
+  'inflection',
+  'definite_integral',
+  'indefinite_integral',
+  'limit',
+]
+
 export function recordHomeworkStoryContribution(topics: ProblemType[]): StoryProgressState {
   const cur = loadStoryProgress()
-  const bonus = { ...cur.homeworkActBonus }
-  topics.forEach((t) => {
+  const bonus: Partial<Record<ProblemType, number>> = { ...cur.homeworkActBonus }
+  const uniqueTopics = Array.from(new Set(topics))
+  let unlockedNewAct = false
+  uniqueTopics.forEach((t) => {
+    if (!(bonus[t] && (bonus[t] || 0) > 0)) unlockedNewAct = true
     bonus[t] = (bonus[t] || 0) + 1
   })
-  const next: StoryProgressState = { ...cur, homeworkActBonus: bonus }
+  // Guarantee every completed homework advances 1 mini-chapter on the 7-act map even on repeated topics
+  if (!unlockedNewAct) {
+    const nextLocked = ORDERED_CAMPAIGN_TOPICS.find((t) => !(bonus[t] && (bonus[t] || 0) > 0))
+    if (nextLocked) {
+      bonus[nextLocked] = (bonus[nextLocked] || 0) + 1
+    }
+  }
+  const next: StoryProgressState = {
+    ...cur,
+    homeworkActBonus: bonus,
+    homeworkChaptersCompleted: (cur.homeworkChaptersCompleted || 0) + 1,
+  }
   writeJson(getLocal(), KEY_STORY_STATE, next)
   return next
 }
