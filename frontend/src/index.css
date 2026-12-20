@@ -1155,7 +1155,7 @@ html.theme-light .force-dark .formula-stage,
 .problem-folio .katex-display { margin:0 auto; width:max-content; min-width:100%; }
 .problem-folio .katex-display > .katex { white-space:nowrap; }
 @media(max-width:767px) {
-  .atlas-plane { max-height: max(450px, calc(100% - 156px)); }
+  .atlas-plane { max-height: max(480px, calc(100% - 108px)); }
   .atlas-plane > .atlas-art { object-fit:fill; }
 }
 

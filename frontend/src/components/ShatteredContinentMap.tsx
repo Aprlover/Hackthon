@@ -73,8 +73,13 @@ export function ShatteredContinentMap({
 }: Props) {
   const stageRef = useRef<HTMLDivElement | null>(null)
 
-  // Pan & pinch-zoom transform state (initial slight upward shift so all 9 nations clear bottom drawer on 390x844)
-  const [view, setView] = useState({ scale: 1.0, tx: 0, ty: -22 })
+  const getBaseTy = (stage?: HTMLElement | null) => {
+    const width = stage?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 390)
+    return width < 768 ? -26 : 0
+  }
+
+  // Pan & pinch-zoom transform state (centered in the clear window between top HUD & bottom chapter card)
+  const [view, setView] = useState(() => ({ scale: 1.0, tx: 0, ty: getBaseTy(null) }))
   const [dragging, setDragging] = useState(false)
   const [showIntro, setShowIntro] = useState(() => {
     if (_codexIntroPlayed || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
@@ -98,7 +103,7 @@ export function ShatteredContinentMap({
     startX: 0,
     startY: 0,
     startTx: 0,
-    startTy: -22,
+    startTy: getBaseTy(null),
     startScale: 1,
     startDist: 1,
     moved: false,
@@ -129,13 +134,14 @@ export function ShatteredContinentMap({
     const plane = stage?.querySelector<HTMLElement>('.atlas-plane')
     const width = stage?.clientWidth || 390
     const height = stage?.clientHeight || 760
-    // The art is top aligned, with a centred transform origin. Reserve room for the HUD and drawer.
+    // The art is vertically centered inside the stage with a centered transform origin.
     const w = plane?.clientWidth || width
     const h = plane?.clientHeight || height
+    const baseTy = getBaseTy(stage)
     const xLimit = Math.max(0, (w * s - width) / 2)
-    const expansion = h * (s - 1) / 2
-    const top = Math.min(-22, height - (width < 768 ? 154 : 0) - h - expansion)
-    const bottom = Math.max(-22, expansion + 12)
+    const overflowY = Math.max(0, (h * s - height) / 2)
+    const top = Math.min(baseTy, baseTy - overflowY - (width < 768 ? 96 : 24))
+    const bottom = Math.max(baseTy, baseTy + overflowY + (width < 768 ? 56 : 24))
     const constrain = (value: number, min: number, max: number, stretch: number) => {
       const edge = Math.max(min, Math.min(max, value))
       const excess = value - edge
@@ -160,7 +166,7 @@ export function ShatteredContinentMap({
 
   const resetOverview = () => {
     setDragging(false)
-    setView({ scale: 1.0, tx: 0, ty: -22 })
+    setView({ scale: 1.0, tx: 0, ty: getBaseTy(stageRef.current) })
   }
 
   const focusNation = (domain: AxiomverseDomain) => {
@@ -171,9 +177,9 @@ export function ShatteredContinentMap({
     const targetScale = Math.max(view.scale, 1.24)
     // Shift smoothly so selected nation sits nicely in the upper-middle clear window above bottom drawer
     const dxPct = (50 - domain.continentPos.x) / 100
-    const dyPct = (44 - domain.continentPos.y) / 100
+    const dyPct = (46 - domain.continentPos.y) / 100
     setDragging(false)
-    setView(clampView(targetScale, dxPct * stageW * targetScale * 0.85, dyPct * stageH * targetScale * 0.72 - 14))
+    setView(clampView(targetScale, dxPct * stageW * targetScale * 0.85, dyPct * stageH * targetScale * 0.72 + getBaseTy(stageRef.current)))
   }
 
   const adjustZoom = (delta: number) => {
@@ -385,7 +391,7 @@ export function ShatteredContinentMap({
           All pins, rifts & uncharted frontiers live inside this exact 9:16 box
           so landmarks stay 100% pixel-locked at any screen aspect or zoom!
          ===================================================================== */}
-      <div className="absolute inset-0 flex items-start justify-center overflow-hidden">
+      <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
         <div
           className="atlas-plane relative w-full max-w-[490px] aspect-[9/16] shrink-0 origin-center will-change-transform"
           style={{
