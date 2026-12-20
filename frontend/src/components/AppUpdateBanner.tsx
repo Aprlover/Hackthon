@@ -111,10 +111,14 @@ export function AppUpdateBanner() {
     try {
       const outcome = await startInAppApkUpdate(result.remote, (ev) => {
         setProgress(ev)
+        const speedText = ev.speedBps && ev.speedBps > 0 ? ` · ${formatMB(ev.speedBps)}/s` : ''
+        const sourceText = ev.sourceHost ? ` [${ev.sourceHost}]` : ''
         if (ev.percent >= 0) {
-          setStatusMsg(`正在下载新版本 ${ev.percent}%（${formatMB(ev.downloadedBytes)} / ${formatMB(ev.totalBytes)}）`)
+          setStatusMsg(
+            `正在下载新版本 ${ev.percent}%（${formatMB(ev.downloadedBytes)} / ${formatMB(ev.totalBytes)}${speedText}）${sourceText}`,
+          )
         } else {
-          setStatusMsg(`正在下载新版本（已下载 ${formatMB(ev.downloadedBytes)}）`)
+          setStatusMsg(`正在下载新版本（已下载 ${formatMB(ev.downloadedBytes)}${speedText}）${sourceText}`)
         }
       })
 

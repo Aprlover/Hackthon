@@ -1291,6 +1291,24 @@ await runTest('Real-Device Polish Audit (6 Fixes): static print() caret, GameFor
   assert.ok(atlasSrc.includes('codex-book-cover') && atlasSrc.includes('rotateY(-132deg)') && atlasSrc.includes('createPortal(introNode'), 'Book intro must render full 3D hardcover page flip in portal')
 })
 
+await runTest('Fast APK Updater (Plan A): prioritizes self-hosted & domestic mirrors before GitHub direct, 64KB buffer & 6s failover', () => {
+  const updTs = fs.readFileSync(path.join(SRC_ROOT, 'utils/appUpdater.ts'), 'utf8')
+  const ghIdx = updTs.indexOf('fetchJsonWithTimeout<GithubReleasePayload>')
+  const mirrorIdx = updTs.indexOf('DOMESTIC_MIRROR_PREFIXES')
+  assert.ok(mirrorIdx > 0 && mirrorIdx < ghIdx, 'Domestic mirrors must be checked before direct GitHub Releases API')
+  assert.ok(updTs.includes('ghfast.top') && updTs.includes('gh-proxy.com'), 'Must include dual China-friendly GitHub mirrors')
+  assert.ok(updTs.includes('/apk/version.json'), 'Must support self-hosted /apk/version.json mirror when available')
+
+  const javaSrc = fs.readFileSync(
+    path.join(FRONTEND_ROOT, 'android/app/src/main/java/com/axiom/calculusgambit/AppUpdaterPlugin.java'),
+    'utf8',
+  )
+  assert.ok(javaSrc.includes('call.getArray("urls")'), 'AppUpdaterPlugin must consume ordered multi-mirror urls array')
+  assert.ok(javaSrc.includes('new byte[65536]') && javaSrc.includes('65536'), 'AppUpdaterPlugin must use 64KB buffered I/O')
+  assert.ok(javaSrc.includes('setConnectTimeout(6000)'), 'AppUpdaterPlugin must use 6s fast connect timeout')
+  assert.ok(javaSrc.includes('speedBps') && javaSrc.includes('sourceHost'), 'AppUpdaterPlugin must report speedBps and sourceHost')
+})
+
 // Clean up tmp dir
 fs.rmSync(TMP_DIR, { recursive: true, force: true })
 

@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import { getApiBaseUrl } from '../api'
 
 export interface InstalledAppVersion {
   versionCode: number
@@ -15,7 +16,9 @@ export interface RemoteAppRelease {
   notes: string
   apkUrl: string
   fallbackApkUrl: string
-  source: 'github-api' | 'mirror-json'
+  /** Ordered multi-mirror download candidates (fastest domestic sources first, GitHub direct last) */
+  candidateUrls: string[]
+  source: 'self-hosted' | 'mirror-json' | 'github-api'
 }
 
 export interface UpdateCheckResult {
@@ -29,6 +32,10 @@ export interface DownloadProgressEvent {
   percent: number
   downloadedBytes: number
   totalBytes: number
+  /** Active download source host (e.g. ghfast.top) reported by native updater */
+  sourceHost?: string
+  /** Instant or average download speed in bytes/sec (computed by frontend when absent) */
+  speedBps?: number
 }
 
 interface AppUpdaterPluginInterface {
@@ -38,6 +45,7 @@ interface AppUpdaterPluginInterface {
   downloadAndInstall(options: {
     url: string
     fallbackUrl?: string
+    urls?: string[]
   }): Promise<{ status: 'installing' | 'needs_permission'; message?: string; path?: string }>
   addListener(
     eventName: 'downloadProgress',
@@ -53,7 +61,42 @@ const RELEASE_TAG = 'latest-apk'
 const DIRECT_APK_DEFAULT = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/${RELEASE_TAG}/calculus-gambit-android.apk`
 const DIRECT_JSON_DEFAULT = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/${RELEASE_TAG}/version.json`
 const GITHUB_API_RELEASE = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/tags/${RELEASE_TAG}`
-const MIRROR_PREFIX = 'https://gh-proxy.com/'
+const DOMESTIC_MIRROR_PREFIXES = ['https://ghfast.top/', 'https://gh-proxy.com/']
+
+/**
+ * Build an ordered, deduplicated list of APK download URLs:
+ * 1. Self-hosted cloud server URL (when manifest came from self-hosted /apk/version.json)
+ * 2. Fast mainland-China GitHub Release mirrors (ghfast.top, gh-proxy.com)
+ * 3. Direct GitHub Releases URL as final fallback
+ */
+export function buildApkCandidateUrls(directOrPrimaryUrl: string, selfHostedUrl?: string): string[] {
+  const cleanDirect = (directOrPrimaryUrl || DIRECT_APK_DEFAULT).trim()
+  const isGithubUrl = /^https:\/\/github\.com\//i.test(cleanDirect)
+  const urls: string[] = []
+  const pushUnique = (u?: string) => {
+    const clean = (u || '').trim()
+    if (clean && /^https?:\/\//i.test(clean) && !urls.includes(clean)) {
+      urls.push(clean)
+    }
+  }
+
+  if (selfHostedUrl) {
+    pushUnique(selfHostedUrl)
+  }
+  if (isGithubUrl) {
+    for (const prefix of DOMESTIC_MIRROR_PREFIXES) {
+      pushUnique(`${prefix}${cleanDirect}`)
+    }
+    pushUnique(cleanDirect)
+  } else {
+    pushUnique(cleanDirect)
+    for (const prefix of DOMESTIC_MIRROR_PREFIXES) {
+      pushUnique(`${prefix}${DIRECT_APK_DEFAULT}`)
+    }
+    pushUnique(DIRECT_APK_DEFAULT)
+  }
+  return urls
+}
 
 const BUILD_ENV = (import.meta as unknown as { env?: Record<string, string> }).env || {}
 
@@ -154,50 +197,86 @@ function parseManifestFromGithubRelease(rel: GithubReleasePayload): RemoteAppRel
   }
 
   if (!parsed.versionCode) return null
+  const directUrl = parsed.apkUrl || apkUrl
+  const candidateUrls = buildApkCandidateUrls(directUrl)
   return {
     versionCode: Number(parsed.versionCode),
     versionName: parsed.versionName || `5.2.${parsed.versionCode}`,
     buildCommit: parsed.buildCommit || '',
     publishedAt: parsed.publishedAt || rel.published_at || '',
     notes: parsed.notes || '包含最新 3D 星图、交互体验与问题修复',
-    apkUrl: parsed.apkUrl || apkUrl,
-    fallbackApkUrl: `${MIRROR_PREFIX}${parsed.apkUrl || apkUrl}`,
+    apkUrl: candidateUrls[0] || directUrl,
+    fallbackApkUrl: candidateUrls[1] || directUrl,
+    candidateUrls,
     source: 'github-api',
   }
 }
 
 async function fetchLatestReleaseManifest(): Promise<RemoteAppRelease | null> {
-  // 1. Direct GitHub Releases API (CORS-enabled, reliable globally)
+  // 1. Self-hosted cloud server mirror (fastest in mainland China if /apk/version.json is deployed)
+  const apiBase = getApiBaseUrl()
+  if (apiBase && /^https?:\/\//i.test(apiBase)) {
+    try {
+      const m = await fetchJsonWithTimeout<RawVersionManifest>(
+        `${apiBase}/apk/version.json?t=${Date.now()}`,
+        3500,
+      )
+      if (m.versionCode) {
+        const selfApkUrl = m.apkUrl && /^https?:\/\//i.test(m.apkUrl)
+          ? m.apkUrl
+          : `${apiBase}/apk/calculus-gambit-android.apk`
+        const candidateUrls = buildApkCandidateUrls(DIRECT_APK_DEFAULT, selfApkUrl)
+        return {
+          versionCode: Number(m.versionCode),
+          versionName: m.versionName || `5.2.${m.versionCode}`,
+          buildCommit: m.buildCommit || '',
+          publishedAt: m.publishedAt || '',
+          notes: m.notes || '包含最新 3D 星图、交互体验与问题修复',
+          apkUrl: candidateUrls[0] || selfApkUrl,
+          fallbackApkUrl: candidateUrls[1] || DIRECT_APK_DEFAULT,
+          candidateUrls,
+          source: 'self-hosted',
+        }
+      }
+    } catch {
+      // /apk/ not deployed on backend server yet -> fall through seamlessly to domestic mirrors
+    }
+  }
+
+  // 2. Domestic China-friendly GitHub Release mirrors (tried BEFORE direct GitHub!)
+  for (const prefix of DOMESTIC_MIRROR_PREFIXES) {
+    try {
+      const m = await fetchJsonWithTimeout<RawVersionManifest>(
+        `${prefix}${DIRECT_JSON_DEFAULT}?t=${Date.now()}`,
+        4500,
+      )
+      if (m.versionCode) {
+        const directUrl = m.apkUrl || DIRECT_APK_DEFAULT
+        const candidateUrls = buildApkCandidateUrls(directUrl)
+        return {
+          versionCode: Number(m.versionCode),
+          versionName: m.versionName || `5.2.${m.versionCode}`,
+          buildCommit: m.buildCommit || '',
+          publishedAt: m.publishedAt || '',
+          notes: m.notes || '包含最新 3D 星图、交互体验与问题修复',
+          apkUrl: candidateUrls[0] || `${prefix}${directUrl}`,
+          fallbackApkUrl: candidateUrls[1] || directUrl,
+          candidateUrls,
+          source: 'mirror-json',
+        }
+      }
+    } catch {
+      // Try next mirror
+    }
+  }
+
+  // 3. Direct GitHub Releases API as final fallback (works when user is on VPN/overseas)
   try {
-    const rel = await fetchJsonWithTimeout<GithubReleasePayload>(GITHUB_API_RELEASE, 5500)
+    const rel = await fetchJsonWithTimeout<GithubReleasePayload>(GITHUB_API_RELEASE, 5000)
     const parsed = parseManifestFromGithubRelease(rel)
     if (parsed) return parsed
   } catch {
-    // Fall through to China-friendly mirror proxy
-  }
-
-  // 2. Mirror fallback for China cellular networks where api.github.com may time out
-  try {
-    const m = await fetchJsonWithTimeout<RawVersionManifest>(
-      `${MIRROR_PREFIX}${DIRECT_JSON_DEFAULT}?t=${Date.now()}`,
-      6500,
-    )
-    if (m.versionCode) {
-      const directUrl = m.apkUrl || DIRECT_APK_DEFAULT
-      return {
-        versionCode: Number(m.versionCode),
-        versionName: m.versionName || `5.2.${m.versionCode}`,
-        buildCommit: m.buildCommit || '',
-        publishedAt: m.publishedAt || '',
-        notes: m.notes || '包含最新 3D 星图、交互体验与问题修复',
-        // Prefer mirror first when GitHub API was unreachable, with direct GitHub as fallback
-        apkUrl: `${MIRROR_PREFIX}${directUrl}`,
-        fallbackApkUrl: directUrl,
-        source: 'mirror-json',
-      }
-    }
-  } catch {
-    // Both sources unreachable
+    // All sources unreachable
   }
 
   return null
@@ -244,9 +323,14 @@ export async function startInAppApkUpdate(
     if (onProgress) {
       handle = await AppUpdaterNative.addListener('downloadProgress', onProgress)
     }
+    const candidateUrls =
+      remote.candidateUrls && remote.candidateUrls.length > 0
+        ? remote.candidateUrls
+        : buildApkCandidateUrls(remote.apkUrl)
     const res = await AppUpdaterNative.downloadAndInstall({
-      url: remote.apkUrl,
-      fallbackUrl: remote.fallbackApkUrl,
+      url: candidateUrls[0] || remote.apkUrl,
+      fallbackUrl: candidateUrls[1] || remote.fallbackApkUrl,
+      urls: candidateUrls,
     })
     return res
   } finally {

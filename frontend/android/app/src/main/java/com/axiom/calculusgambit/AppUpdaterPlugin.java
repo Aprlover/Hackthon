@@ -11,6 +11,7 @@ import android.provider.Settings;
 
 import androidx.core.content.FileProvider;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -24,6 +25,8 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -82,8 +85,31 @@ public class AppUpdaterPlugin extends Plugin {
     public void downloadAndInstall(PluginCall call) {
         final String primaryUrl = call.getString("url", "").trim();
         final String fallbackUrl = call.getString("fallbackUrl", "").trim();
+        final JSArray urlsArray = call.getArray("urls");
 
-        if (primaryUrl.isEmpty()) {
+        final List<String> candidates = new ArrayList<>();
+        if (urlsArray != null) {
+            for (int i = 0; i < urlsArray.length(); i++) {
+                try {
+                    String u = urlsArray.getString(i);
+                    if (u != null) {
+                        String trimmed = u.trim();
+                        if (!trimmed.isEmpty() && !candidates.contains(trimmed)) {
+                            candidates.add(trimmed);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        if (!primaryUrl.isEmpty() && !candidates.contains(primaryUrl)) {
+            candidates.add(primaryUrl);
+        }
+        if (!fallbackUrl.isEmpty() && !candidates.contains(fallbackUrl)) {
+            candidates.add(fallbackUrl);
+        }
+
+        if (candidates.isEmpty()) {
             call.reject("Missing APK download URL");
             return;
         }
@@ -127,9 +153,6 @@ public class AppUpdaterPlugin extends Plugin {
 
                 Exception lastErr = null;
                 boolean ok = false;
-                String[] candidates = fallbackUrl.isEmpty()
-                    ? new String[]{ primaryUrl }
-                    : new String[]{ primaryUrl, fallbackUrl };
 
                 for (String targetUrl : candidates) {
                     try {
@@ -177,9 +200,11 @@ public class AppUpdaterPlugin extends Plugin {
             URL url = new URL(currentUrl);
             conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(12000);
-            conn.setReadTimeout(25000);
-            conn.setRequestProperty("User-Agent", "CalculusGambit-Android-Updater/5.2");
+            // Faster failover so slow/blocked mirrors switch to the next candidate quickly
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(15000);
+            conn.setRequestProperty("User-Agent", "CalculusGambit-Android-Updater/5.3");
+            conn.setRequestProperty("Accept-Encoding", "identity");
             int code = conn.getResponseCode();
 
             if (code == HttpURLConnection.HTTP_MOVED_PERM
@@ -210,11 +235,17 @@ public class AppUpdaterPlugin extends Plugin {
         }
 
         long totalBytes = parseContentLength(conn);
-        try (InputStream in = new BufferedInputStream(conn.getInputStream());
+        String sourceHost = "";
+        try {
+            sourceHost = new URL(startUrl).getHost();
+        } catch (Exception ignored) {
+        }
+        try (InputStream in = new BufferedInputStream(conn.getInputStream(), 65536);
              FileOutputStream fos = new FileOutputStream(outFile)) {
-            byte[] buf = new byte[16384];
+            byte[] buf = new byte[65536];
             long downloaded = 0;
             long lastNotify = 0;
+            long startMs = System.currentTimeMillis();
             int read;
 
             while ((read = in.read(buf)) != -1) {
@@ -223,11 +254,15 @@ public class AppUpdaterPlugin extends Plugin {
                 long now = System.currentTimeMillis();
                 if (now - lastNotify >= 180) {
                     lastNotify = now;
-                    emitProgress(downloaded, totalBytes);
+                    long elapsedMs = Math.max(1L, now - startMs);
+                    long speedBps = (downloaded * 1000L) / elapsedMs;
+                    emitProgress(downloaded, totalBytes, sourceHost, speedBps);
                 }
             }
             fos.flush();
-            emitProgress(downloaded, totalBytes > 0 ? totalBytes : downloaded);
+            long elapsedMs = Math.max(1L, System.currentTimeMillis() - startMs);
+            long speedBps = (downloaded * 1000L) / elapsedMs;
+            emitProgress(downloaded, totalBytes > 0 ? totalBytes : downloaded, sourceHost, speedBps);
         } finally {
             conn.disconnect();
         }
@@ -244,12 +279,18 @@ public class AppUpdaterPlugin extends Plugin {
         return conn.getContentLength();
     }
 
-    private void emitProgress(long downloaded, long total) {
+    private void emitProgress(long downloaded, long total, String sourceHost, long speedBps) {
         int pct = total > 0 ? (int) Math.min(100, (downloaded * 100L) / total) : -1;
         JSObject data = new JSObject();
         data.put("percent", pct);
         data.put("downloadedBytes", downloaded);
         data.put("totalBytes", total);
+        if (sourceHost != null && !sourceHost.isEmpty()) {
+            data.put("sourceHost", sourceHost);
+        }
+        if (speedBps > 0) {
+            data.put("speedBps", speedBps);
+        }
         notifyListeners("downloadProgress", data);
     }
 
