@@ -1296,7 +1296,11 @@ await runTest('Fast APK Updater (Plan A): prioritizes self-hosted & domestic mir
   const ghIdx = updTs.indexOf('fetchJsonWithTimeout<GithubReleasePayload>')
   const mirrorIdx = updTs.indexOf('DOMESTIC_MIRROR_PREFIXES')
   assert.ok(mirrorIdx > 0 && mirrorIdx < ghIdx, 'Domestic mirrors must be checked before direct GitHub Releases API')
-  assert.ok(updTs.includes('ghfast.top') && updTs.includes('gh-proxy.com'), 'Must include dual China-friendly GitHub mirrors')
+  assert.ok(updTs.includes('gh-proxy.com') && updTs.includes('ghfast.top'), 'Must include dual China-friendly GitHub mirrors')
+  assert.ok(
+    updTs.indexOf('gh-proxy.com', mirrorIdx) < updTs.indexOf('ghfast.top', mirrorIdx),
+    'gh-proxy.com must be tried before ghfast.top in DOMESTIC_MIRROR_PREFIXES',
+  )
   assert.ok(updTs.includes('/apk/version.json'), 'Must support self-hosted /apk/version.json mirror when available')
 
   const javaSrc = fs.readFileSync(
