@@ -225,73 +225,77 @@ function parseManifestFromGithubRelease(rel: GithubReleasePayload): RemoteAppRel
 }
 
 async function fetchLatestReleaseManifest(): Promise<RemoteAppRelease | null> {
+  const stamp = Date.now()
+  const tasks: Array<Promise<RemoteAppRelease | null>> = []
+
   // 1. Self-hosted cloud server mirror (fastest in mainland China if /apk/version.json is deployed)
   const apiBase = getApiBaseUrl()
   if (apiBase && /^https?:\/\//i.test(apiBase)) {
-    try {
-      const m = await fetchJsonWithTimeout<RawVersionManifest>(
-        `${apiBase}/apk/version.json?t=${Date.now()}`,
-        3500,
-      )
-      if (m.versionCode) {
-        const selfApkUrl = m.apkUrl && /^https?:\/\//i.test(m.apkUrl)
-          ? m.apkUrl
-          : `${apiBase}/apk/calculus-gambit-android.apk`
-        const candidateUrls = buildApkCandidateUrls(DIRECT_APK_DEFAULT, selfApkUrl, Number(m.versionCode))
-        return {
-          versionCode: Number(m.versionCode),
-          versionName: m.versionName || `5.2.${m.versionCode}`,
-          buildCommit: m.buildCommit || '',
-          publishedAt: m.publishedAt || '',
-          notes: m.notes || '包含最新 3D 星图、交互体验与问题修复',
-          apkUrl: candidateUrls[0] || selfApkUrl,
-          fallbackApkUrl: candidateUrls[1] || DIRECT_APK_DEFAULT,
-          candidateUrls,
-          source: 'self-hosted',
-        }
-      }
-    } catch {
-      // /apk/ not deployed on backend server yet -> fall through seamlessly to domestic mirrors
-    }
+    tasks.push(
+      fetchJsonWithTimeout<RawVersionManifest>(`${apiBase}/apk/version.json?t=${stamp}`, 3500)
+        .then((m): RemoteAppRelease | null => {
+          if (!m.versionCode) return null
+          const selfApkUrl =
+            m.apkUrl && /^https?:\/\//i.test(m.apkUrl)
+              ? m.apkUrl
+              : `${apiBase}/apk/calculus-gambit-android.apk`
+          const candidateUrls = buildApkCandidateUrls(DIRECT_APK_DEFAULT, selfApkUrl, Number(m.versionCode))
+          return {
+            versionCode: Number(m.versionCode),
+            versionName: m.versionName || `5.2.${m.versionCode}`,
+            buildCommit: m.buildCommit || '',
+            publishedAt: m.publishedAt || '',
+            notes: m.notes || '包含最新 3D 星图、交互体验与问题修复',
+            apkUrl: candidateUrls[0] || selfApkUrl,
+            fallbackApkUrl: candidateUrls[1] || DIRECT_APK_DEFAULT,
+            candidateUrls,
+            source: 'self-hosted',
+          }
+        })
+        .catch(() => null),
+    )
   }
 
-  // 2. Domestic China-friendly GitHub Release mirrors (tried BEFORE direct GitHub!)
+  // 2. Domestic China-friendly GitHub Release mirrors (queried in parallel so one stale CDN cannot hide a newer build)
   for (const prefix of DOMESTIC_MIRROR_PREFIXES) {
-    try {
-      const m = await fetchJsonWithTimeout<RawVersionManifest>(
-        `${prefix}${DIRECT_JSON_DEFAULT}?t=${Date.now()}`,
-        4500,
-      )
-      if (m.versionCode) {
-        const directUrl = m.apkUrl || DIRECT_APK_DEFAULT
-        const candidateUrls = buildApkCandidateUrls(directUrl, undefined, Number(m.versionCode))
-        return {
-          versionCode: Number(m.versionCode),
-          versionName: m.versionName || `5.2.${m.versionCode}`,
-          buildCommit: m.buildCommit || '',
-          publishedAt: m.publishedAt || '',
-          notes: m.notes || '包含最新 3D 星图、交互体验与问题修复',
-          apkUrl: candidateUrls[0] || `${prefix}${directUrl}`,
-          fallbackApkUrl: candidateUrls[1] || directUrl,
-          candidateUrls,
-          source: 'mirror-json',
-        }
-      }
-    } catch {
-      // Try next mirror
+    tasks.push(
+      fetchJsonWithTimeout<RawVersionManifest>(`${prefix}${DIRECT_JSON_DEFAULT}?t=${stamp}`, 4500)
+        .then((m): RemoteAppRelease | null => {
+          if (!m.versionCode) return null
+          const directUrl = m.apkUrl || DIRECT_APK_DEFAULT
+          const candidateUrls = buildApkCandidateUrls(directUrl, undefined, Number(m.versionCode))
+          return {
+            versionCode: Number(m.versionCode),
+            versionName: m.versionName || `5.2.${m.versionCode}`,
+            buildCommit: m.buildCommit || '',
+            publishedAt: m.publishedAt || '',
+            notes: m.notes || '包含最新 3D 星图、交互体验与问题修复',
+            apkUrl: candidateUrls[0] || `${prefix}${directUrl}`,
+            fallbackApkUrl: candidateUrls[1] || directUrl,
+            candidateUrls,
+            source: 'mirror-json',
+          }
+        })
+        .catch(() => null),
+    )
+  }
+
+  // 3. Direct GitHub Releases API (uncached source of truth when reachable, e.g. VPN/overseas)
+  tasks.push(
+    fetchJsonWithTimeout<GithubReleasePayload>(`${GITHUB_API_RELEASE}?t=${stamp}`, 4500)
+      .then((rel) => parseManifestFromGithubRelease(rel))
+      .catch(() => null),
+  )
+
+  const settled = await Promise.all(tasks)
+  let best: RemoteAppRelease | null = null
+  for (const candidate of settled) {
+    if (!candidate) continue
+    if (!best || candidate.versionCode > best.versionCode) {
+      best = candidate
     }
   }
-
-  // 3. Direct GitHub Releases API as final fallback (works when user is on VPN/overseas)
-  try {
-    const rel = await fetchJsonWithTimeout<GithubReleasePayload>(GITHUB_API_RELEASE, 5000)
-    const parsed = parseManifestFromGithubRelease(rel)
-    if (parsed) return parsed
-  } catch {
-    // All sources unreachable
-  }
-
-  return null
+  return best
 }
 
 export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
