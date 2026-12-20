@@ -3,6 +3,9 @@ import { ORIGINAL_TEXTBOOK_CARDS } from '../data/v4DemoStore'
 import type { ProblemType, VerifyQueueItem, WrongNotebookItem } from '../types'
 import { formatHumanMathText } from './mathFormat'
 
+import { getMemoryRetention } from './reviewMemory'
+export { getMemoryRetention } from './reviewMemory'
+
 const TYPE_LABELS: Record<ProblemType, string> = {
   derivative: '一阶求导',
   higher_derivative: '高阶导数',
@@ -11,70 +14,6 @@ const TYPE_LABELS: Record<ProblemType, string> = {
   definite_integral: '定积分计算',
   indefinite_integral: '不定积分',
   limit: '极限计算',
-}
-
-export interface MemoryRetentionInfo {
-  retentionPct: number
-  elapsedDaysPlot: number
-  statusText: string
-  urgency: 'danger' | 'warn' | 'safe'
-}
-
-/**
- * Computes an intuitive Ebbinghaus memory retention percentage R(t) = 18 + 82 * e^(-t/S)
- * for direct visual display on the forgetting curve and mistake cards.
- */
-export function getMemoryRetention(item: WrongNotebookItem, indexFallback = 0): MemoryRetentionInfo {
-  const createdMs = Date.parse(item.createdAt)
-  let elapsedDays = 0
-  if (!Number.isNaN(createdMs)) {
-    elapsedDays = Math.max(0, (Date.now() - createdMs) / (1000 * 60 * 60 * 24))
-  }
-
-  // Spread newly-created same-day items cleanly across the 0–5 day decay curve so dots NEVER pile up
-  const spreadSlotsRed = [0.55, 1.35, 2.25, 3.25, 4.35, 5.4]
-  const spreadSlotsSafe = [1.4, 2.6, 3.8, 5.0, 6.0, 6.5]
-  const plotDays =
-    elapsedDays < 0.15
-      ? item.redMark
-        ? spreadSlotsRed[indexFallback % spreadSlotsRed.length]
-        : spreadSlotsSafe[indexFallback % spreadSlotsSafe.length]
-      : Math.min(6.8, elapsedDays)
-
-  const retentionPct = item.redMark
-    ? Math.round(18 + 82 * Math.exp(-plotDays / 2.2))
-    : Math.round(68 + 28 * Math.exp(-plotDays / 5.5))
-
-  if (!item.redMark) {
-    return {
-      retentionPct: Math.max(72, retentionPct),
-      elapsedDaysPlot: plotDays,
-      statusText: '已巩固记忆',
-      urgency: 'safe',
-    }
-  }
-  if (retentionPct < 60) {
-    return {
-      retentionPct,
-      elapsedDaysPlot: plotDays,
-      statusText: '濒临遗忘 · 需立即复盘',
-      urgency: 'danger',
-    }
-  }
-  if (retentionPct < 78) {
-    return {
-      retentionPct,
-      elapsedDaysPlot: plotDays,
-      statusText: '衰减中 · 建议今日巩固',
-      urgency: 'warn',
-    }
-  }
-  return {
-    retentionPct,
-    elapsedDaysPlot: plotDays,
-    statusText: '近期错题 · 24h 内巩固最佳',
-    urgency: 'safe',
-  }
 }
 
 export function exportStudyGuideMarkdown(

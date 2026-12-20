@@ -65,7 +65,7 @@ import type {
   WorldInfo,
   WrongNotebookItem,
 } from '../types'
-import { formatHumanMathText, sympyToHumanLatex } from '../utils/mathFormat'
+import { ReviewPrompt, ReviewModal } from './ReviewModal'
 import {
   exportStudyGuideMarkdown,
   getMemoryRetention,
@@ -122,7 +122,7 @@ import { DomainNodeDetailModal, WorldSwitcherModal } from './DomainModals'
 import { EbbinghausCurveCard } from './EbbinghausCurveCard'
 import { GalgameNovelOverlay } from './GalgameNovelOverlay'
 import { HomeworkUploadModal } from './HomeworkUploadModal'
-import { MathLatex } from './MathLatex'
+
 import { MicroTextbookContent } from './MicroTextbookContent'
 import { MotionCalculusLabModal } from './MotionCalculusLabModal'
 import { PrologueInvitationModal } from './PrologueInvitationModal'
@@ -264,6 +264,7 @@ export function WorldMapView({
   const [err, setErr] = useState<string | null>(null)
 
   // Library (mistakes + verify + interactive Ebbinghaus curve selection) state
+  const [reviewItem, setReviewItem] = useState<WrongNotebookItem | null>(null)
   const [selectedMistakeId, setSelectedMistakeId] = useState<string | null>(null)
   const [askingVerifyId, setAskingVerifyId] = useState<string | null>(null)
   const [verifyQuestionDraft, setVerifyQuestionDraft] = useState('')
@@ -1408,10 +1409,14 @@ export function WorldMapView({
                 <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3">
                   {!route && <MasteryPanel onStart={onStartBattle} />}
                   {/* Direct Visual Ebbinghaus Forgetting Curve (Zero Downloads!) */}
+                  {reviewItem && <ReviewModal key={reviewItem.entryId} item={reviewItem} close={() => setReviewItem(null)} refresh={onRefreshData} />}
                   <EbbinghausCurveCard
-                    items={wrongNotebook}
+                    items={visibleMistakes}
                     selectedEntryId={selectedMistakeId}
-                    onSelectEntry={setSelectedMistakeId}
+                    onSelectEntry={id => {
+                      setSelectedMistakeId(id)
+                      document.getElementById('mistake-' + id)?.scrollIntoView({block: 'center'})
+                    }}
                   />
 
                   {/* Mistake Filter + Study Guide Export Row (Stops endless 25+ cleared item scroll!) */}
@@ -1491,12 +1496,12 @@ export function WorldMapView({
                     </div>
                   ) : (
                     <div className="space-y-2.5 pb-1">
-                      {visibleMistakes.slice(0, 12).map((item, idx) => {
+                      {visibleMistakes.map((item, idx) => {
                         const mem = getMemoryRetention(item, idx)
                         const vStatus =
                           item.verificationStatus || (item.teacherVerified ? 'approved' : 'not_requested')
                         const isAsking = askingVerifyId === item.entryId
-                        const isHighlighted = selectedMistakeId === item.entryId
+                        const isHighlighted = selectedMistakeId === item.entryId || (idx === 0 && !visibleMistakes.some(q => q.entryId === selectedMistakeId))
                         const barColor =
                           mem.urgency === 'danger'
                             ? 'var(--semantic-err)'
@@ -1506,7 +1511,7 @@ export function WorldMapView({
                         return (
                           <div
                             key={item.entryId}
-                            onClick={() => setSelectedMistakeId(isHighlighted ? null : item.entryId)}
+                            id={'mistake-' + item.entryId}
                             className="p-3.5 rounded-[15px] ui-surface space-y-2 text-xs transition"
                             style={
                               isHighlighted
@@ -1553,7 +1558,7 @@ export function WorldMapView({
                                 )}
                               </div>
                               <span className="text-[11px] font-semibold tabular-nums" style={{ color: barColor }}>
-                                记忆度 {mem.retentionPct}%
+                                第 {idx + 1} 题 · 估计记忆度 {mem.retentionPct}%
                               </span>
                             </div>
 
@@ -1565,31 +1570,11 @@ export function WorldMapView({
                               />
                             </div>
 
-                            <div className="ui-text-primary font-semibold break-words leading-snug">
-                              {formatHumanMathText(item.stem)}
-                            </div>
-
-                            {/* Textbook-Grade KaTeX Answer Display (Recessed Formula Stage) */}
-                            <div className="px-3 py-2 rounded-[10px] formula-stage flex flex-wrap items-center gap-1.5 text-[11px] overflow-x-auto overflow-y-hidden no-scrollbar">
-                              <span className="text-[#e6c36a] font-semibold shrink-0">标准答案</span>
-                              <span className="ui-text-primary text-xs">
-                                <MathLatex latex={sympyToHumanLatex(item.standardDisplay)} />
-                              </span>
-                            </div>
-
-                            {(vStatus === 'approved' || vStatus === 'needs_revision') && item.teacherComment && (
-                              <div
-                                className="px-2.5 py-1.5 rounded-[8px] text-[11px] leading-relaxed"
-                                style={
-                                  vStatus === 'approved'
-                                    ? { background: 'var(--semantic-ok-soft)', color: 'var(--semantic-ok)' }
-                                    : { background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }
-                                }
-                              >
-                                <strong>{vStatus === 'approved' ? '教师核验批注：' : '教师修改建议：'}</strong>
-                                <span className="ui-text-primary">{item.teacherComment}</span>
-                              </div>
-                            )}
+                            <button type="button" className="block w-full ui-text-primary text-left"
+                              onClick={() => {setSelectedMistakeId(item.entryId); setReviewItem(item)}}>
+                              <ReviewPrompt item={item}/>
+                              <span className="block pt-2 font-semibold" style={{color:'var(--accent)'}}>重新作答 →</span>
+                            </button>
 
                             {isAsking && (
                               <div
@@ -1675,18 +1660,7 @@ export function WorldMapView({
                                   </button>
                                 )}
                               </div>
-                              {item.redMark && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    await api.clearRedMark(item.entryId)
-                                    onRefreshData()
-                                  }}
-                                  className="px-2.5 py-1 rounded-[7px] ui-elevated text-[11px] font-medium ui-text-primary cursor-pointer active:scale-95"
-                                >
-                                  标为已复盘
-                                </button>
-                              )}
+
                             </div>
                           </div>
                         )

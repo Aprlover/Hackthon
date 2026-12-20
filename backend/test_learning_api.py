@@ -69,6 +69,30 @@ def check_ai(client):
         assert response.status_code == 429
 
 
+def check_review(a, b):
+    question = dict(tempId="q1", problemType="definite_integral", stem="计算定积分",
+                    exprSympy="3*x**2+2*x", lowerBound="0", upperBound="2")
+    game = a.post("/api/battles/start", json={"problems": [question]}).json()
+    path = "/api/battles/" + game["battleId"]
+    pid = game["problems"][0]["problemId"]
+    wrong = dict(problemId=pid, studentAnswer="11")
+    assert not a.post(path + "/submit", json=wrong).json()["correct"]
+    before = a.get(path).json()
+    notebook = "/api/wrong-notebook"
+    entry, = a.get(notebook).json()
+    assert entry["reviewReady"] and r"\int_{0}^{2}" in entry["exprLatex"]
+    review = notebook + "/" + entry["entryId"] + "/clear?battleId=" + game["battleId"]
+    right = dict(problemId=pid, studentAnswer="12")
+    assert b.post(review, json=right).status_code == 404
+    assert a.post(review, json=dict(problemId=pid, studentAnswer="(")).status_code == 422
+    assert not a.post(review + "&assisted=true", json=right).json()["cleared"]
+    assert a.post(review, json=right).json()["cleared"]
+    assert not a.get(notebook).json()[0]["redMark"]
+    assert not a.post(review, json=wrong).json()["correct"]
+    assert a.get(notebook).json() == [entry]
+    assert a.get(path).json() == before
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as data, patch.dict(os.environ, {
         "GAMBIT_PUBLIC_DEMO": "1", "GAMBIT_SESSION_SECRET": "local-tests-only-session-value-012345",
@@ -87,6 +111,7 @@ if __name__ == "__main__":
                 assert preflight.headers["Access-Control-Allow-Credentials"] == "true"
                 assert a.post(path, json={}, headers=origin).status_code == 422
                 assert a.post(path, json={}, headers={"Origin": "https://other.invalid"}).status_code == 403
+            check_review(a, b)
             check_posts(a, b)
             check_ai(a)
     print("Learning API contracts passed")

@@ -274,6 +274,9 @@ export interface TimeoutResponse {
 export type VerificationStatus = 'not_requested' | 'pending' | 'approved' | 'needs_revision'
 
 export interface WrongNotebookItem {
+  reviewReady?: boolean
+  exprLatex?: string
+  standardLatex?: string
   entryId: string
   battleId: string
   problemType: ProblemType

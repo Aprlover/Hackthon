@@ -23,7 +23,7 @@ from .config import (
 from .database import (
     add_wrong_notebook_entry,
     clear_red_mark,
-    clear_red_mark_by_type,
+    record_review,
     get_profile,
     init_db,
     list_wrong_notebook,
@@ -591,8 +591,6 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
             battle.combo += 1
             battle.maxCombo = max(battle.maxCombo, battle.combo)
         record_problem_solved(prob.problemType)
-        if prob.repairStatus == "independently_repaired" and prob.timeoutCount == 0:
-            clear_red_mark_by_type(prob.problemType, battle.battleId)
 
         next_idx = battle.currentIndex + 1
         if next_idx < battle.totalProblems:
@@ -875,7 +873,24 @@ def api_wrong_notebook() -> list[dict[str, Any]]:
 
 
 @app.post("/api/wrong-notebook/{entry_id}/clear")
-def api_clear_red_mark(entry_id: str) -> dict[str, Any]:
+def api_clear_red_mark(entry_id: str, review: SubmitAnswerRequest | None = None,
+                       battleId: str = "", assisted: bool = False) -> dict[str, Any]:
+    # Grade against the stored question without reopening a finished classroom battle.
+    if review is not None:
+        battle, _ = load_battle(battleId)
+        prob = next((p for p in battle.problems if p.problemId == review.problemId
+                     and "wn-" + p.problemId == entry_id), None) if battle else None
+        if not prob:
+            raise HTTPException(404, "未找到原题")
+        try:
+            result = run_math("grade", problem=prob.model_dump(), answer=review.studentAnswer)
+        except ValueError:
+            raise HTTPException(422, "请检查公式和括号，本次未计入复盘")
+        passed = bool(result["correct"]) and not assisted
+        if not record_review(entry_id, battleId, passed):
+            raise HTTPException(404, "错题记录不存在")
+        return {"correct": result["correct"], "cleared": passed, "entryId": entry_id}
+
     ok = clear_red_mark(entry_id)
     if not ok:
         raise HTTPException(status_code=404, detail="错题记录不存在")

@@ -1579,6 +1579,27 @@ await runTest('移动端 3D 棋盘 WebGL 防黑屏守卫：手机端禁用 Effec
     'AxiomPieces3D must cache procedural marble textures and use 512px compact mode on mobile')
 })
 
+await runTest('复练记录按原题隔离，列表排序不改变曲线，提示与答错缩短间隔', async () => {
+  const m = await loadTsModule('utils/reviewMemory.ts')
+  const now = Date.now()
+  const q = { entryId: 'wn-test', battleId: 'test', redMark: true, createdAt: new Date(now).toISOString() }
+  const get = (i = 0) => m.getMemoryRetention(q, i, now)
+  assert.equal(get(3).retentionPct, get().forecast(0))
+  m.recordReview(q, 'correct', now)
+  const pass = get()
+  assert.equal(pass.retentionPct, 96)
+  assert.equal(m.getMemoryRetention({...q, battleId: 'other'}).count, 0)
+  m.recordReview(q, 'correct', now)
+  assert.equal(pass.forecast(2), get().forecast(2))
+  m.recordReview(q, 'help', now)
+  assert.ok(get().forecast(1) < pass.forecast(1))
+  m.recordReview(q, 'wrong', now)
+  assert.equal(get().urgency, 'danger')
+  assert.equal(get().count, 4)
+  assert.ok(m.getMemoryRetention(q,0,now+86400000).retentionPct < get().retentionPct)
+  localStorage.clear()
+})
+
 // Clean up tmp dir
 fs.rmSync(TMP_DIR, { recursive: true, force: true })
 

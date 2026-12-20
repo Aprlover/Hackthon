@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Any, Optional
 
-import requests
+from requests import Session, RequestException, Response
 
 from .config import (
     IMAGE_API_KEY,
@@ -68,7 +68,7 @@ class _ModelGate:
         started = time.monotonic()
         try:
             yield
-        except (requests.RequestException, KeyError, IndexError, TypeError, ValueError, ModelUnavailable) as exc:
+        except (RequestException, KeyError, IndexError, TypeError, ValueError, ModelUnavailable) as exc:
             with self.lock:
                 self.failures += 1
                 if self.failures >= 3:
@@ -88,24 +88,27 @@ _TEXT_GATE = _ModelGate("story and hint", 2)
 _IMAGE_GATE = _ModelGate("comic image", 4)
 
 
-_HTTP_LOCAL = threading.local()
+class ModelTransport:
+    """One mockable transport, with a separate connection pool on each worker."""
+    def __init__(self):
+        self._local = threading.local()
+
+    def post(self, url: str, **kwargs) -> Response:
+        if not hasattr(self._local, "session"):
+            self._local.session = Session()
+        return self._local.session.post(url, **kwargs)
 
 
-def _get_http_session() -> requests.Session:
-    session = getattr(_HTTP_LOCAL, "session", None)
-    if session is None:
-        session = requests.Session()
-        _HTTP_LOCAL.session = session
-    return session
+requests = ModelTransport()
 
 
-def _post_model(url: str, headers: dict, payload: dict, deadline: float) -> requests.Response:
+def _post_model(url: str, headers: dict, payload: dict, deadline: float) -> Response:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise ModelUnavailable("AI 服务响应超时。")
     # Reuse per-thread persistent TCP/TLS connections via Session to cut 300-800ms handshake overhead safely.
     connect = min(3.0, remaining / 4)
-    return _get_http_session().post(
+    return requests.post(
         url, headers=headers, json=payload, timeout=(connect, remaining - connect),
         allow_redirects=False,
     )

@@ -197,13 +197,35 @@ def add_wrong_notebook_entry(
         )
 
 
+def _review_fields(row) -> dict[str, Any]:
+    if not row["state_json"]:
+        return {}
+    for p in json.loads(row["state_json"]).get("problems", []):
+        if "wn-" + p["problemId"] == row["entry_id"]:
+            answer = p.get("standardAnswer") or {}
+            return {"reviewReady": True, "exprLatex": answer.get("exprLatex"),
+                    "standardLatex": answer.get("standardLatex")}
+    return {}
+
+
+def record_review(entry_id: str, battle_id: str, passed: bool) -> bool:
+    with _connect() as conn:
+        return conn.execute(
+            "UPDATE wrong_notebook SET red_mark=? WHERE entry_id=? AND battle_id=?",
+            (int(not passed), entry_id, battle_id)
+        ).rowcount == 1
+
+
 def list_wrong_notebook() -> list[dict[str, Any]]:
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT * FROM wrong_notebook ORDER BY red_mark DESC, created_at DESC LIMIT 60"
+            """SELECT w.*, b.state_json FROM wrong_notebook w
+               LEFT JOIN battles b ON b.battle_id=w.battle_id
+               ORDER BY w.red_mark DESC, w.created_at DESC LIMIT 60"""
         ).fetchall()
         return [
             {
+                **_review_fields(r),
                 "entryId": r["entry_id"],
                 "battleId": r["battle_id"],
                 "problemType": r["problem_type"],

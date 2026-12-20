@@ -150,6 +150,11 @@ export const api = {
   selectTheme: (themeId: ThemeId) =>
     req<ProfileSummary>('/api/profile/theme', { method: 'POST', body: JSON.stringify({ themeId }) }),
   getWrongNotebook: () => req<WrongNotebookItem[]>('/api/wrong-notebook'),
+  reviewMistake: (item: WrongNotebookItem, answer: string, assisted: boolean) =>
+    req<{correct: boolean; cleared: boolean}>(`/api/wrong-notebook/${encodeURIComponent(item.entryId)}/clear?battleId=${encodeURIComponent(item.battleId)}&assisted=${assisted}`, {
+      method: 'POST',
+      body: JSON.stringify({ problemId: item.entryId.slice(3), studentAnswer: answer }),
+    }),
   clearRedMark: (entryId: string) =>
     req<{ cleared: boolean }>(`/api/wrong-notebook/${entryId}/clear`, { method: 'POST' }),
 

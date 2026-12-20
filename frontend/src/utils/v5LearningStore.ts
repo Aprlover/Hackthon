@@ -467,7 +467,7 @@ export function clearLocalLearningCaches(): void {
     KEY_CROSS_LABS,
     KEY_SUBJECT_PREFS,
     'axiom_grade_stages',
-    'axiom_mastery_v1',
+    'axiom_mastery_v1', 'axiom_review_v1',
     'axiom_intro_seen_v2',
   ].forEach((k) => {
     try {
