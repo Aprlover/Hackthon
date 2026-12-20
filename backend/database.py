@@ -105,15 +105,30 @@ def _now_iso() -> str:
 
 def save_battle(
     battle: BattleStateResponse, meta: Optional[dict[str, Any]] = None,
-    *, attempt: tuple[str, bool] | None = None, mistake_tag: str | None = None,
+    *, attempt: tuple[str, bool] | None = None, mistake_tag: str | None = None, question: int | None = None,
 ) -> None:
     now = _now_iso()
     payload = battle.model_dump()
     if meta:
         payload["_meta"] = meta
+    assignment = meta.get("assignment") if meta else None
     with _connect() as conn:
+        # Keep the private battle update and the shared anonymous result in one transaction.
+        if assignment and visitor_id.get():
+            conn.execute("ATTACH DATABASE ? AS classroom", (str(DB_PATH),))
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT state_json FROM battles WHERE battle_id = ?", (battle.battleId,)).fetchone()
+        if assignment:
+            code, learner = assignment
+            if not row:
+                conn.execute("""INSERT INTO task_inbox(task,learner,started) VALUES (?,?,1)
+                                ON CONFLICT(task,learner) DO UPDATE SET started=1""", (code, learner))
+            if attempt and question is not None:
+                # Use the paper's ordinal, not the randomly generated per-battle problemId.
+                conn.execute("""INSERT INTO task_results(task,learner,number,first_wrong,solved)
+                                VALUES (?,?,?,?,?) ON CONFLICT(task,learner,number) DO UPDATE SET
+                                solved=MAX(task_results.solved,excluded.solved)""",
+                             (code, learner, question, int(not attempt[1]), int(attempt[1])))
         if row:
             existing = json.loads(row["state_json"])
             if existing.get("_story_applied"):

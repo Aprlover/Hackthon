@@ -68,6 +68,7 @@ TeacherAccess = Depends(require_teacher)
 
 class ClassroomTask(BaseModel):
     title: Title
+    classCode: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
     problemTypes: list[ProblemType] = Field(min_length=1, max_length=7)
     count: int = Field(default=3, ge=1, le=12)
     mode: BattleMode = "challenge"
@@ -94,7 +95,17 @@ def store_task(task: ClassroomTask, problems: list[ExtractedProblemInput]) -> di
                 (code, task.title, timestamp, payload, task.mode, task.teacherNote),
             )
             if row.rowcount:
-                return {"taskCode": code, "title": task.title, "problemCount": len(problems), "createdAt": timestamp}
+                result = {"taskCode": code, "title": task.title, "problemCount": len(problems), "createdAt": timestamp}
+                if task.classCode:
+                    group = conn.execute("SELECT name FROM teaching_groups WHERE code=?", (task.classCode,)).fetchone()
+                    if not group:
+                        raise HTTPException(404, "班级不存在，请重新选择。")
+                    conn.execute("INSERT INTO group_tasks VALUES (?,?)", (code, task.classCode))
+                    sent = conn.execute("""INSERT INTO task_inbox(task,learner)
+                                           SELECT ?,learner FROM group_members WHERE group_code=?""",
+                                        (code, task.classCode))
+                    result.update(className=group["name"], delivered=sent.rowcount)
+                return result
     raise HTTPException(503, "课堂口令暂时无法创建，请重试。")
 
 

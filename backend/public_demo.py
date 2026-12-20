@@ -79,6 +79,13 @@ class PublicDemoMiddleware:
             ip_limit, guest_limit = (24, 12) if expensive else (240, 90)
             if path.startswith("/api/teacher/tasks/") and path.endswith("/start"):
                 category, ip_limit, guest_limit = "classroom_join", 60, 10
+            elif path.startswith("/api/student/join/"):
+                category, ip_limit, guest_limit = "classroom_page", 120, 12
+            elif path == "/api/student/inbox":
+                # Shared classroom Wi-Fi must not consume the battle budget on refresh.
+                category, ip_limit, guest_limit = "inbox", 1800, 24
+            elif path == "/api/student/enroll":
+                category, ip_limit, guest_limit = "enroll", 120, 8
             retry = self._take((ip, category), ip_limit)
             if not retry:
                 retry = self._take((guest, category), guest_limit)
@@ -135,7 +142,7 @@ class PublicDemoMiddleware:
             if message["type"] == "http.response.start":
                 headers = message.setdefault("headers", [])
                 headers.append((b"cache-control", b"no-store"))
-                if issue_cookie:
+                if issue_cookie or getattr(request.state, "refresh_enrollment", False):
                     same_site = "None" if request.headers.get("origin") in APP_ORIGINS else "Lax"
                     cookie = f"{COOKIE}={guest}.{self._signature(guest)}; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite={same_site}"
                     headers.append((b"set-cookie", cookie.encode("ascii")))

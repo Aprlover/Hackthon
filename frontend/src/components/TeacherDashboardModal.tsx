@@ -49,6 +49,8 @@ import { loadSessionTeacherTasks, saveSessionTeacherTasks } from '../utils/v5Lea
 import { AnimatedModal } from './AnimatedModal'
 import { MathLatex } from './MathLatex'
 import { MicroLecturePlayer } from './MicroLecturePlayer'
+import { QuestionStats } from './ClassAssignments'
+import type { SchoolClass } from '../types'
 import { QrProjectionModal } from './QrProjectionModal'
 
 interface Props {
@@ -103,6 +105,13 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
   const [lectures, setLectures] = useState<MicroLectureItem[]>([])
   const [selectedLectureId, setSelectedLectureId] = useState<string>('')
   const [loadingData, setLoadingData] = useState(false)
+
+  const [groups, setGroups] = useState<SchoolClass[]>([])
+  const [groupCode, setGroupCode] = useState('')
+  const [groupName, setGroupName] = useState('')
+  const [addingClass, setAddingClass] = useState(false)
+  const [statsCode, setStatsCode] = useState('')
+  const [refreshIndex, setRefreshIndex] = useState(0)
 
   // Task creator state
   const [taskTitle, setTaskTitle] = useState('高数第 4 周 · 链式法则与极值随堂测')
@@ -238,6 +247,10 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
 
   const handleLock = () => {
     clearSessionTeacherKey()
+    setGroupCode('')
+    setGroups([])
+    setTasks([])
+    setStatsCode('')
     setTeacherKey('')
     setKeyDraft('')
     setUnlocked(false)
@@ -262,6 +275,34 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
   }, [verifyQueue])
   const pendingCount = verifyQueue.filter((q) => q.status === 'pending').length
   const activeLecture = lectures.find((l) => l.videoId === selectedLectureId) || lectures[0] || null
+
+  useEffect(() => {
+    if (tab !== 'tasks' || !unlocked || demoSandbox || !teacherKey) return
+    let active = true
+    void Promise.all([api.listClasses(teacherKey), api.teacherTasks(teacherKey)]).then(([items, history]) => {
+      if (!active) return
+      setGroups(items)
+      setTasks(history)
+    }).catch(e => {
+      if (active && !handleAuthFailure(e)) setBanner({ kind: 'err', text: '班级与历史作业同步失败，请检查服务器版本。' })
+    })
+    return () => { active = false }
+  }, [tab, unlocked, demoSandbox, teacherKey, refreshIndex, handleAuthFailure])
+
+  const addClass = async () => {
+    setAddingClass(true)
+    try {
+      const item = await api.createClass(groupName.trim(), teacherKey)
+      setGroupName('')
+      setGroups(prev => [item, ...prev])
+      setGroupCode(item.classCode)
+      setRefreshIndex(v => v + 1)
+    } catch (e) {
+      if (!handleAuthFailure(e)) setBanner({ kind: 'err', text: e instanceof Error ? e.message : '创建失败' })
+    } finally {
+      setAddingClass(false)
+    }
+  }
 
   const handleCreateTask = async () => {
     if (demoSandbox) {
@@ -292,6 +333,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
           count: taskCount,
           mode: taskMode,
           teacherNote: taskNote.trim(),
+          classCode: groupCode || undefined,
         },
         teacherKey,
       )
@@ -302,7 +344,9 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
       })
       setBanner({
         kind: 'ok',
-        text: `已生成课堂作业口令 ${created.taskCode}，可点击「大屏二维码」投影给全班扫码协同攻坚。`,
+        text: created.className
+          ? '已投递至「' + created.className + '」的 ' + created.delivered + ' 个收件箱，口令 ' + created.taskCode
+          : `已生成课堂作业口令 ${created.taskCode}，可点击「大屏二维码」投影给全班扫码协同攻坚。`,
       })
     } catch (e) {
       if (!handleAuthFailure(e)) {
@@ -874,6 +918,27 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
               {tab === 'tasks' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="rounded-[14px] ui-elevated p-4 space-y-3">
+                    {!demoSandbox && <>
+                      <div className="flex items-center justify-between text-xs">
+                        <strong>作业接收班级</strong>
+                        <button type="button" onClick={() => setRefreshIndex(v => v + 1)} className="ui-text-secondary p-1">刷新人数</button>
+                      </div>
+                      <div className="flex gap-2">
+                        <input className="min-w-0 flex-1 ui-input px-3 rounded-lg text-base" maxLength={60} placeholder="新班级名称"
+                          value={groupName} onChange={e => setGroupName(e.target.value)} />
+                        <button type="button" disabled={addingClass || !groupName.trim()} className="px-3 h-10 rounded-lg text-xs order-cta disabled:opacity-50"
+                          onClick={() => void addClass()}>创建班级</button>
+                      </div>
+                      <select aria-label="作业接收班级" className="w-full ui-input p-2 rounded-lg text-sm" value={groupCode}
+                        onChange={e => setGroupCode(e.target.value)}>
+                        <option value="">仅生成口令与二维码</option>
+                        {groups.map(g => <option key={g.classCode} value={g.classCode}>{g.name} · {g.members} 人</option>)}
+                      </select>
+                      {groupCode && <div className="text-xs leading-relaxed space-y-1 p-3 rounded-xl" style={{ background: 'var(--accent-soft)' }}>
+                        <p>班级码 <strong className="text-base tracking-widest" style={{ color: 'var(--accent)' }}>{groupCode}</strong></p>
+                        <p className="ui-text-secondary">学生从「课堂码」加入一次即可。发布后自动送达，晚加入也能补收。</p>
+                      </div>}
+                    </>}
                     <div className="text-xs font-semibold ui-text-primary">发布课堂作业 · 生成 6 位口令</div>
                     <input
                       type="text"
@@ -951,19 +1016,19 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                       className="w-full h-9 rounded-[9px] ui-btn-accent font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      {creatingTask ? '生成中...' : '生成 6 位数字口令'}
+                      {creatingTask ? '生成中...' : groupCode && !demoSandbox ? '发布并推送给全班' : '生成 6 位数字口令'}
                     </button>
                   </div>
 
                   <div className="space-y-2.5">
-                    <div className="text-xs font-semibold ui-text-primary">本次课堂口令 · 同卷独立作答</div>
-                    <p className="text-xs ui-text-secondary">将口令或二维码分享给学生。学生主动加入后开始作答，系统不会自动推送到个人设备。</p>
+                    <div className="text-xs font-semibold ui-text-primary">课堂作业 · 同卷独立作答</div>
+                    <p className="text-xs ui-text-secondary">{demoSandbox ? '示范舱不发送真实作业。' : '最近 100 份作业。学生也可用六位口令或二维码直接参加本次作业。'}</p>
                     {tasks.length === 0 ? (
                       <div className="rounded-[12px] ui-elevated p-6 text-center text-xs ui-text-muted leading-relaxed">
                         点击左侧「生成 6 位数字口令」，即可获得实时可用的课堂挑战码，学生端首页输入 6 位数字即可直接开局。
                       </div>
                     ) : (
-                      <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
+                      <div className="space-y-2 md:max-h-[580px] md:overflow-y-auto pr-1">
                         {tasks.map((t) => (
                           <div key={t.taskCode} className="p-3.5 rounded-[12px] ui-elevated space-y-1.5 text-xs">
                             <div className="flex items-center justify-between gap-2">
@@ -997,6 +1062,16 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                             <div className="text-[11px] ui-text-muted">
                               {t.count} 题 · {t.mode === 'challenge' ? '挑战模式' : '练习模式'} · {formatShortTime(t.createdAt)}
                             </div>
+                            {!demoSandbox && <>
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="truncate ui-text-secondary">{t.className || '口令入局'}</span>
+                                <button type="button" className="shrink-0 font-bold py-1.5 px-2 rounded-lg" style={{ color: 'var(--accent)', background: 'var(--accent-soft)' }}
+                                  onClick={() => setStatsCode(statsCode === t.taskCode ? '' : t.taskCode)}>
+                                  {statsCode === t.taskCode ? '收起统计' : '查看逐题错误率'}
+                                </button>
+                              </div>
+                              {statsCode === t.taskCode && <QuestionStats code={t.taskCode} teacherKey={teacherKey} />}
+                            </>}
                             {t.teacherNote && <div className="text-[11px] ui-text-secondary">提示：{t.teacherNote}</div>}
                           </div>
                         ))}
@@ -1010,7 +1085,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
               {tab === 'verify' && (
                 <div className="space-y-3">
                   <div className="text-xs ui-text-muted">
-                    此处仅显示主动提交的错题，并非全班逐题统计。学生在错题本发起「问老师」核验申请后将汇总于此；批准通过后加盖绿色认证章，退回修改后学生可按批注重新提问。
+                    全班逐题统计请到「课堂挑战码」查看。此处仅显示主动提交的错题。学生在错题本发起「问老师」核验申请后将汇总于此；批准通过后加盖绿色认证章，退回修改后学生可按批注重新提问。
                   </div>
                   {pendingByQuestion.length > 0 && (
                     <section className="space-y-2 rounded-xl ui-surface p-3">

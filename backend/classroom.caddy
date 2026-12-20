@@ -1,0 +1,34 @@
+# Import INSIDE the site's route, BEFORE the APK deny response and basic_auth.
+# The upstream must have GAMBIT_PUBLIC_DEMO=1 and a configured GAMBIT_TEACHER_KEY.
+@join_page {
+	method GET HEAD
+	path /
+	expression `{query.join}.matches('^[0-9]{6}$')`
+}
+@join_assets {
+	method GET HEAD
+	path /assets/* /favicon.svg /manifest.webmanifest
+}
+@classroom_read {
+	method GET HEAD OPTIONS
+	path_regexp classRead ^/(uploads/videos/[a-zA-Z0-9_-]+|api/(health|worlds|presets|profile|wrong-notebook|student/inbox|teahouse/posts|teacher/(classes|analytics|verify-queue|videos|tasks|tasks/[0-9]{6}/stats)|battles/bat-[a-f0-9]+(/failure-comic)?))$
+}
+@classroom_write {
+	method POST OPTIONS
+	path_regexp classWrite ^/api/(student/(enroll|leave)|teahouse/posts(/[a-f0-9]+/react)?|teacher/(classes|tasks|tasks/[0-9]{6}/start|videos|videos/generate-script)|wrong-notebook/[a-zA-Z0-9_-]+/(request-verify|teacher-verify|clear)|battles/bat-[a-f0-9]+/(submit|timeout|adjust-difficulty|reveal-answer|failure-comic/prepare)|stories)$
+}
+route @join_page {
+	rewrite * /api/student/join/{query.join}
+	reverse_proxy 127.0.0.1:8000 {
+		header_up -Authorization
+	}
+}
+reverse_proxy @join_assets 127.0.0.1:8000 {
+	header_up -Authorization
+}
+reverse_proxy @classroom_read 127.0.0.1:8000 {
+	header_up -Authorization
+}
+reverse_proxy @classroom_write 127.0.0.1:8000 {
+	header_up -Authorization
+}

@@ -12,10 +12,10 @@ from typing import Any
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import classroom, learning_ai, teaching_media, teahouse
+from . import assignments, classroom, learning_ai, teaching_media, teahouse
 from .config import (
     CONTENT_DIR, IMAGE_API_KEY, IMAGE_MODEL, PROJECT_ROOT, PUBLIC_DEMO,
     SESSION_SECRET, VISION_API_KEY, VISION_MODEL,
@@ -138,6 +138,7 @@ async def lifespan(_: FastAPI):
         raise RuntimeError("公网模式需要至少 32 字符的 GAMBIT_SESSION_SECRET 和已构建的前端。")
     init_db()
     classroom.init_classroom()
+    assignments.init_assignments()
     teahouse.init_teahouse()
     yield
 
@@ -151,6 +152,7 @@ app = FastAPI(
     openapi_url=None if PUBLIC_DEMO else "/openapi.json",
 )
 app.include_router(classroom.router)
+app.include_router(assignments.router)
 app.include_router(teaching_media.router)
 app.include_router(learning_ai.router)
 app.include_router(teahouse.router)
@@ -246,6 +248,7 @@ def _create_battle_from_inputs(
     mode: BattleMode = "practice",
     sort_by_difficulty: bool = True,
     goal_text: str = "",
+    *, assignment: tuple[str, str] | None = None,
 ) -> BattleStateResponse:
     computed_items: list[BattleProblemItem] = []
     supported = [(idx, raw) for idx, raw in enumerate(inputs) if raw.problemType != "unsupported"]
@@ -314,7 +317,10 @@ def _create_battle_from_inputs(
         storyPack=fallback_story,
         problems=computed_items,
     )
-    save_battle(battle, meta={"lastMove": None, "lastCounter": None, "lastTimeout": None})
+    meta: dict[str, Any] = {"lastMove": None, "lastCounter": None, "lastTimeout": None}
+    if assignment:
+        meta["assignment"] = assignment
+    save_battle(battle, meta=meta)
     return battle
 
 
@@ -388,13 +394,23 @@ def api_create_classroom_task(req: classroom.ClassroomTask):
     return classroom.store_task(req, problems)
 
 
+@app.api_route("/api/student/join/{task_code}", methods=["GET", "HEAD"], include_in_schema=False)
+def classroom_landing(task_code: str):
+    # Gateway-only rewrite of /?join=xxxxxx. Never grant access to the site root.
+    classroom.load_task(task_code)
+    index = FRONTEND_DIST / "index.html"
+    if not index.is_file():
+        raise HTTPException(503, "课堂页面尚未部署。")
+    return FileResponse(index, headers={"Referrer-Policy": "no-referrer"})
+
+
 @app.post("/api/teacher/tasks/{task_code}/start", response_model=BattleStateResponse)
-def api_start_classroom_task(task_code: str):
+def api_start_classroom_task(task_code: str, learner: assignments.Learner):
     task = classroom.load_task(task_code)
     inputs = [ExtractedProblemInput.model_validate(item) for item in json.loads(task["problems"])]
     return _create_battle_from_inputs(
         task["title"], "goal_adventure", inputs, mode=task["mode"],
-        sort_by_difficulty=False, goal_text=task["teacher_note"],
+        sort_by_difficulty=False, goal_text=task["teacher_note"], assignment=(task["code"], learner),
     )
 
 
@@ -570,7 +586,7 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
         combo_tier = min(3, max(1, battle.combo)) if battle.hp > 0 else 1
 
         settlement = _finalize_if_complete(battle)
-        save_battle(battle, meta=meta, attempt=(prob.problemType, True))
+        save_battle(battle, meta=meta, attempt=(prob.problemType, True), question=prob.originalNumber)
         return SubmitAnswerResponse(
             correct=True,
             normalizedStudent=norm_stu,
@@ -624,7 +640,7 @@ def api_submit_answer(battle_id: str, req: SubmitAnswerRequest) -> SubmitAnswerR
     suspected = generate_mistake_diagnosis(prob.stem, prob.standardAnswer, norm_stu, req.processSummary)
 
     # Pre-warm story-aware failure comic in the background if Challenge HP drops to <= 2
-    save_battle(battle, meta=meta, attempt=(prob.problemType, False),
+    save_battle(battle, meta=meta, attempt=(prob.problemType, False), question=prob.originalNumber,
                 mistake_tag=classroom.mistake_tag(prob.problemType, rule_hint))
     if battle.mode == "challenge" and battle.hp <= 2 and IMAGE_API_KEY:
         with _COMIC_LOCK:

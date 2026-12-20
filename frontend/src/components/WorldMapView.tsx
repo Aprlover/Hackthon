@@ -110,6 +110,7 @@ import { buildActiveReminders, checkDueDailyStudyReminder, loadReminderSettings 
 import { loadTeaHousePosts } from '../utils/teahouseStore'
 import { AchievementToast } from './achievements/AchievementToast'
 import { AchievementWallCard } from './achievements/AchievementWallCard'
+import { StudentInbox, useAssignmentInbox } from './ClassAssignments'
 import { AnimatedModal } from './AnimatedModal'
 import { CinemaAnimationOverlay } from './CinemaAnimationOverlay'
 import { ComplianceAboutModal } from './ComplianceAboutModal'
@@ -239,6 +240,7 @@ export function WorldMapView({
   const [schoolNode, setSchoolNode] = useState<DomainMapNode | null>(null)
   const [showQuickPractice, setShowQuickPractice] = useState(false)
   const [showRaidModal, setShowRaidModal] = useState(false)
+  const inbox = useAssignmentInbox(showRaidModal)
 
   const [showUpload, setShowUpload] = useState(false)
   const [showMotionLab, setShowMotionLab] = useState(false)
@@ -307,13 +309,7 @@ export function WorldMapView({
       setPendingQrJoinCode(join)
       setActiveTab('map')
       setActiveWorldId('axiom')
-      // Clean URL without losing app state
-      try {
-        const cleanUrl = `${window.location.pathname}${window.location.hash}`
-        window.history.replaceState({}, '', cleanUrl)
-      } catch {
-        // ignore history error
-      }
+      // Keep the invitation through refresh. The gateway protects the bare site root.
     }
   }, [])
 
@@ -875,6 +871,12 @@ export function WorldMapView({
           {/* ================= TAB 1: 星穹 (Full-Bleed 3D Deep-Space Atlas + Level 2 Ruin Climb) ================= */}
           {activeTab === 'map' && (
             <section className={`flex-1 min-h-0 flex flex-col ${isAtlasFullBleed ? 'gap-0 md:gap-3 relative' : 'gap-2.5'}`}>
+              {inbox.unread > 0 && !pendingQrJoinCode && (
+                <button type="button" onClick={() => setShowRaidModal(true)} aria-live="polite"
+                  className={isAtlasFullBleed ? 'absolute z-20 inset-x-4 top-[calc(env(safe-area-inset-top,0px)+98px)] rounded-xl px-3 py-2 order-cta text-xs truncate' : 'shrink-0 rounded-xl px-3 py-2 order-cta text-xs truncate'}>
+                  收到 {inbox.unread} 份新作业 · {inbox.data.tasks.find(t => !t.started)?.title} →
+                </button>
+              )}
               {/* Scanned QR World Boss Join Banner (?join=XXXXXX) */}
               {pendingQrJoinCode && (
                 <div
@@ -897,6 +899,10 @@ export function WorldMapView({
                     className="h-8 px-3 rounded-[8px] order-cta text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-45"
                   >
                     {joiningTask ? '入局中...' : '立即讨伐'}
+                  </button>
+                  <button type="button" aria-label="关闭课堂邀请" className="p-1 shrink-0"
+                    onClick={() => setPendingQrJoinCode(null)}>
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
               )}
@@ -2844,14 +2850,14 @@ export function WorldMapView({
           onClose={() => setShowRaidModal(false)}
           zIndexClass="z-[80]"
           staggerMs={42}
-          panelClassName="force-dark obsidian-glass w-full sm:max-w-sm rounded-t-[22px] sm:rounded-[22px] border border-[#e6c36a]/30 p-5 space-y-3.5 shadow-2xl"
+          panelClassName="force-dark obsidian-glass w-full sm:max-w-sm max-h-[82dvh] overflow-y-auto rounded-t-[22px] sm:rounded-[22px] border border-[#e6c36a]/30 p-5 space-y-3.5 shadow-2xl"
         >
           {(requestClose) => (
             <>
             <div data-anime-stagger className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#e6c36a]" />
-                <h3 className="text-sm font-bold font-display ui-text-primary">班级世界 Boss 突袭口令</h3>
+                <h3 className="text-sm font-bold font-display ui-text-primary">课堂码与班级作业</h3>
               </div>
               <button
                 type="button"
@@ -2870,7 +2876,7 @@ export function WorldMapView({
                 value={taskCodeInput}
                 onChange={(e) => setTaskCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="输入 6 位数字口令"
-                className="flex-1 px-3 py-2 rounded-[10px] ui-input font-mono text-[16px] tracking-widest"
+                className="flex-1 min-w-0 px-3 py-2 rounded-[10px] ui-input font-mono text-[16px] tracking-widest"
               />
               <button
                 type="button"
@@ -2884,6 +2890,10 @@ export function WorldMapView({
                 {joiningTask ? '入局' : '立即进入'}
               </button>
             </div>
+            <StudentInbox inbox={inbox} busy={joiningTask} onStart={code => {
+              setShowRaidModal(false)
+              void handleJoinTaskCode(code)
+            }} />
             </>
           )}
         </AnimatedModal>
@@ -2927,7 +2937,7 @@ export function WorldMapView({
         </Suspense>
       )}
 
-      {(!subjectPrefs.hasCompletedOnboarding && introCompleted) && (
+      {(!subjectPrefs.hasCompletedOnboarding && introCompleted && !pendingQrJoinCode) && (
         <SubjectSelectionModal
           mode="onboarding"
           initialPrefs={subjectPrefs}

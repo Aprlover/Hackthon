@@ -14,6 +14,9 @@ import type {
   SubmitAnswerResponse,
   TeacherAnalytics,
   TeacherTaskCode,
+  SchoolClass,
+  AssignmentInbox,
+  AssignmentStats,
   ThemeId,
   TimeoutResponse,
   VerificationStatus,
@@ -78,7 +81,7 @@ export function resolveApiUrl(url: string): string {
 async function parseErrorDetail(res: Response): Promise<string> {
   const statusFallback: Record<number, string> = {
     401: '该试玩入口开启了访问验证，请用浏览器输入试玩账号登录，或联系后端确认公网入口权限。',
-    403: '无教师权限，请检查教师访问密钥。',
+    403: '服务器拒绝请求，请检查网关开放范围或教师权限。',
     404: '请求的资源或课堂口令不存在。',
     409: '该请求已处理，请刷新查看最新状态。',
     413: '上传内容超出大小上限（视频单文件最多 25 MiB）。',
@@ -93,12 +96,10 @@ async function parseErrorDetail(res: Response): Promise<string> {
       return typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
     }
   } catch {
-    // ignore non-json error body
+    if (res.status === 403) return '公网网关尚未开放该接口，请联系部署人员更新访问规则。'
   }
   return statusFallback[res.status] || `请求失败 (${res.status})`
 }
-
-const _omitCredsOrigins = new Set<string>()
 
 function getCrossOriginHttpsOrigin(fullUrl: string): string | null {
   if (!fullUrl.startsWith('https://') || typeof window === 'undefined') return null
@@ -116,26 +117,9 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const baseHeaders: Record<string, string> = isFormData ? {} : { 'Content-Type': 'application/json' }
   const headers = { ...baseHeaders, ...(init?.headers as Record<string, string> | undefined) }
   const crossOrigin = getCrossOriginHttpsOrigin(fullUrl)
-  const method = (init?.method || 'GET').toUpperCase()
-
-  // For cross-origin HTTPS (Android APK -> public cloud server), send credentials='include'
-  // so guest progress/wrong-notebook Cookies persist when server enables explicit-origin CORS.
-  // If a GET request hits wildcard CORS (* without credentials), gracefully fall back to 'omit'.
-  const credentials: RequestCredentials =
-    init?.credentials ??
-    (crossOrigin ? (_omitCredsOrigins.has(crossOrigin) ? 'omit' : 'include') : 'same-origin')
-
-  let res: Response
-  try {
-    res = await fetch(fullUrl, { ...init, headers, credentials })
-  } catch (err) {
-    if (crossOrigin && credentials === 'include' && (method === 'GET' || method === 'HEAD')) {
-      res = await fetch(fullUrl, { ...init, headers, credentials: 'omit' })
-      _omitCredsOrigins.add(crossOrigin)
-    } else {
-      throw err
-    }
-  }
+  // A failed GET must never disable guest identity on subsequent classroom/battle requests.
+  const credentials = init?.credentials ?? (crossOrigin ? 'include' : 'same-origin')
+  const res = await fetch(fullUrl, { ...init, headers, credentials })
   if (!res.ok) {
     const detail = await parseErrorDetail(res)
     throw new ApiError(res.status, detail)
@@ -262,6 +246,22 @@ export const api = {
     return { ...data, source: 'backend' }
   },
 
+  listClasses: (key: string) => req<SchoolClass[]>('/api/teacher/classes', { headers: teacherHeaders(key) }),
+  createClass: (name: string, key: string) => req<SchoolClass>('/api/teacher/classes', {
+    method: 'POST', headers: teacherHeaders(key), body: JSON.stringify({ name }),
+  }),
+  teacherTasks: (key: string) => req<TeacherTaskCode[]>('/api/teacher/tasks', { headers: teacherHeaders(key) }),
+  taskStats: (code: string, key: string) =>
+    req<AssignmentStats>('/api/teacher/tasks/' + encodeURIComponent(code) + '/stats', { headers: teacherHeaders(key) }),
+  studentInbox: (signal: AbortSignal, renew: boolean) =>
+    req<AssignmentInbox>('/api/student/inbox' + (renew ? '?renew=1' : ''), { signal }),
+  enroll: (classCode: string) => req('/api/student/enroll', {
+    method: 'POST', body: JSON.stringify({ classCode }),
+  }),
+  leaveClass: (classCode: string) => req('/api/student/leave', {
+    method: 'POST', body: JSON.stringify({ classCode }),
+  }),
+
   createTeacherTask: async (
     payload: {
       title: string
@@ -269,6 +269,7 @@ export const api = {
       count: number
       mode: BattleMode
       teacherNote: string
+      classCode?: string
     },
     teacherKey?: string,
   ): Promise<TeacherTaskCode> => {
@@ -276,6 +277,8 @@ export const api = {
       taskCode: string
       title: string
       problemCount: number
+      className?: string
+      delivered?: number
       createdAt: string
     }>('/api/teacher/tasks', {
       method: 'POST',
@@ -284,6 +287,8 @@ export const api = {
     })
     return {
       taskCode: res.taskCode,
+      className: res.className,
+      delivered: res.delivered,
       title: res.title,
       problemTypes: payload.problemTypes,
       count: res.problemCount,

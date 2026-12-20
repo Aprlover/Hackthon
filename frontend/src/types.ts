@@ -321,7 +321,44 @@ export interface TeacherAnalytics {
   source?: 'backend' | 'demo_fallback'
 }
 
+export interface SchoolClass {
+  classCode: string
+  name: string
+  members: number
+}
+
+export interface AssignmentInbox {
+  classes: Pick<SchoolClass, 'classCode' | 'name'>[]
+  tasks: {
+    taskCode: string
+    title: string
+    className: string
+    teacherNote: string
+    count: number
+    started: number
+    solved: number
+  }[]
+}
+
+export interface AssignmentStats {
+  taskCode: string
+  total: number
+  started: number
+  completed: number
+  questions: {
+    number: number
+    stem: string
+    answered: number
+    unanswered: number
+    wrong: number
+    corrected: number
+    errorRate: number | null
+  }[]
+}
+
 export interface TeacherTaskCode {
+  className?: string | null
+  delivered?: number
   taskCode: string
   title: string
   problemTypes: ProblemType[]
