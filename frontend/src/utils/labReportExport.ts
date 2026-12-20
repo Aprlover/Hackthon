@@ -78,7 +78,7 @@ export function downloadLabReportHtml(payload: LabReportPayload): void {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>数理棋局 · 物理微积分实感实验记录单</title>
+  <title>知汐 · 物理微积分实感实验记录单</title>
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; color: #111827; background: #ffffff; margin: 0; padding: 24px; }
     .sheet { max-width: 760px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 14px; padding: 24px; }
@@ -98,7 +98,7 @@ export function downloadLabReportHtml(payload: LabReportPayload): void {
 </head>
 <body>
   <div class="sheet">
-    <h1>数理棋局 · 物理微积分实感实验记录单</h1>
+    <h1>知汐 · 物理微积分实感实验记录单</h1>
     <div class="sub">实验时间：${escapeHtml(dateStr)} &nbsp;|&nbsp; 数据来源：${escapeHtml(sourceLabel)} &nbsp;|&nbsp; 采样点数：${payload.samples.length}</div>
     <div class="grid">
       <div class="kpi"><div class="k">峰值加速度 a_max</div><div class="v">${payload.peakA.toFixed(2)} m/s²</div></div>
@@ -114,7 +114,7 @@ export function downloadLabReportHtml(payload: LabReportPayload): void {
       <div><strong>微积分对应观察：</strong>当加速度 a(t)=v'(t) 由正变负过零时，速度曲线 v(t) 抵达局部极大值；位移 Δs 等于速度曲线下方带符号的面积积分 ∫v(t)dt。</div>
       <div><strong>学生实验反思记录：</strong>${escapeHtml(payload.reflection || '已观察到加速段正斜率、峰值点水平切线与减速段负加速度对总位移的影响。')}</div>
     </div>
-    <div class="foot">合规说明：本实验记录单由《数理棋局 · Axiom》物理实感实验模块离线整理生成，实验结论与作业评分须由任课教师核验，不作为成绩唯一依据。</div>
+    <div class="foot">合规说明：本实验记录单由《知汐 · Axiom》物理实感实验模块离线整理生成，实验结论与作业评分须由任课教师核验，不作为成绩唯一依据。</div>
   </div>
 </body>
 </html>`
@@ -123,7 +123,7 @@ export function downloadLabReportHtml(payload: LabReportPayload): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `数理棋局_物理微积分实验记录单_${new Date().toISOString().slice(0, 10)}.html`
+  a.download = `知汐_物理微积分实验记录单_${new Date().toISOString().slice(0, 10)}.html`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
@@ -171,7 +171,7 @@ export function downloadDisciplineLabSheetHtml(payload: DisciplineLabSheetPayloa
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>数理棋局 · ${escapeHtml(payload.subject)}实验操作记录单</title>
+  <title>知汐 · ${escapeHtml(payload.subject)}实验操作记录单</title>
   <style>
     @page { size: A4; margin: 15mm; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; color: #0f172a; background: #fff; margin: 0; padding: 24px; }
@@ -195,7 +195,7 @@ export function downloadDisciplineLabSheetHtml(payload: DisciplineLabSheetPayloa
   <div class="sheet">
     <div class="head">
       <div>
-        <div style="font-size:11px;font-weight:700;color:#0891b2;">数理棋局 · ${escapeHtml(payload.subject)}规范实验操作记录单</div>
+        <div style="font-size:11px;font-weight:700;color:#0891b2;">知汐 · ${escapeHtml(payload.subject)}规范实验操作记录单</div>
         <h1>${escapeHtml(payload.experimentTitle)}</h1>
         <div class="sub">实验日期：${escapeHtml(dateStr)}</div>
       </div>
@@ -219,7 +219,7 @@ export function downloadDisciplineLabSheetHtml(payload: DisciplineLabSheetPayloa
     <div class="errbox">
       <strong>系统误差与安全分析：</strong>${escapeHtml(payload.errorAnalysis)}
     </div>
-    <div class="foot">合规说明：本记录单由《数理棋局 · 万象裂陆》实验实操模块生成，用于实验预习与复盘巩固，正式实验考核须由任课教师核验。</div>
+    <div class="foot">合规说明：本记录单由《知汐 · 万象裂陆》实验实操模块生成，用于实验预习与复盘巩固，正式实验考核须由任课教师核验。</div>
   </div>
 </body>
 </html>`
@@ -229,7 +229,7 @@ export function downloadDisciplineLabSheetHtml(payload: DisciplineLabSheetPayloa
   const a = document.createElement('a')
   const stamp = new Date().toISOString().slice(0, 10)
   a.href = url
-  a.download = `数理棋局_${payload.subject}实验记录单_${stamp}.html`
+  a.download = `知汐_${payload.subject}实验记录单_${stamp}.html`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)

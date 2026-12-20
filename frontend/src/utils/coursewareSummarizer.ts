@@ -1027,7 +1027,7 @@ export function exportCoursewareStudySheetHtml(artifact: CoursewareSummaryArtifa
 <body>
   <div class="head">
     <div>
-      <div style="font-size:11px;font-weight:700;color:#0891b2;">数理棋局 · 课件大白话精讲学习单（${escHtml(artifact.subject)}）</div>
+      <div style="font-size:11px;font-weight:700;color:#0891b2;">知汐 · 课件大白话精讲学习单（${escHtml(artifact.subject)}）</div>
       <h1 style="margin:4px 0 2px;font-size:20px;">${escHtml(artifact.title)}</h1>
       <div style="font-size:12px;color:#64748b;">核心关键词：${escHtml(artifact.extractedKeywords.join(' · '))} ｜ 整理时间：${escHtml(artifact.createdAt)}</div>
     </div>

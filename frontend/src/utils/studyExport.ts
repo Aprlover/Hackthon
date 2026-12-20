@@ -89,7 +89,7 @@ export function exportStudyGuideMarkdown(
       : ORIGINAL_TEXTBOOK_CARDS
 
   const md: string[] = [
-    `# 数理棋局 · 个人错题微讲义（${dateStr}）`,
+    `# 知汐 · 个人错题微讲义（${dateStr}）`,
     '',
     '> **准确性与合规声明**：数学标准答案由 SymPy 符号计算引擎独立验算；微教材与几何图解为本团队 100% 原创；AI 错因解析仅作学习辅助，重要结论请以教材或教师核验为准。',
     '',
@@ -136,7 +136,7 @@ export function exportStudyGuideMarkdown(
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `数理棋局_个人错题微讲义_${new Date().toISOString().slice(0, 10)}.md`
+  a.download = `知汐_个人错题微讲义_${new Date().toISOString().slice(0, 10)}.md`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
@@ -233,7 +233,7 @@ export function openPrintableA4Guide(
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <title>数理棋局 · 个人错题微讲义（图文例题 A4 版）</title>
+  <title>知汐 · 个人错题微讲义（图文例题 A4 版）</title>
   <style>
     @page { size: A4; margin: 14mm; }
     * { box-sizing: border-box; }
@@ -276,7 +276,7 @@ export function openPrintableA4Guide(
   <div class="sheet">
     <header>
       <div>
-        <h1>数理棋局 · 个人错题微讲义（图文例题 A4 版）</h1>
+        <h1>知汐 · 个人错题微讲义（图文例题 A4 版）</h1>
         <div class="sub">生成日期：${escapeHtml(dateStr)} · 原创几何图解 + 完整例题 + SymPy 独立验算</div>
       </div>
       <div class="actions no-print">
@@ -306,7 +306,7 @@ export function openPrintableA4Guide(
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `数理棋局_图文A4微讲义_${new Date().toISOString().slice(0, 10)}.html`
+  a.download = `知汐_图文A4微讲义_${new Date().toISOString().slice(0, 10)}.html`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)

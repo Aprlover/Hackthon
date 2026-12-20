@@ -1,6 +1,6 @@
 {
-  "name": "数理棋局 · Axiom",
-  "short_name": "数理棋局",
+  "name": "知汐 · Axiom",
+  "short_name": "知汐",
   "description": "AI 驱动的 3D 微积分对弈、原创微教材与师生协同教学平台",
   "start_url": "/",
   "display": "standalone",
@@ -9,15 +9,16 @@
   "theme_color": "#f4f1ea",
   "icons": [
     {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/assets/zhixi_icon_192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/assets/hero_calm.png",
+      "src": "/assets/zhixi_icon.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

@@ -1,5 +1,5 @@
 /**
- * Centralized Anime.js v5 Motion Choreography for Axiom Codex (数理棋局 · 万象裂陆).
+ * Centralized Anime.js v5 Motion Choreography for Axiom Codex (知汐 · 万象裂陆).
  * Provides physical spring modals, staggered detail reveals, SVG astrolabe line drawing
  * (preserving dashed stroke patterns!), diamond crest rotations, and smooth tab / problem
  * transitions while respecting prefers-reduced-motion.

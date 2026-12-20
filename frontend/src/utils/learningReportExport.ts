@@ -106,7 +106,7 @@ export function exportPersonalDiagnosisReport(input: DiagnosisReportInput): stri
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<title>数理棋局 · 个人学情诊断与实证成长报告</title>
+<title>知汐 · 个人学情诊断与实证成长报告</title>
 <style>
   @page { size: A4; margin: 16mm; }
   body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; color: #0f172a; background: #ffffff; max-width: 820px; margin: 0 auto; padding: 24px; line-height: 1.65; }
@@ -126,7 +126,7 @@ export function exportPersonalDiagnosisReport(input: DiagnosisReportInput): stri
 <body>
   <div class="header">
     <div>
-      <span class="badge">数理棋局 · 万象裂陆 · 个人学情诊断报告</span>
+      <span class="badge">知汐 · 万象裂陆 · 个人学情诊断报告</span>
       <h1 style="margin:6px 0 2px;font-size:20px;">一元微积分与跨学科实证学习档案</h1>
       <div style="font-size:12px;color:#475569;">导出时间：${esc(nowStr)} · 阿克西姆实证修复度：${input.cityRepairPct}%</div>
     </div>
@@ -191,7 +191,7 @@ export function exportPersonalDiagnosisReport(input: DiagnosisReportInput): stri
   const a = document.createElement('a')
   const stamp = new Date().toISOString().slice(0, 10)
   a.href = url
-  a.download = `数理棋局-个人学情诊断报告-${stamp}.html`
+  a.download = `知汐-个人学情诊断报告-${stamp}.html`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)

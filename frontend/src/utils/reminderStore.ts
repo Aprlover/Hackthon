@@ -250,7 +250,7 @@ export async function requestWebNotificationPermission(): Promise<NotificationPe
 }
 
 export async function sendDemoSystemNotification(
-  title = '数理棋局 · 学习复习提醒',
+  title = '知汐 · 学习复习提醒',
   body = '你的「今日必做复习清单」已就绪，现在花 5 分钟重燃临界错题与实验要点吧！',
 ): Promise<{ deliveredNative: boolean; message: string }> {
   const sup = getWebNotificationSupport()
@@ -376,12 +376,12 @@ export function buildStudyRemindersIcsContent(goals: ExamGoalItem[], dailyTime: 
     `DTSTART:${formatIcsLocalDateTime(dailyStart)}`,
     `DTEND:${formatIcsLocalDateTime(dailyEnd)}`,
     'RRULE:FREQ=DAILY;COUNT=30',
-    `SUMMARY:${escapeIcsText('数理棋局 · 每日定时学习与艾宾浩斯复盘')}`,
-    `DESCRIPTION:${escapeIcsText('打开数理棋局完成今日必做复习清单、清空遗忘临界红印并打卡延续连胜！')}`,
+    `SUMMARY:${escapeIcsText('知汐 · 每日定时学习与艾宾浩斯复盘')}`,
+    `DESCRIPTION:${escapeIcsText('打开知汐完成今日必做复习清单、清空遗忘临界红印并打卡延续连胜！')}`,
     'BEGIN:VALARM',
     'TRIGGER:-PT15M',
     'ACTION:DISPLAY',
-    `DESCRIPTION:${escapeIcsText('15分钟后开始今日数理棋局复习计划')}`,
+    `DESCRIPTION:${escapeIcsText('15分钟后开始今日知汐复习计划')}`,
     'END:VALARM',
     'END:VEVENT',
   )
@@ -421,7 +421,7 @@ export function buildStudyRemindersIcsContent(goals: ExamGoalItem[], dailyTime: 
         `DTSTART:${formatIcsLocalDateTime(remStart)}`,
         `DTEND:${formatIcsLocalDateTime(remEnd)}`,
         `SUMMARY:${escapeIcsText(`[考前${daysBefore}天复习] ${g.subject} · ${g.examName}`)}`,
-        `DESCRIPTION:${escapeIcsText(`距离「${g.examName}」还有 ${daysBefore} 天，请打开数理棋局完成红印错题与实验规范冲刺复盘。`)}`,
+        `DESCRIPTION:${escapeIcsText(`距离「${g.examName}」还有 ${daysBefore} 天，请打开知汐完成红印错题与实验规范冲刺复盘。`)}`,
         'BEGIN:VALARM',
         'TRIGGER:-PT15M',
         'ACTION:DISPLAY',
@@ -443,7 +443,7 @@ export function exportStudyRemindersIcs(goals: ExamGoalItem[], dailyTime: string
   const a = document.createElement('a')
   const stamp = new Date().toISOString().slice(0, 10)
   a.href = url
-  a.download = `数理棋局-学习与备考提醒-${stamp}.ics`
+  a.download = `知汐-学习与备考提醒-${stamp}.ics`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)

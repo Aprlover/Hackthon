@@ -238,7 +238,7 @@ export function AppUpdateBanner() {
                     ? `当前 v${result?.installed.versionName} (#${result?.installed.versionCode}) → 最新 v${remote.versionName}`
                     : result?.installed
                       ? `当前版本 v${result.installed.versionName} (Build #${result.installed.versionCode})`
-                      : '数理棋局 · Android 客户端'}
+                      : '知汐 · Android 客户端'}
               </div>
             </div>
           </div>

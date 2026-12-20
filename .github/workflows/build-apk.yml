@@ -1,4 +1,4 @@
-name: Build Android APK (数理棋局)
+name: Build Android APK (知汐)
 
 on:
   workflow_dispatch:
@@ -107,7 +107,7 @@ jobs:
               json.dump(manifest, f, ensure_ascii=False, indent=2)
           with open("apk-out/release-notes.md", "w", encoding="utf-8") as f:
               f.write(
-                  f"## 数理棋局 Android 最新版 v{manifest['versionName']} (Build #{manifest['versionCode']})\n\n"
+                  f"## 知汐 Android 最新版 v{manifest['versionName']} (Build #{manifest['versionCode']})\n\n"
                   f"- 本次更新：{manifest['notes']}\n"
                   f"- 提交号：`{manifest['buildCommit']}`\n\n"
                   f"```json\n{json.dumps(manifest, ensure_ascii=False, indent=2)}\n```\n"
@@ -131,10 +131,10 @@ jobs:
           if gh release view latest-apk >/dev/null 2>&1; then
             gh release upload latest-apk apk-out/calculus-gambit-android.apk apk-out/version.json --clobber
             gh release edit latest-apk \
-              --title "数理棋局 Android 最新版 v${APP_VERSION_NAME}" \
+              --title "知汐 Android 最新版 v${APP_VERSION_NAME}" \
               --notes-file apk-out/release-notes.md
           else
             gh release create latest-apk apk-out/calculus-gambit-android.apk apk-out/version.json \
-              --title "数理棋局 Android 最新版 v${APP_VERSION_NAME}" \
+              --title "知汐 Android 最新版 v${APP_VERSION_NAME}" \
               --notes-file apk-out/release-notes.md
           fi

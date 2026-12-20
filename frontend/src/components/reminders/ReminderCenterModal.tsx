@@ -63,7 +63,7 @@ export function ReminderCenterModal({
       d.setHours(hh, mm, 0, 0)
       void scheduleNativeReminder({
         id: 6001,
-        title: '数理棋局 · 每日学习提醒',
+        title: '知汐 · 每日学习提醒',
         body: '今日复习清单与遗忘临界红印等待巩固！',
         scheduleAt: d,
         repeatsDaily: true,
@@ -74,7 +74,7 @@ export function ReminderCenterModal({
 
   const handleSendDemo = async () => {
     if (settings.soundEnabled) gameSfx.playStepClear()
-    const title = '数理棋局 · 实时学习复习提醒'
+    const title = '知汐 · 实时学习复习提醒'
     const body =
       reminders[0]?.title ||
       '你的今日必做复习清单已就绪，现在花 5 分钟完成打卡与红印巩固吧！'
