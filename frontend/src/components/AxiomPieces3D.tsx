@@ -2,15 +2,25 @@ import { useMemo, useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 
+const marbleTextureCache = new Map<string, { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture }>()
+const coordTextureCache = new Map<string, THREE.CanvasTexture>()
+
 /**
- * 512x512 multi-octave Carrara ivory & Nero Marquina gold-veined obsidian marble
- * returning BOTH diffuse map AND micro-vein bumpMap (strictly toned < 0.88 albedo so Selective Bloom NEVER blows out tiles!).
+ * Multi-octave Carrara ivory & Nero Marquina gold-veined obsidian marble
+ * returning BOTH diffuse map AND micro-vein bumpMap (cached across battles; 512px on mobile for fast first-frame).
  */
-export function createLuxuryMarbleTextures(isLight: boolean): {
+export function createLuxuryMarbleTextures(
+  isLight: boolean,
+  compact = false,
+): {
   map: THREE.CanvasTexture
   bumpMap: THREE.CanvasTexture
 } {
-  const size = 1024
+  const cacheKey = `${isLight ? 'L' : 'D'}_${compact ? 512 : 1024}`
+  const cached = marbleTextureCache.get(cacheKey)
+  if (cached) return cached
+
+  const size = compact ? 512 : 1024
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
@@ -82,18 +92,24 @@ export function createLuxuryMarbleTextures(isLight: boolean): {
 
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace
-  map.anisotropy = 16
+  map.anisotropy = compact ? 4 : 8
   map.minFilter = THREE.LinearMipmapLinearFilter
   map.magFilter = THREE.LinearFilter
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas)
-  bumpMap.anisotropy = 8
+  bumpMap.anisotropy = compact ? 4 : 8
   bumpMap.minFilter = THREE.LinearMipmapLinearFilter
-  return { map, bumpMap }
+  const result = { map, bumpMap }
+  marbleTextureCache.set(cacheKey, result)
+  return result
 }
 
-/** Procedural gold embossed coordinate strip texture (A–H files or 1–8 ranks) */
+/** Procedural gold embossed coordinate strip texture (A–H files or 1–8 ranks, cached) */
 export function createGoldCoordTexture(labels: string[]): THREE.CanvasTexture {
+  const key = labels.join('')
+  const cached = coordTextureCache.get(key)
+  if (cached) return cached
+
   const canvas = document.createElement('canvas')
   canvas.width = 1024
   canvas.height = 96
@@ -116,8 +132,9 @@ export function createGoldCoordTexture(labels: string[]): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
-  tex.anisotropy = 16
+  tex.anisotropy = 8
   tex.minFilter = THREE.LinearMipmapLinearFilter
+  coordTextureCache.set(key, tex)
   return tex
 }
 

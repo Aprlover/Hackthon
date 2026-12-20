@@ -1540,7 +1540,7 @@ await runTest('全机型 Android WebView 视口与立绘适配守卫：禁止裸
     'GalgameNovelOverlay portraits must clamp both max-h-full and max-w-full')
 })
 
-await runTest('移动端 3D 棋盘 WebGL 防黑屏守卫：手机端禁用 EffectComposer 离屏多重采样并监听上下文丢失', () => {
+await runTest('移动端 3D 棋盘 WebGL 防黑屏守卫：手机端禁用 EffectComposer、缓存纹理、首帧过渡并监听上下文丢失', () => {
   const boardSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/AxiomBoard3D.tsx'), 'utf8')
   assert.ok(boardSrc.includes('{!isMobile && (') && boardSrc.includes('<EffectComposer multisampling={highQuality ? 4 : 0}>'),
     'AxiomBoard3D must disable EffectComposer on mobile to prevent Android WebView MSAA/HalfFloat black screen')
@@ -1548,6 +1548,11 @@ await runTest('移动端 3D 棋盘 WebGL 防黑屏守卫：手机端禁用 Effec
     'AxiomBoard3D must cap mobile dpr to avoid WebView GPU FBO OOM')
   assert.ok(boardSrc.includes('webglcontextlost') && boardSrc.includes('webglcontextrestored'),
     'AxiomBoard3D must listen to webglcontextlost and webglcontextrestored for graceful recovery')
+  assert.ok(boardSrc.includes('frames={isMobile ? 1 : Infinity}') && boardSrc.includes('onFirstFrame={handleFirstFrame}'),
+    'AxiomBoard3D must bake mobile ContactShadows and fade out first-frame loading veil smoothly')
+  const piecesSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/AxiomPieces3D.tsx'), 'utf8')
+  assert.ok(piecesSrc.includes('marbleTextureCache') && piecesSrc.includes('compact = false'),
+    'AxiomPieces3D must cache procedural marble textures and use 512px compact mode on mobile')
 })
 
 // Clean up tmp dir

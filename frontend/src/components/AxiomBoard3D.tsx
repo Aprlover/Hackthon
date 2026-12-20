@@ -177,6 +177,7 @@ function BoardScene({
   onHitPopup,
   onCallout,
   onEntranceBanner,
+  onFirstFrame,
   onCutsceneComplete,
 }: AxiomBoard3DProps & {
   entranceNonce: number
@@ -189,6 +190,7 @@ function BoardScene({
   onHitPopup: (popup: Omit<HitPopupData, 'id'>) => void
   onCallout: (outcome: CombatOutcome | null) => void
   onEntranceBanner: (visible: boolean) => void
+  onFirstFrame?: () => void
 }) {
   const { camera, size } = useThree()
   const controlsRef = useRef<OrbitControlsImpl | null>(null)
@@ -293,13 +295,21 @@ function BoardScene({
   const [laserColor, setLaserColor] = useState<THREE.Color>(HDR_CRIMSON)
   const [clashColor, setClashColor] = useState<THREE.Color>(HDR_CYAN)
 
-  // 512x512 multi-octave Carrara ivory & gold-veined obsidian marble (map + bumpMap)
-  const lightMarble = useMemo(() => createLuxuryMarbleTextures(true), [])
-  const darkMarble = useMemo(() => createLuxuryMarbleTextures(false), [])
+  const firstFrameSentRef = useRef(false)
+  // Cached multi-octave Carrara ivory & gold-veined obsidian marble (512px on mobile for fast first-frame)
+  const lightMarble = useMemo(() => createLuxuryMarbleTextures(true, isMobile), [isMobile])
+  const darkMarble = useMemo(() => createLuxuryMarbleTextures(false, isMobile), [isMobile])
   const goldFilesTex = useMemo(() => createGoldCoordTexture(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']), [])
   const goldRanksTex = useMemo(() => createGoldCoordTexture(['8', '7', '6', '5', '4', '3', '2', '1']), [])
   const shardGeo = useMemo(() => new THREE.DodecahedronGeometry(0.145, 0), [])
   const emberGeo = useMemo(() => new THREE.OctahedronGeometry(0.095, 0), [])
+  // Shared debris materials (avoids compiling/allocating 80 separate MeshPhysicalMaterials on mount)
+  const shardMats = useMemo(() => ({
+    darkA: new THREE.MeshStandardMaterial({ color: '#3f1d28', roughness: 0.26, metalness: 0.28 }),
+    darkB: new THREE.MeshStandardMaterial({ color: '#161a24', roughness: 0.26, metalness: 0.28 }),
+    whiteGold: new THREE.MeshStandardMaterial({ color: '#d2a847', roughness: 0.24, metalness: 0.78 }),
+    whiteIvory: new THREE.MeshStandardMaterial({ color: '#e0ddd4', roughness: 0.24, metalness: 0.08 }),
+  }), [])
 
   // STRICT 1:1 ENEMY COUNT = totalProblems! Final problem IS the Black Iron King Boss!
   const safeIdx = Math.min(currentIndex, Math.max(0, totalProblems - 1))
@@ -1459,6 +1469,10 @@ function BoardScene({
 
   // Frame loop: Cinematic Camera Rig + Dutch Roll + Dual-Layer Stone & Glowing Ember Shatter Physics
   useFrame((state, rawDelta) => {
+    if (!firstFrameSentRef.current) {
+      firstFrameSentRef.current = true
+      onFirstFrame?.()
+    }
     const dt = Math.min(0.05, rawDelta)
     if (paused) return
     if (hitstopRef.current > 0) {
@@ -1727,31 +1741,17 @@ function BoardScene({
         <meshBasicMaterial color={HDR_GOLD} transparent opacity={0.68} toneMapped={false} />
       </mesh>
 
-      {/* 40-Piece Sculpted Obsidian Debris Pool (Black Enemy Shatter) */}
+      {/* 40-Piece Sculpted Obsidian Debris Pool (Black Enemy Shatter — shared materials for fast first-frame) */}
       <group ref={shardsGroupRef}>
         {Array.from({ length: 40 }).map((_, i) => (
-          <mesh key={i} geometry={shardGeo} visible={false} castShadow>
-            <meshPhysicalMaterial
-              color={i % 4 === 0 ? '#3f1d28' : '#161a24'}
-              roughness={0.26}
-              metalness={0.24}
-              clearcoat={0.7}
-            />
-          </mesh>
+          <mesh key={i} geometry={shardGeo} material={i % 4 === 0 ? shardMats.darkA : shardMats.darkB} visible={false} castShadow />
         ))}
       </group>
 
       {/* 40-Piece Sculpted Glazed Ivory-Porcelain Debris Pool (White Rook Shatter on Wrong Answer/Timeout!) */}
       <group ref={whiteShardsGroupRef}>
         {Array.from({ length: 40 }).map((_, i) => (
-          <mesh key={i} geometry={shardGeo} visible={false} castShadow>
-            <meshPhysicalMaterial
-              color={i % 5 === 0 ? '#d2a847' : '#e0ddd4'}
-              roughness={0.24}
-              metalness={i % 5 === 0 ? 0.78 : 0.05}
-              clearcoat={0.6}
-            />
-          </mesh>
+          <mesh key={i} geometry={shardGeo} material={i % 5 === 0 ? shardMats.whiteGold : shardMats.whiteIvory} visible={false} castShadow />
         ))}
       </group>
 
@@ -1764,7 +1764,7 @@ function BoardScene({
         ))}
       </group>
 
-      <ContactShadows position={[0, 0.032, 0]} opacity={0.72} scale={12.5} blur={1.4} far={3.8} resolution={highQuality && !isMobile ? 512 : 256} />
+      <ContactShadows position={[0, 0.032, 0]} opacity={0.72} scale={12.5} blur={1.4} far={3.8} frames={isMobile ? 1 : Infinity} resolution={highQuality && !isMobile ? 512 : 256} />
       <Environment resolution={highQuality && !isMobile ? 256 : 128}>
         <Lightformer form="rect" intensity={1.05} color="#fff7eb" position={[-6, 9, 5]} scale={[9, 4, 1]} target={[0, 0, 0]} />
         <Lightformer form="rect" intensity={0.72} color="#cbd5e1" position={[6, 8, -6]} scale={[9, 4, 1]} target={[0, 0, 0]} />
@@ -1819,9 +1819,11 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
   const [isMobile, setIsMobile] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 640 : false))
   const [highQuality, setHighQuality] = useState(true)
   const [muted, setMuted] = useState(false)
+  const [sceneReady, setSceneReady] = useState(false)
   const [contextLost, setContextLost] = useState(false)
   const [canvasKey, setCanvasKey] = useState(0)
   const canvasCleanupRef = useRef<(() => void) | null>(null)
+  const handleFirstFrame = useCallback(() => setSceneReady(true), [])
 
   const regionMeta = REGION_BACKDROPS[props.regionId || 'axiom'] || REGION_BACKDROPS.axiom
   const onEntranceStateRef = useRef(props.onEntranceStateChange)
@@ -2223,9 +2225,27 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
             onHitPopup={triggerHitPopup}
             onCallout={setCallout}
             onEntranceBanner={handleEntranceBanner}
+            onFirstFrame={handleFirstFrame}
           />
         </Canvas>
       </WebGLBoundary>
+
+      {/* Smooth first-frame veil so mobile WebGL shader init never shows a raw pitch-black hole */}
+      <div
+        aria-hidden={sceneReady}
+        className={`absolute inset-0 z-[5] flex flex-col items-center justify-center pointer-events-none transition-opacity duration-300 ${
+          sceneReady ? 'opacity-0' : 'opacity-100'
+        }`}
+        style={{
+          background:
+            'radial-gradient(circle at 50% 42%, rgba(30, 58, 95, 0.55) 0%, rgba(12, 18, 32, 0.96) 62%, #090d16 100%)',
+        }}
+      >
+        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-cyan-400/30 bg-slate-950/70 backdrop-blur-sm text-[11px] text-cyan-200/90 tracking-wide">
+          <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+          <span>正在构筑 3D 秩序棋盘…</span>
+        </div>
+      </div>
 
       {contextLost && (
         <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-[#09090d]/95 text-center px-4">
@@ -2237,6 +2257,7 @@ export function AxiomBoard3D(props: AxiomBoard3DProps) {
             type="button"
             onClick={() => {
               setHighQuality(false)
+              setSceneReady(false)
               setContextLost(false)
               setCanvasKey((k) => k + 1)
             }}
