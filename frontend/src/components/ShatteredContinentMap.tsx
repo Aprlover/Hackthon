@@ -82,8 +82,9 @@ export function ShatteredContinentMap({
   const [view, setView] = useState(() => ({ scale: 1.0, tx: 0, ty: getBaseTy(null) }))
   const [dragging, setDragging] = useState(false)
   const [showIntro, setShowIntro] = useState(() => {
-    if (_codexIntroPlayed || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
-    try { return !localStorage.getItem('axiom_intro_seen_v2') } catch { return true }
+    if (_codexIntroPlayed) return false
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false
+    return true
   })
 
   const [showBackEasterEgg, setShowBackEasterEgg] = useState(false)
@@ -123,8 +124,7 @@ export function ShatteredContinentMap({
       return
     }
     _codexIntroPlayed = true
-    try { localStorage.setItem('axiom_intro_seen_v2', '1') } catch { /* session only */ }
-    const timer = window.setTimeout(() => setShowIntro(false), 1050)
+    const timer = window.setTimeout(() => setShowIntro(false), 1900)
     return () => window.clearTimeout(timer)
   }, [showIntro])
 

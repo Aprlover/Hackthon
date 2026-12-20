@@ -6,9 +6,27 @@
  * - Abstract `scheduleNativeReminder()` adapter ready for future `@capacitor/local-notifications`
  */
 
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import type { WrongNotebookItem } from '../types'
 import { computeExamCountdown, getCheckInSummary, type ExamGoalItem } from './examGoalStore'
 import { getMemoryRetention } from './studyExport'
+
+interface LocalNotifyPluginInterface {
+  checkPermission(): Promise<{ permission: NotificationPermission }>
+  requestPermission(): Promise<{ permission: NotificationPermission }>
+  notify(options: { title: string; body: string; id?: number }): Promise<{ delivered: boolean; permission?: string }>
+}
+
+const LocalNotifyNative = registerPlugin<LocalNotifyPluginInterface>('LocalNotify')
+let _cachedNativeNotifPerm: NotificationPermission = 'default'
+
+function isNativeAndroidPlatform(): boolean {
+  try {
+    return typeof window !== 'undefined' && Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android'
+  } catch {
+    return false
+  }
+}
 
 const STORAGE_KEY = 'axiom_v6_reminders'
 
@@ -204,6 +222,20 @@ export function getWebNotificationSupport(): WebNotificationSupport {
   if (typeof window === 'undefined') {
     return { supported: false, secureContext: false, permission: 'unsupported', reason: '非浏览器环境' }
   }
+  if (isNativeAndroidPlatform()) {
+    const perm = _cachedNativeNotifPerm
+    return {
+      supported: true,
+      secureContext: true,
+      permission: perm,
+      reason:
+        perm === 'granted'
+          ? 'Android 系统通知已授权，将在手机顶部弹出高优先级系统横幅提醒。'
+          : perm === 'denied'
+            ? '系统通知权限被关闭，请在手机「设置 → 应用 → 知汐 → 通知」中开启，或使用 .ics 日历闹钟。'
+            : '点击下方按钮授权 Android 系统通知，即可触发手机顶部系统弹窗提醒。',
+    }
+  }
   const secureContext = Boolean(
     window.isSecureContext ||
       window.location.hostname === 'localhost' ||
@@ -240,6 +272,16 @@ export function getWebNotificationSupport(): WebNotificationSupport {
 }
 
 export async function requestWebNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
+  if (isNativeAndroidPlatform()) {
+    try {
+      const res = await LocalNotifyNative.requestPermission()
+      _cachedNativeNotifPerm = res?.permission || 'denied'
+      return _cachedNativeNotifPerm
+    } catch {
+      _cachedNativeNotifPerm = 'denied'
+      return 'denied'
+    }
+  }
   const sup = getWebNotificationSupport()
   if (!sup.supported) return sup.permission
   try {
@@ -253,6 +295,37 @@ export async function sendDemoSystemNotification(
   title = '知汐 · 学习复习提醒',
   body = '你的「今日必做复习清单」已就绪，现在花 5 分钟重燃临界错题与实验要点吧！',
 ): Promise<{ deliveredNative: boolean; message: string }> {
+  if (isNativeAndroidPlatform()) {
+    try {
+      const checked = await LocalNotifyNative.checkPermission()
+      let perm: NotificationPermission = checked?.permission || 'default'
+      if (perm !== 'granted') {
+        const req = await LocalNotifyNative.requestPermission()
+        perm = req?.permission || 'denied'
+      }
+      _cachedNativeNotifPerm = perm
+      if (perm !== 'granted') {
+        return {
+          deliveredNative: false,
+          message: '未获得系统通知权限，请在系统设置中允许「知汐」发送通知（已同时触发应用内横幅）。',
+        }
+      }
+      const sent = await LocalNotifyNative.notify({ title, body })
+      if (sent?.delivered) {
+        return {
+          deliveredNative: true,
+          message: '✅ 已发送 Android 系统弹窗通知！请留意手机顶部横幅与通知栏。',
+        }
+      }
+    } catch {
+      // Fall through to in-app banner fallback
+    }
+    return {
+      deliveredNative: false,
+      message: '系统通知通道暂不可用，已降级为应用内提醒横幅 + 提示音。',
+    }
+  }
+
   const sup = getWebNotificationSupport()
   if (!sup.supported) {
     return {
@@ -476,7 +549,9 @@ export function checkDueDailyStudyReminder(): { title: string; body: string; sou
       ? `你已连续坚持 ${checkIn.currentStreak} 天，快打开「备考计划」完成今日必做清单延续连胜！`
       : '快打开「备考计划」完成今日必做复习清单与打卡，建立你的复习节奏！'
 
-  if (getWebNotificationSupport().permission === 'granted') {
+  if (isNativeAndroidPlatform()) {
+    void LocalNotifyNative.notify({ title, body }).catch(() => undefined)
+  } else if (getWebNotificationSupport().permission === 'granted') {
     try {
       new Notification(title, { body, tag: `axiom-daily-${today}` })
     } catch {

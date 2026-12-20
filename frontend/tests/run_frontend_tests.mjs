@@ -1288,8 +1288,8 @@ await runTest('Real-Device Polish Audit (6 Fixes): static print() caret, GameFor
   assert.ok(battleSrc.includes('showIntroCutscene && introScript ?'), 'BattleArenaView must defer AxiomBoard3D WebGL mount until opening cutscene finishes')
   assert.ok(animeSrc.includes('const failsafe = window.setTimeout') && animeSrc.includes("element.style.opacity = ''"), 'fadeOverlayIn must include failsafe opacity cleanup')
 
-  // 6. Short first-visit codex reveal
-  assert.ok(atlasSrc.includes('codex-book-cover') && atlasSrc.includes('axiom_intro_seen_v2') && atlasSrc.includes('setShowIntro(false), 1050') && fs.readFileSync(path.join(SRC_ROOT, 'index.css'), 'utf8').includes('rotateY(-132deg)') && atlasSrc.includes('createPortal(introNode'), 'Book intro must render full 3D hardcover page flip in portal')
+  // 6. Cold-start 3D hardcover codex reveal (plays once per app launch, never permanently blocked by localStorage)
+  assert.ok(atlasSrc.includes('codex-book-cover') && atlasSrc.includes('_codexIntroPlayed') && atlasSrc.includes('setShowIntro(false), 1900') && fs.readFileSync(path.join(SRC_ROOT, 'index.css'), 'utf8').includes('rotateY(-132deg)') && atlasSrc.includes('createPortal(introNode'), 'Book intro must render full 3D hardcover page flip in portal')
 })
 
 await runTest('Fast APK Updater (Plan A): prioritizes self-hosted & domestic mirrors before GitHub direct, 64KB buffer & 6s failover', () => {
