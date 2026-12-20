@@ -34,27 +34,81 @@ const RESERVED_FUNCS = [
 
 const RESERVED_TOKENS = [...RESERVED_FUNCS, 'pi', 'oo', 'inf', 'none']
 
+const SUPERSCRIPT_MAP: Record<string, string> = {
+  '⁰': '0',
+  '¹': '1',
+  '²': '2',
+  '³': '3',
+  '⁴': '4',
+  '⁵': '5',
+  '⁶': '6',
+  '⁷': '7',
+  '⁸': '8',
+  '⁹': '9',
+  '⁻': '-',
+  '⁺': '+',
+}
+
+function convertUnicodeSuperscripts(input: string): string {
+  return input.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+/g, (seq) => {
+    const mapped = Array.from(seq)
+      .map((ch) => SUPERSCRIPT_MAP[ch] ?? ch)
+      .join('')
+    return mapped.length > 1 || mapped.startsWith('-') ? `^(${mapped})` : `^${mapped}`
+  })
+}
+
 function normalizeSingleExpr(raw: string): string {
   let s = raw.trim()
   if (!s) return ''
   if (/^(none|无|无极值|无拐点)$/i.test(s)) return 'none'
 
-  // 1. Clean common Unicode & keyboard variants
-  s = s
-    .replace(/×|·|⋅/g, '*')
+  // 1. Clean common Unicode, Chinese handwriting & keyboard variants
+  s = convertUnicodeSuperscripts(s)
+    .replace(/×|·|⋅|•|∙|∗/g, '*')
     .replace(/÷/g, '/')
     .replace(/[−–—]/g, '-')
-    .replace(/（/g, '(')
-    .replace(/）/g, ')')
+    .replace(/（|［|\[/g, '(')
+    .replace(/）|］|\]/g, ')')
+    .replace(/｛/g, '{')
+    .replace(/｝/g, '}')
     .replace(/π/g, 'pi')
     .replace(/∞/g, 'oo')
+    // Treat ASCII dot `.` as multiplication when NOT a decimal number (\d.\d)
+    .replace(/([a-zA-Z)\]])\s*\.\s*([a-zA-Z0-9(\[])/g, '$1*$2')
+    .replace(/(\d)\s*\.\s*([a-zA-Z(\[])/g, '$1*$2')
+    // Absolute value bars: `ln|x|` -> `ln(abs(x))`, `|x-1|` -> `abs(x-1)`
+    .replace(/\b(ln|log)\s*\|([^|]+)\|/gi, '$1(abs($2))')
+    .replace(/\|([^|]+)\|/g, 'abs($1)')
+    // Square roots
     .replace(/√\s*\(/g, 'sqrt(')
     .replace(/√\s*([a-zA-Z0-9]+)/g, 'sqrt($1)')
-    .replace(/²/g, '^2')
-    .replace(/³/g, '^3')
-    .replace(/⁴/g, '^4')
-    .replace(/e\^\(([^()]+)\)/gi, 'exp($1)')
-    .replace(/e\^([a-zA-Z0-9]+)/gi, 'exp($1)')
+    // Braced exponents `x^{2n}` -> `x^(2n)`
+    .replace(/\^\s*\{([^{}]+)\}/g, '^($1)')
+    // Chinese/Soviet-style trig & hyperbolic aliases
+    .replace(/\barcctg\b/gi, 'arccot')
+    .replace(/\barctg\b/gi, 'arctan')
+    .replace(/\bctg\b/gi, 'cot')
+    .replace(/\btg\b/gi, 'tan')
+    .replace(/\bsh\b/gi, 'sinh')
+    .replace(/\bch\b/gi, 'cosh')
+    .replace(/\bth\b/gi, 'tanh')
+    // Normalize handwritten uppercase X -> x
+    .replace(/X/g, 'x')
+
+  // Natural exponential shorthand: e^(2x), e^2x, e^-x, e^x^2
+  s = s
+    .replace(/\be\s*\^\s*\(([^()]+)\)/gi, 'exp($1)')
+    .replace(/\be\s*\^\s*(-?(?:\d+\s*)?[a-zA-Z](?:\s*\^\s*(?:\([^()]+\)|-?[a-zA-Z0-9]+))?|-?\d+)/gi, 'exp($1)')
+
+  // Trig/log power shorthand: `sin^2 x`, `cos^2(2x)`, `sec^2 x` -> `(sin(x))^(2)`
+  const powerFuncPattern =
+    /\b(arcsin|arccos|arctan|arccot|asin|acos|atan|acot|sinh|cosh|tanh|sin|cos|tan|cot|sec|csc|ln|log)\s*\^\s*(\([^()]+\)|-?\d+)\s*(\([^()]+\)|(?:\d+\s*)?[a-zA-Z](?:\s*\^\s*(?:\([^()]+\)|-?[a-zA-Z0-9]+))?)/gi
+  s = s.replace(powerFuncPattern, (_, fn: string, pow: string, arg: string) => {
+    const cleanArg = arg.startsWith('(') ? arg : `(${arg})`
+    const cleanPow = pow.startsWith('(') ? pow : `(${pow})`
+    return `(${fn.toLowerCase()}${cleanArg})^${cleanPow}`
+  })
 
   // 2. Protect reserved math function names & constants with unique single-token placeholders
   const placeholders: string[] = []
@@ -65,32 +119,40 @@ function normalizeSingleExpr(raw: string): string {
     return `\uE000${idx}\uE001`
   })
 
-  // 3. Insert explicit `*` for natural implicit multiplication:
+  // 3. Wrap omitted parentheses on handwritten function arguments BEFORE implicit `*`:
+  //    e.g. `2x cos x^2` -> `2x cos(x^2)`, `sin 2x` -> `sin(2x)`, `sin2x` -> `sin(2x)`, `ln x` -> `ln(x)`
+  const funcArgRegex =
+    /\uE000(\d+)\uE001\s*(?!\()(-?(?:\d+(?:\.\d+)?\s*)?[a-zA-Z](?:\s*\^\s*(?:\([^()]+\)|-?[a-zA-Z0-9]+))?|-?\d+(?:\.\d+)?)/g
+  s = s.replace(funcArgRegex, (full, idxStr: string, arg: string) => {
+    const word = placeholders[Number(idxStr)]
+    if (RESERVED_FUNCS.includes(word)) {
+      return `\uE000${idxStr}\uE001(${arg.trim()})`
+    }
+    return full
+  })
+
+  // 4. Insert explicit `*` for natural implicit multiplication:
   //    - number followed by variable, placeholder, or '('  e.g. 2x, 2sin(x), 2(x+1), 2pi
   s = s.replace(/(\d)\s*([a-zA-Z(]|\uE000)/g, '$1*$2')
-  //    - closing ')' followed by number, variable, placeholder, or '('  e.g. (x+1)(x-1), (x+1)x
+  //    - closing ')' followed by number, variable, placeholder, or '('  e.g. (x+1)(x-1), (x+1)x, sin(x)cos(x)
   s = s.replace(/\)\s*([a-zA-Z0-9(]|\uE000)/g, ')*$1')
   //    - variable followed by placeholder (function or pi) or '('  e.g. xcos(x^2), x(x+1), x sin(x)
   s = s.replace(/([a-zA-Z])\s*(\uE000|\()/g, '$1*$2')
-  //    - placeholder (like pi or cos) followed by variable/number ONLY when placeholder is `pi`
+  //    - placeholder `pi` followed by variable/number/placeholder/'('
   s = s.replace(/\uE000(\d+)\uE001\s*([a-zA-Z0-9(]|\uE000)/g, (full, idxStr: string, next: string) => {
     const word = placeholders[Number(idxStr)]
     if (word === 'pi') {
       return `\uE000${idxStr}\uE001*${next}`
-    }
-    // Allow shorthand like `sin x` -> `sin(x)` when space separates func & single var without '('
-    if (RESERVED_FUNCS.includes(word) && next !== '(' && /^[a-zA-Z0-9]$/.test(next)) {
-      return `\uE000${idxStr}\uE001(${next})`
     }
     return full
   })
   //    - space between two variables like `x y` -> `x*y`
   s = s.replace(/([a-zA-Z])\s+([a-zA-Z])/g, '$1*$2')
 
-  // 4. Restore protected tokens
+  // 5. Restore protected tokens
   s = s.replace(/\uE000(\d+)\uE001/g, (_, idxStr: string) => placeholders[Number(idxStr)] || '')
 
-  // 5. Collapse accidental duplicate operators
+  // 6. Collapse accidental duplicate operators
   s = s.replace(/\*{3,}/g, '**').replace(/\s+/g, ' ').trim()
   return s
 }

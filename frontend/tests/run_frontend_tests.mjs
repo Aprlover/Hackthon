@@ -1317,6 +1317,25 @@ await runTest('Fast APK Updater (Plan A): prioritizes self-hosted & domestic mir
   assert.ok(wfSrc.includes('zhixi-v${APP_VERSION_NAME}.apk'), 'build-apk.yml must publish immutable versioned APK filename in version.json')
 })
 
+await runTest('人类手写数学表达归一化：省略括号(2x cos x^2)、点乘(·/.)、三角幂次、绝对值与简写全兼容', async () => {
+  const mf = await loadTsModule('utils/mathFormat.ts')
+  assert.equal(mf.normalizeHumanInputToSympy('2x cos x^2'), '2*x*cos(x^2)')
+  assert.equal(mf.normalizeHumanInputToSympy('2xcosx^2'), '2*x*cos(x^2)')
+  assert.equal(mf.normalizeHumanInputToSympy('2X cos x²'), '2*x*cos(x^2)')
+  assert.equal(mf.normalizeHumanInputToSympy('2x·cos x^2'), '2*x*cos(x^2)')
+  assert.equal(mf.normalizeHumanInputToSympy('2x.cos x^2'), '2*x*cos(x^2)')
+  assert.equal(mf.normalizeHumanInputToSympy('0.5x^2'), '0.5*x^2')
+  assert.equal(mf.normalizeHumanInputToSympy('sin 2x'), 'sin(2*x)')
+  assert.equal(mf.normalizeHumanInputToSympy('sin2x'), 'sin(2*x)')
+  assert.equal(mf.normalizeHumanInputToSympy('sin^2 x'), '(sin(x))^(2)')
+  assert.equal(mf.normalizeHumanInputToSympy('sec^2(2x)'), '(sec(2*x))^(2)')
+  assert.equal(mf.normalizeHumanInputToSympy('ln|x|'), 'ln(abs(x))')
+  assert.equal(mf.normalizeHumanInputToSympy('e^2x'), 'exp(2*x)')
+  assert.equal(mf.normalizeHumanInputToSympy('e^-x'), 'exp(-x)')
+  assert.equal(mf.normalizeHumanInputToSympy('tg x + ctg 2x'), 'tan(x) + cot(2*x)')
+  assert.equal(mf.normalizeHumanInputToSympy('sin x cos x'), 'sin(x)*cos(x)')
+})
+
 await runTest('十二个年级的数学关卡、练习题和本地进度隔离', async () => {
   const practice = await loadTsModule('utils/gradePractice.ts')
   assert.equal(practice.routes.length, 12)

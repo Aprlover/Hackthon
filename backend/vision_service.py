@@ -158,6 +158,9 @@ def _clean_vlm_sympy_expr(raw: str) -> str:
         ("π", "pi"),
         ("×", "*"),
         ("·", "*"),
+        ("⋅", "*"),
+        ("•", "*"),
+        ("∙", "*"),
         ("−", "-"),
         ("–", "-"),
         ("{", "("),
@@ -166,6 +169,16 @@ def _clean_vlm_sympy_expr(raw: str) -> str:
     ]
     for old, new in replacements:
         s = s.replace(old, new)
+    # Treat ASCII dot `.` between letters/tokens as multiplication (preserve decimals like 0.5)
+    s = re.sub(r"([a-zA-Z)])\s*\.\s*([a-zA-Z0-9(])", r"\1*\2", s)
+    s = re.sub(r"(\d)\s*\.\s*([a-zA-Z(])", r"\1*\2", s)
+    # Wrap omitted function arguments e.g. `cos x**2` -> `cos(x**2)`, `sin 2x` -> `sin(2*x)`
+    s = re.sub(
+        r"\b(arcsin|arccos|arctan|arccot|asin|acos|atan|acot|sinh|cosh|tanh|sin|cos|tan|cot|sec|csc|ln|log)\s*(?!\()(-?(?:\d+(?:\.\d+)?\s*)?[a-zA-Z](?:\s*\*\*\s*(?:\([^()]+\)|-?[a-zA-Z0-9]+))?|-?\d+(?:\.\d+)?)",
+        lambda m: f"{m.group(1)}({m.group(2).strip()})",
+        s,
+        flags=re.IGNORECASE,
+    )
     return s.strip()
 
 
@@ -552,6 +565,11 @@ def recognize_answer_from_image(image_base64: str, problem_type: ProblemType) ->
 
     prompt = (
         f"请识别学生手写作业照片中的解答。{type_hint}\n"
+        "重要手写习惯转换规则（务必体现在 recognizedSympy 中）：\n"
+        "1. 人类手写常省略函数括号：如 2x cos x^2、sin 2x、ln x、e^2x 必须严格转为 2*x*cos(x**2)、sin(2*x)、log(x)、exp(2*x)，绝不可误判为 cos(x)**2！\n"
+        "2. 字母/函数间的点号（· 或 .）是乘号 *，不是小数点；如 2x·cos x^2 或 2x.cos x^2 必须转为 2*x*cos(x**2)。\n"
+        "3. 三角/对数幂次：如 sin^2 x、sec^2(2x) 必须转为 (sin(x))**2、(sec(2*x))**2。\n"
+        "4. 中文/简写习惯：tg/ctg/arctg 转为 tan/cot/atan，ln|x| 转为 log(Abs(x))，手写大写 X 转为小写 x，连笔像 los 的三角函数按上下文识别为 cos。\n"
         "严格返回 JSON：\n"
         '{"recognizedText": "学生最终答案原始写法", "recognizedSympy": "可由SymPy解析的标准格式", '
         '"processSummary": "用1-2句客观概括学生手写步骤，便于错因定位"}'

@@ -75,26 +75,95 @@ BINARY_OPERATORS = {
 NONE_KEYWORDS = {"none", "null", "无", "没有", "无极值", "无拐点", "不存在", "empty", "∅"}
 
 
+_SUPERSCRIPT_MAP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺", "0123456789-+")
+_SHORTHAND_FUNCS = (
+    "arctan|arcsin|arccos|arccot|atan|asin|acos|acot|"
+    "sinh|cosh|tanh|sqrt|sin|cos|tan|cot|sec|csc|exp|log|ln|abs"
+)
+
+
 def _sanitize_math_text(raw: str) -> str:
     s = raw.strip()
     if not s or len(s) > 220:
         raise ValueError("数学表达式为空或超出长度限制")
-    # Common Chinese / Unicode operator normalization
+    # Convert Unicode superscripts (e.g. x² -> x^2, x⁻² -> x^(-2))
+    s = re.sub(
+        r"[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]+",
+        lambda m: (
+            f"^({m.group(0).translate(_SUPERSCRIPT_MAP)})"
+            if len(m.group(0)) > 1 or m.group(0).startswith("⁻")
+            else f"^{m.group(0).translate(_SUPERSCRIPT_MAP)}"
+        ),
+        s,
+    )
+    # Common Chinese / Unicode operator normalization (including multiplication dots)
     s = (
         s.replace("−", "-")
         .replace("–", "-")
+        .replace("—", "-")
         .replace("×", "*")
         .replace("·", "*")
+        .replace("⋅", "*")
+        .replace("•", "*")
+        .replace("∙", "*")
+        .replace("∗", "*")
         .replace("÷", "/")
         .replace("π", "pi")
         .replace("∞", "oo")
         .replace("（", "(")
         .replace("）", ")")
+        .replace("［", "(")
+        .replace("］", ")")
+        .replace("[", "(")
+        .replace("]", ")")
+        .replace("｛", "{")
+        .replace("｝", "}")
         .replace("，", ",")
         .replace("；", ",")
     )
+    # Treat ASCII dot `.` as multiplication when NOT a decimal number (\d.\d)
+    s = re.sub(r"([a-zA-Z)])\s*\.\s*([a-zA-Z0-9(])", r"\1*\2", s)
+    s = re.sub(r"(\d)\s*\.\s*([a-zA-Z(])", r"\1*\2", s)
+    # Absolute value: `ln|x|` -> `ln(abs(x))`, `|x-1|` -> `abs(x-1)`
+    s = re.sub(r"\b(ln|log)\s*\|([^|]+)\|", r"\1(abs(\2))", s, flags=re.IGNORECASE)
+    s = re.sub(r"\|([^|]+)\|", r"abs(\1)", s)
+    # Square root `√x` / `√(x+1)`
+    s = re.sub(r"√\s*\(", "sqrt(", s)
+    s = re.sub(r"√\s*([a-zA-Z0-9]+)", r"sqrt(\1)", s)
+    # Braced exponents `x^{2}` -> `x^(2)`
+    s = re.sub(r"\^\s*\{([^{}]+)\}", r"^(\1)", s)
+    # Chinese/Soviet-style trig & hyperbolic aliases
+    s = re.sub(r"\barcctg\b", "arccot", s, flags=re.IGNORECASE)
+    s = re.sub(r"\barctg\b", "arctan", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bctg\b", "cot", s, flags=re.IGNORECASE)
+    s = re.sub(r"\btg\b", "tan", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bsh\b", "sinh", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bch\b", "cosh", s, flags=re.IGNORECASE)
+    s = re.sub(r"\bth\b", "tanh", s, flags=re.IGNORECASE)
+    # Lowercase handwritten uppercase function names and X -> x
+    s = re.sub(rf"\b({_SHORTHAND_FUNCS})\b", lambda m: m.group(1).lower(), s, flags=re.IGNORECASE)
+    s = s.replace("X", "x")
     # Strip leading "y'=" or "f'(x)=" or "y=" if student pasted equation
     s = re.sub(r"^[a-zA-Z]('|\(x\)|'\(x\))?\s*=\s*", "", s)
+    # Natural exponential shorthand: e^2x, e^-x, e^x^2
+    s = re.sub(r"\be\s*\^\s*\(([^()]+)\)", r"exp(\1)", s)
+    s = re.sub(
+        r"\be\s*\^\s*(-?(?:\d+\s*)?[a-zA-Z](?:\s*\^\s*(?:\([^()]+\)|-?[a-zA-Z0-9]+))?|-?\d+)",
+        r"exp(\1)",
+        s,
+    )
+    # Trig/log power shorthand: `sin^2 x`, `cos^2(2x)`, `sec^2 x` -> `(sin(x))^(2)`
+    s = re.sub(
+        rf"\b({_SHORTHAND_FUNCS})\s*\^\s*(\([^()]+\)|-?\d+)\s*(\([^()]+\)|(?:\d+\s*)?[a-zA-Z](?:\s*\^\s*(?:\([^()]+\)|-?[a-zA-Z0-9]+))?)",
+        lambda m: f"({m.group(1)}{m.group(3) if m.group(3).startswith('(') else '(' + m.group(3) + ')'})^{m.group(2) if m.group(2).startswith('(') else '(' + m.group(2) + ')'}",
+        s,
+    )
+    # Omitted parentheses on function arguments: `2x cos x^2` -> `2x cos(x^2)`, `sin 2x` -> `sin(2x)`
+    s = re.sub(
+        rf"\b({_SHORTHAND_FUNCS})\s*(?!\()(-?(?:\d+(?:\.\d+)?\s*)?[a-zA-Z](?:\s*\^\s*(?:\([^()]+\)|-?[a-zA-Z0-9]+))?|-?\d+(?:\.\d+)?)",
+        lambda m: f"{m.group(1)}({m.group(2).strip()})",
+        s,
+    )
     return s.strip()
 
 
