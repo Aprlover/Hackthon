@@ -732,7 +732,7 @@ export function ShatteredContinentMap({
           zIndexClass="z-[90]"
           sheetOnMobile={false}
           staggerMs={44}
-          panelClassName="force-dark w-full max-w-sm rounded-[22px] overflow-hidden border border-[#e6c36a]/45 bg-[#0b111d] text-slate-100 shadow-2xl"
+          panelClassName="theme-adaptive-modal w-full max-w-sm rounded-[22px] overflow-hidden border border-[#e6c36a]/45 bg-[#0b111d] text-slate-100 shadow-2xl"
         >
           {(requestClose) => (
             <>

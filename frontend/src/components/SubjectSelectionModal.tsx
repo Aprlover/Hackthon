@@ -71,7 +71,7 @@ export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose, 
       closeOnEscape={mode === 'edit'}
       zIndexClass="z-[96]"
       staggerMs={26}
-      panelClassName="force-dark w-full md:max-w-lg max-h-[calc(var(--vh,1vh)*92)] rounded-t-[24px] md:rounded-[24px] border border-[#e6c36a]/35 bg-[#091120] text-slate-100 flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.75)] safe-bottom"
+      panelClassName="theme-adaptive-modal w-full md:max-w-lg max-h-[calc(var(--vh,1vh)*92)] rounded-t-[24px] md:rounded-[24px] border border-[#e6c36a]/35 bg-[#091120] text-slate-100 flex flex-col overflow-hidden shadow-[0_24px_80px_rgba(0,0,0,0.75)] safe-bottom"
     >
       {(requestClose) => (
         <>

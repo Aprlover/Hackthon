@@ -75,7 +75,7 @@ export function QrProjectionModal({ task, isDemoSandbox = false, onClose }: Prop
       zIndexClass="z-[98]"
       sheetOnMobile={false}
       staggerMs={42}
-      panelClassName="force-dark obsidian-glass w-full max-w-md rounded-[24px] p-5 md:p-6 shadow-[0_32px_96px_rgba(0,0,0,0.88)] space-y-4 border border-[#e6c36a]/38"
+      panelClassName="theme-adaptive-modal obsidian-glass w-full max-w-md rounded-[24px] p-5 md:p-6 shadow-[0_32px_96px_rgba(0,0,0,0.88)] space-y-4 border border-[#e6c36a]/38"
     >
       {(requestClose) => (
         <>

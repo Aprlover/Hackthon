@@ -508,7 +508,7 @@ export function HomeworkUploadModal({
       onClose={onClose}
       zIndexClass="z-[84]"
       staggerMs={34}
-      panelClassName="force-dark relative w-full sm:max-w-2xl rounded-t-[26px] sm:rounded-[26px] overflow-hidden border border-[#e6c36a]/32 bg-[#07111e] text-slate-100 shadow-[0_32px_96px_rgba(0,0,0,0.88)] max-h-[calc(var(--vh,1vh)*92)] flex flex-col"
+      panelClassName="theme-adaptive-modal relative w-full sm:max-w-2xl rounded-t-[26px] sm:rounded-[26px] overflow-hidden border border-[#e6c36a]/32 bg-[#07111e] text-slate-100 shadow-[0_32px_96px_rgba(0,0,0,0.88)] max-h-[calc(var(--vh,1vh)*92)] flex flex-col"
     >
       {(requestClose) => (
         <div className="relative flex flex-col max-h-[calc(var(--vh,1vh)*92)] overflow-hidden">

@@ -1422,7 +1422,7 @@ export function TeaHouseView({
           onClose={() => setDetailPost(null)}
           zIndexClass="z-[90]"
           staggerMs={42}
-          panelClassName="force-dark obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/32 overflow-hidden shadow-[0_30px_90px_rgba(0,0,0,0.88)] max-h-[calc(var(--vh,1vh)*86)] flex flex-col"
+          panelClassName="theme-adaptive-modal obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/32 overflow-hidden shadow-[0_30px_90px_rgba(0,0,0,0.88)] max-h-[calc(var(--vh,1vh)*86)] flex flex-col"
         >
           {(requestClose) => {
             const detailLatex = formatFormulaToLatex(detailPost.formula)
@@ -1562,7 +1562,7 @@ export function TeaHouseView({
           }}
           zIndexClass="z-[90]"
           staggerMs={30}
-          panelClassName="force-dark obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/30 max-h-[calc(var(--vh,1vh)*88)] sm:max-h-[calc(var(--vh,1vh)*86)] flex flex-col overflow-hidden shadow-[0_30px_90px_rgba(0,0,0,0.88)]"
+          panelClassName="theme-adaptive-modal obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/30 max-h-[calc(var(--vh,1vh)*88)] sm:max-h-[calc(var(--vh,1vh)*86)] flex flex-col overflow-hidden shadow-[0_30px_90px_rgba(0,0,0,0.88)]"
         >
           {(requestClose) => (
             <>
@@ -2240,7 +2240,7 @@ export function TeaHouseView({
           onClose={() => setShowImport(false)}
           zIndexClass="z-[90]"
           staggerMs={38}
-          panelClassName="force-dark obsidian-glass w-full sm:max-w-md rounded-t-[22px] sm:rounded-[22px] border border-[#e6c36a]/28 p-5 space-y-3 shadow-2xl"
+          panelClassName="theme-adaptive-modal obsidian-glass w-full sm:max-w-md rounded-t-[22px] sm:rounded-[22px] border border-[#e6c36a]/28 p-5 space-y-3 shadow-2xl"
         >
           {(requestClose) => (
             <>

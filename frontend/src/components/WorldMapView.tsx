@@ -2712,7 +2712,7 @@ export function WorldMapView({
           onClose={() => setShowQuickPractice(false)}
           zIndexClass="z-[80]"
           staggerMs={38}
-          panelClassName="force-dark obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/30 p-4 md:p-5 max-h-[calc(var(--vh,1vh)*86)] overflow-y-auto no-scrollbar space-y-4 shadow-2xl"
+          panelClassName="theme-adaptive-modal obsidian-glass w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[24px] border border-[#e6c36a]/30 p-4 md:p-5 max-h-[calc(var(--vh,1vh)*86)] overflow-y-auto no-scrollbar space-y-4 shadow-2xl"
         >
           {(requestClose) => (
             <>
@@ -2863,7 +2863,7 @@ export function WorldMapView({
           onClose={() => setShowRaidModal(false)}
           zIndexClass="z-[80]"
           staggerMs={42}
-          panelClassName="force-dark obsidian-glass w-full sm:max-w-sm max-h-[calc(var(--vh,1vh)*82)] overflow-y-auto rounded-t-[22px] sm:rounded-[22px] border border-[#e6c36a]/30 p-5 space-y-3.5 shadow-2xl"
+          panelClassName="theme-adaptive-modal obsidian-glass w-full sm:max-w-sm max-h-[calc(var(--vh,1vh)*82)] overflow-y-auto rounded-t-[22px] sm:rounded-[22px] border border-[#e6c36a]/30 p-5 space-y-3.5 shadow-2xl"
         >
           {(requestClose) => (
             <>

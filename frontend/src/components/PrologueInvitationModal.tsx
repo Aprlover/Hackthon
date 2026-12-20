@@ -35,7 +35,7 @@ export function PrologueInvitationModal({
       zIndexClass="z-[95]"
       sheetOnMobile={false}
       staggerMs={50}
-      panelClassName="force-dark obsidian-glass w-full max-w-md rounded-[24px] overflow-hidden border border-[#e6c36a]/42 shadow-[0_32px_90px_rgba(0,0,0,0.88)]"
+      panelClassName="theme-adaptive-modal obsidian-glass w-full max-w-md rounded-[24px] overflow-hidden border border-[#e6c36a]/42 shadow-[0_32px_90px_rgba(0,0,0,0.88)]"
     >
       {(requestClose) => (
         <div className="relative">

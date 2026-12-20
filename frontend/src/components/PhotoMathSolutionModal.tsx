@@ -289,23 +289,23 @@ export function PhotoMathSolutionModal({
       zIndexClass="z-[96]"
       sheetOnMobile
       staggerMs={38}
-      panelClassName="force-dark relative w-full max-w-2xl max-h-[calc(var(--vh,1vh)*92)] rounded-t-[26px] sm:rounded-[24px] overflow-hidden border border-[#e6c36a]/30 bg-[#060f1d] text-slate-100 shadow-[0_28px_90px_rgba(2,8,20,0.88)] flex flex-col"
+      panelClassName="relative w-full max-w-2xl max-h-[calc(var(--vh,1vh)*92)] rounded-t-[26px] sm:rounded-[24px] overflow-hidden border border-[var(--border-strong)] dark:border-[#e6c36a]/30 bg-[var(--bg-surface)] dark:bg-[#07111f] text-[var(--text-primary)] dark:text-slate-100 shadow-[0_24px_70px_rgba(15,23,42,0.18)] dark:shadow-[0_28px_90px_rgba(2,8,20,0.88)] flex flex-col"
     >
       {(requestClose) => (
         <>
           {/* Ambient Top Aurora & SVG Astrolabe Filigree (Anime.js Drawable) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-44"
+            className="pointer-events-none absolute inset-x-0 top-0 h-36 opacity-55 dark:opacity-100"
             style={{
               background:
-                'radial-gradient(72% 100% at 50% -10%, rgba(34,211,238,0.22) 0%, rgba(230,195,106,0.10) 45%, transparent 100%)',
+                'radial-gradient(72% 100% at 50% -12%, rgba(10,138,156,0.16) 0%, rgba(184,134,40,0.08) 48%, transparent 100%)',
             }}
           />
           <svg
             aria-hidden="true"
             viewBox="0 0 360 120"
-            className="pointer-events-none absolute top-0 right-0 w-56 h-24 opacity-30"
+            className="pointer-events-none absolute top-0 right-0 w-52 h-24 opacity-20 dark:opacity-30"
           >
             <circle
               data-anime-draw
@@ -313,7 +313,7 @@ export function PhotoMathSolutionModal({
               cy="20"
               r="58"
               fill="none"
-              stroke="#3fe0ee"
+              stroke="var(--accent)"
               strokeWidth="0.9"
               strokeDasharray="4 6"
             />
@@ -323,42 +323,42 @@ export function PhotoMathSolutionModal({
               cy="20"
               r="84"
               fill="none"
-              stroke="#e6c36a"
+              stroke="var(--relic)"
               strokeWidth="0.7"
             />
             <path
               data-anime-draw
               d="M 190 20 L 350 20 M 290 -30 L 290 95"
               fill="none"
-              stroke="#3fe0ee"
+              stroke="var(--accent)"
               strokeWidth="0.6"
               strokeOpacity="0.65"
             />
           </svg>
 
           {/* Header */}
-          <div className="relative z-10 shrink-0 px-4 sm:px-5 pt-4 pb-3 border-b border-white/10 flex items-center justify-between gap-3">
+          <div className="relative z-10 shrink-0 px-4 sm:px-5 pt-4 pb-3 border-b border-[var(--border-subtle)] dark:border-white/10 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div
                 data-anime-crest
-                className="w-9 h-9 rounded-[11px] rotate-45 shrink-0 flex items-center justify-center border border-[#3fe0ee]/55 shadow-[0_0_20px_rgba(63,224,238,0.32)]"
+                className="w-10 h-10 rounded-[13px] shrink-0 flex items-center justify-center border border-white/30 dark:border-[#3fe0ee]/45 shadow-[0_6px_16px_rgba(10,138,156,0.22)] dark:shadow-[0_0_20px_rgba(63,224,238,0.28)]"
                 style={{
-                  background: 'linear-gradient(135deg, rgba(15,181,200,0.9), rgba(201,162,74,0.78))',
+                  background: 'linear-gradient(135deg, #0a8a9c 0%, #0d9eb0 58%, #c79a3b 100%)',
                 }}
               >
-                <Sparkles className="-rotate-45 w-4 h-4 text-white" strokeWidth={2.2} />
+                <Sparkles className="w-[18px] h-[18px] text-white" strokeWidth={2.2} />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="font-display font-bold text-[15px] sm:text-base text-white tracking-wide truncate">
+                  <h2 className="font-display font-bold text-[15.5px] sm:text-base text-[var(--text-primary)] dark:text-white tracking-tight">
                     全题型拍题精讲
                   </h2>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#3fe0ee]/15 border border-[#3fe0ee]/35 text-[#8cf0fa]">
+                  <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-[var(--accent-soft)] border border-[var(--accent)]/30 text-[var(--accent)] dark:bg-[#3fe0ee]/15 dark:border-[#3fe0ee]/35 dark:text-[#8cf0fa]">
                     {isDemoSample ? '示范题集' : `共 ${problems.length} 题`}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                  支持全部数学分支分步精讲 · 无需游戏化直出教科书级解析
+                <p className="text-[11.5px] text-[var(--text-muted)] dark:text-slate-400 mt-0.5 truncate">
+                  全分支分步精讲 · 教科书级推导与验算
                 </p>
               </div>
             </div>
@@ -367,7 +367,7 @@ export function PhotoMathSolutionModal({
               type="button"
               onClick={requestClose}
               aria-label="关闭解答弹窗"
-              className="w-8 h-8 rounded-full bg-white/8 hover:bg-white/16 border border-white/12 text-slate-300 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition"
+              className="w-8 h-8 rounded-full bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface-hover)] dark:bg-white/8 dark:hover:bg-white/16 border border-[var(--border-subtle)] dark:border-white/12 text-[var(--text-secondary)] hover:text-[var(--text-primary)] dark:text-slate-300 dark:hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition"
             >
               <X className="w-4 h-4" />
             </button>
@@ -375,7 +375,7 @@ export function PhotoMathSolutionModal({
 
           {/* Multi-Problem Pill Bar (when > 1 problem) */}
           {problems.length > 1 && (
-            <div className="relative z-10 shrink-0 px-4 sm:px-5 py-2.5 border-b border-white/8 bg-[#040a14]/70 flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <div className="relative z-10 shrink-0 px-4 sm:px-5 py-2.5 border-b border-[var(--border-subtle)] dark:border-white/8 bg-[var(--bg-canvas)]/75 dark:bg-[#040a14]/70 flex items-center gap-2 overflow-x-auto no-scrollbar">
               {problems.map((item, idx) => {
                 const active = idx === activeIdx
                 return (
@@ -383,20 +383,26 @@ export function PhotoMathSolutionModal({
                     key={item.id}
                     type="button"
                     onClick={() => setActiveIdx(idx)}
-                    className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition cursor-pointer flex items-center gap-1.5 ${
+                    className={`shrink-0 px-3 py-1.5 rounded-full text-[11.5px] font-semibold border transition cursor-pointer flex items-center gap-1.5 ${
                       active
-                        ? 'text-white border-[#3fe0ee]/60 shadow-[0_4px_16px_rgba(34,211,238,0.28)]'
-                        : 'text-slate-300 border-white/10 bg-white/[0.04] hover:border-white/25'
+                        ? 'text-white border-[#0a8a9c]/60 dark:border-[#3fe0ee]/60 shadow-[0_4px_14px_rgba(10,138,156,0.24)]'
+                        : 'text-[var(--text-secondary)] dark:text-slate-300 border-[var(--border-subtle)] dark:border-white/10 bg-[var(--bg-surface)] dark:bg-white/[0.04] hover:border-[var(--accent)]/40 dark:hover:border-white/25'
                     }`}
                     style={
                       active
-                        ? { background: 'linear-gradient(135deg, rgba(14,165,183,0.92), rgba(11,95,120,0.92))' }
+                        ? { background: 'linear-gradient(135deg, #0a8a9c, #0b6d7f)' }
                         : undefined
                     }
                   >
-                    <span className="font-mono text-[10px] opacity-85">0{idx + 1}</span>
+                    <span className="font-mono text-[10px] opacity-80">0{idx + 1}</span>
                     <span>{item.category.split('·')[0].trim()}</span>
-                    {item.sympyVerified && <CheckCircle2 className="w-3 h-3 text-emerald-300" />}
+                    {item.sympyVerified && (
+                      <CheckCircle2
+                        className={`w-3.5 h-3.5 ${
+                          active ? 'text-emerald-200' : 'text-emerald-600 dark:text-emerald-300'
+                        }`}
+                      />
+                    )}
                   </button>
                 )
               })}
@@ -407,76 +413,75 @@ export function PhotoMathSolutionModal({
           <div
             ref={scrollRef}
             data-no-rubber="true"
-            className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 space-y-4"
+            className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 space-y-4 bg-[var(--bg-canvas)]/45 dark:bg-transparent"
           >
             <div ref={contentRef} className="space-y-4">
               {/* 1. Problem Folio Card */}
               <div
                 data-solution-folio
-                className="rounded-[18px] p-4 border border-[#3fe0ee]/28 space-y-3"
-                style={{
-                  background:
-                    'linear-gradient(160deg, rgba(13,27,46,0.95) 0%, rgba(7,16,30,0.96) 100%)',
-                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
-                }}
+                className="rounded-[20px] p-4 sm:p-5 border border-[var(--border-subtle)] dark:border-[#3fe0ee]/25 bg-white/92 dark:bg-gradient-to-br dark:from-[#0d1b2e]/95 dark:to-[#07101e]/96 shadow-[0_4px_20px_rgba(15,23,42,0.05)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] space-y-3.5"
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#3fe0ee]/14 border border-[#3fe0ee]/30 text-[#7be9f5]">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--accent-soft)] border border-[var(--accent)]/25 text-[var(--accent)] dark:bg-[#3fe0ee]/14 dark:border-[#3fe0ee]/30 dark:text-[#7be9f5]">
                     <Layers className="w-3 h-3" />
                     {problem.category}
                   </span>
                   {problem.sympyVerified ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-emerald-500/15 border border-emerald-400/40 text-emerald-200">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-emerald-50 border border-emerald-200/90 text-emerald-800 dark:bg-emerald-500/15 dark:border-emerald-400/40 dark:text-emerald-200">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" />
                       SymPy 终值已验算
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-500/14 border border-amber-400/35 text-amber-200">
-                      <Sparkles className="w-3 h-3 text-amber-300" />
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-50 border border-amber-300/75 text-amber-900 dark:bg-amber-500/14 dark:border-amber-400/35 dark:text-amber-200">
+                      <Sparkles className="w-3 h-3 text-amber-600 dark:text-amber-300" />
                       AI 分步精讲 · 须核验
                     </span>
                   )}
                 </div>
 
-                <div className="text-[13.5px] sm:text-sm font-medium text-white leading-relaxed">
+                <div className="text-[14.5px] sm:text-[15px] font-semibold text-[var(--text-primary)] dark:text-white leading-7">
                   {formatHumanMathText(problem.stem)}
                 </div>
 
                 {problem.stemLatex && (
-                  <div className="rounded-[12px] px-3.5 py-3 bg-[#040a14]/85 border border-white/10 overflow-x-auto text-center text-[#eaf7ff]">
+                  <div className="rounded-[14px] px-4 py-3.5 bg-[#f6f3eb] dark:bg-[#040a14]/85 border border-[var(--border-subtle)] dark:border-white/10 overflow-x-auto text-center text-[var(--text-primary)] dark:text-[#eaf7ff]">
                     <MathLatex latex={problem.stemLatex} displayMode />
                   </div>
                 )}
 
                 {problem.keyConcept && (
-                  <div className="flex items-start gap-2 rounded-[11px] px-3 py-2 bg-[#e6c36a]/10 border border-[#e6c36a]/28 text-xs">
-                    <Lightbulb className="w-3.5 h-3.5 text-[#e6c36a] shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2.5 rounded-[12px] px-3.5 py-2.5 bg-[#fdf8eb] dark:bg-[#e6c36a]/10 border border-[#d6b25e]/45 dark:border-[#e6c36a]/28 text-xs sm:text-[12.5px]">
+                    <Lightbulb className="w-4 h-4 text-[#b07d19] dark:text-[#e6c36a] shrink-0 mt-0.5" />
                     <div className="leading-relaxed">
-                      <span className="font-bold text-[#f6dc95]">核心方法：</span>
-                      <span className="text-slate-200">{formatHumanMathText(problem.keyConcept)}</span>
+                      <span className="font-bold text-[#8a5d10] dark:text-[#f6dc95]">核心方法：</span>
+                      <span className="text-[var(--text-primary)]/90 dark:text-slate-200">
+                        {formatHumanMathText(problem.keyConcept)}
+                      </span>
                     </div>
                   </div>
                 )}
               </div>
 
               {/* 2. Step-by-Step Timeline Header & Guided Toggle */}
-              <div className="flex items-center justify-between gap-2 px-0.5">
+              <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold font-display text-slate-200 tracking-wide">
+                  <span className="text-[13px] font-bold font-display text-[var(--text-primary)] dark:text-slate-200 tracking-wide">
                     分步推导过程
                   </span>
-                  <span className="text-[11px] text-slate-400 tabular-nums">
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--bg-elevated)] dark:bg-white/[0.06] text-[var(--text-secondary)] dark:text-slate-400 tabular-nums">
                     {visibleStepCount} / {totalSteps} 步
                   </span>
                 </div>
 
                 {totalSteps > 1 && (
-                  <div className="p-0.5 rounded-full bg-white/[0.05] border border-white/10 flex items-center text-[11px]">
+                  <div className="p-0.5 rounded-full bg-[var(--bg-elevated)] dark:bg-white/[0.05] border border-[var(--border-subtle)] dark:border-white/10 flex items-center text-[11px]">
                     <button
                       type="button"
                       onClick={() => setGuidedMode(false)}
                       className={`px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${
-                        !guidedMode ? 'bg-[#0fb5c8] text-[#03131a]' : 'text-slate-400 hover:text-white'
+                        !guidedMode
+                          ? 'bg-[var(--accent)] text-white dark:bg-[#0fb5c8] dark:text-[#03131a] shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] dark:text-slate-400 dark:hover:text-white'
                       }`}
                     >
                       全部展开
@@ -485,7 +490,9 @@ export function PhotoMathSolutionModal({
                       type="button"
                       onClick={() => setGuidedMode(true)}
                       className={`px-2.5 py-1 rounded-full font-semibold transition cursor-pointer ${
-                        guidedMode ? 'bg-[#e6c36a] text-[#1a1304]' : 'text-slate-400 hover:text-white'
+                        guidedMode
+                          ? 'bg-[#b88628] text-white dark:bg-[#e6c36a] dark:text-[#1a1304] shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] dark:text-slate-400 dark:hover:text-white'
                       }`}
                     >
                       逐步推演
@@ -503,7 +510,7 @@ export function PhotoMathSolutionModal({
                   className="pointer-events-none absolute left-[11px] top-3 bottom-3 w-[2px] rounded-full"
                   style={{
                     background:
-                      'linear-gradient(180deg, #3fe0ee 0%, rgba(63,224,238,0.45) 55%, #e6c36a 100%)',
+                      'linear-gradient(180deg, var(--accent) 0%, color-mix(in srgb, var(--accent) 45%, transparent) 55%, var(--relic) 100%)',
                   }}
                 />
 
@@ -514,31 +521,31 @@ export function PhotoMathSolutionModal({
                       key={`${problem.id}-step-${idx}`}
                       ref={isNewestGuided ? lastStepRef : undefined}
                       data-solution-step
-                      className="relative rounded-[15px] p-3.5 border border-white/10 bg-[#0b1628]/90 space-y-2 shadow-[0_6px_20px_rgba(2,8,18,0.45)]"
+                      className="relative rounded-[16px] p-4 border border-[var(--border-subtle)] dark:border-white/10 bg-white/95 dark:bg-[#0b1628]/90 space-y-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] dark:shadow-[0_6px_20px_rgba(2,8,18,0.45)]"
                     >
                       {/* Step Number Node */}
                       <span
                         aria-hidden="true"
-                        className="absolute -left-[27px] top-3.5 w-[22px] h-[22px] rounded-full bg-[#061322] border-2 border-[#3fe0ee] text-[10px] font-bold font-mono text-[#7be9f5] flex items-center justify-center shadow-[0_0_12px_rgba(63,224,238,0.45)]"
+                        className="absolute -left-[27px] top-4 w-[22px] h-[22px] rounded-full bg-[var(--bg-surface)] dark:bg-[#061322] border-2 border-[var(--accent)] text-[10px] font-bold font-mono text-[var(--accent)] dark:text-[#7be9f5] flex items-center justify-center shadow-[0_2px_8px_rgba(10,138,156,0.2)] dark:shadow-[0_0_12px_rgba(63,224,238,0.45)]"
                       >
                         {idx + 1}
                       </span>
 
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-xs sm:text-[13px] font-bold text-[#b8f4fb]">
+                        <h3 className="text-[13px] sm:text-[13.5px] font-bold text-[#086978] dark:text-[#b8f4fb]">
                           {st.stepTitle}
                         </h3>
-                        <span className="text-[10px] font-mono text-slate-500">
+                        <span className="text-[10px] font-mono text-[var(--text-muted)] dark:text-slate-500">
                           STEP 0{idx + 1}
                         </span>
                       </div>
 
-                      <p className="text-xs sm:text-[12.5px] text-slate-200 leading-relaxed">
+                      <p className="text-[12.5px] sm:text-[13px] text-[var(--text-primary)]/90 dark:text-slate-200 leading-relaxed">
                         {formatHumanMathText(st.reasoning)}
                       </p>
 
                       {st.formulaLatex && (
-                        <div className="rounded-[10px] px-3 py-2.5 bg-[#040b16]/90 border border-[#3fe0ee]/18 overflow-x-auto text-[#f0fbff]">
+                        <div className="rounded-[12px] px-3.5 py-2.5 bg-[#f6f3eb] dark:bg-[#040b16]/90 border border-[var(--border-subtle)] dark:border-[#3fe0ee]/18 overflow-x-auto text-[var(--text-primary)] dark:text-[#f0fbff]">
                           <MathLatex latex={st.formulaLatex} displayMode />
                         </div>
                       )}
@@ -551,7 +558,7 @@ export function PhotoMathSolutionModal({
                   <button
                     type="button"
                     onClick={() => setRevealedCount((c) => Math.min(totalSteps, c + 1))}
-                    className="w-full py-2.5 px-4 rounded-[13px] border border-dashed border-[#e6c36a]/55 bg-[#e6c36a]/10 hover:bg-[#e6c36a]/18 text-[#fae3a0] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.99]"
+                    className="w-full py-2.5 px-4 rounded-[14px] border border-dashed border-[#c79a3b]/70 dark:border-[#e6c36a]/55 bg-[#fdf8eb] hover:bg-[#faf0d7] dark:bg-[#e6c36a]/10 dark:hover:bg-[#e6c36a]/18 text-[#8a5d10] dark:text-[#fae3a0] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-[0.99]"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>
@@ -566,55 +573,51 @@ export function PhotoMathSolutionModal({
               {allStepsVisible && (
                 <div
                   data-solution-seal
-                  className="rounded-[18px] p-4 border space-y-2.5 relative overflow-hidden"
-                  style={{
-                    borderColor: problem.sympyVerified
-                      ? 'rgba(52, 211, 153, 0.55)'
-                      : 'rgba(230, 195, 106, 0.52)',
-                    background: problem.sympyVerified
-                      ? 'linear-gradient(145deg, rgba(6,54,48,0.62) 0%, rgba(7,22,36,0.96) 100%)'
-                      : 'linear-gradient(145deg, rgba(66,48,14,0.48) 0%, rgba(9,19,34,0.96) 100%)',
-                    boxShadow: problem.sympyVerified
-                      ? '0 10px 30px rgba(16, 185, 129, 0.16)'
-                      : '0 10px 30px rgba(230, 195, 106, 0.14)',
-                  }}
+                  className={`rounded-[20px] p-4 sm:p-5 border space-y-3 relative overflow-hidden ${
+                    problem.sympyVerified
+                      ? 'border-emerald-300/85 bg-gradient-to-br from-emerald-50/95 to-[#f5fbf7] shadow-[0_8px_24px_rgba(16,185,129,0.09)] dark:border-emerald-400/55 dark:from-[#063630]/65 dark:to-[#071624]/96 dark:shadow-[0_10px_30px_rgba(16,185,129,0.16)]'
+                      : 'border-[#d6b25e]/70 bg-gradient-to-br from-[#fdf8eb] to-[#faf4e4] shadow-[0_8px_24px_rgba(184,134,40,0.09)] dark:border-[#e6c36a]/52 dark:from-[#42300e]/48 dark:to-[#091322]/96 dark:shadow-[0_10px_30px_rgba(230,195,106,0.14)]'
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className="text-xs font-bold font-display tracking-wider flex items-center gap-1.5"
-                      style={{ color: problem.sympyVerified ? '#6ee7b7' : '#f6dc95' }}
+                      className={`text-xs font-bold font-display tracking-wider flex items-center gap-1.5 ${
+                        problem.sympyVerified
+                          ? 'text-emerald-800 dark:text-emerald-300'
+                          : 'text-[#8a5d10] dark:text-[#f6dc95]'
+                      }`}
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       最终结论
                     </span>
                     {problem.sympyVerified && (
-                      <span className="text-[10px] font-semibold text-emerald-300/90">
+                      <span className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-300/90">
                         SymPy 独立验算
                       </span>
                     )}
                   </div>
 
                   {problem.finalAnswerLatex && (
-                    <div className="rounded-[12px] px-3.5 py-3 bg-[#040a14]/75 border border-white/10 overflow-x-auto text-center text-white">
+                    <div className="rounded-[13px] px-4 py-3 bg-white/92 dark:bg-[#040a14]/75 border border-[var(--border-subtle)] dark:border-white/10 overflow-x-auto text-center text-[var(--text-primary)] dark:text-white">
                       <MathLatex latex={problem.finalAnswerLatex} displayMode />
                     </div>
                   )}
 
-                  <div className="text-[13px] font-semibold text-white leading-relaxed">
+                  <div className="text-[13.5px] font-semibold text-[var(--text-primary)] dark:text-white leading-relaxed">
                     {formatHumanMathText(problem.finalAnswer)}
                   </div>
 
                   {problem.pitfallWarning && (
-                    <div className="flex items-start gap-2 rounded-[11px] px-3 py-2 bg-amber-500/12 border border-amber-400/30 text-[11.5px] leading-relaxed text-amber-100">
-                      <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" />
+                    <div className="flex items-start gap-2 rounded-[12px] px-3 py-2.5 bg-amber-50/90 dark:bg-amber-500/12 border border-amber-300/65 dark:border-amber-400/30 text-[12px] leading-relaxed text-amber-950 dark:text-amber-100">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
                       <span>
-                        <strong className="text-amber-200">避坑提醒：</strong>
+                        <strong className="text-amber-900 dark:text-amber-200">避坑提醒：</strong>
                         {formatHumanMathText(problem.pitfallWarning)}
                       </span>
                     </div>
                   )}
 
-                  <div className="text-[10.5px] text-slate-400 leading-relaxed pt-0.5">
+                  <div className="text-[11px] text-[var(--text-muted)] dark:text-slate-400 leading-relaxed pt-0.5">
                     {problem.verificationNote}
                     {modelUsed && !isDemoSample ? `（识图模型：${modelUsed}）` : ''}
                     {privacyNotice ? ` ${privacyNotice}` : ''}
@@ -625,14 +628,18 @@ export function PhotoMathSolutionModal({
           </div>
 
           {/* Sticky Bottom Action Dock */}
-          <div className="relative z-10 shrink-0 px-4 sm:px-5 py-3 border-t border-white/10 bg-[#050c18]/95 flex flex-wrap items-center justify-between gap-2 safe-bottom">
+          <div className="relative z-10 shrink-0 px-4 sm:px-5 py-3 border-t border-[var(--border-subtle)] dark:border-white/10 bg-[var(--bg-surface)]/95 dark:bg-[#050c18]/95 backdrop-blur-md flex flex-wrap items-center justify-between gap-2 safe-bottom">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleCopy}
-                className="h-9 px-3 rounded-[10px] bg-white/7 hover:bg-white/14 border border-white/12 text-xs font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer transition"
+                className="h-9 px-3 rounded-[11px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface-hover)] dark:bg-white/7 dark:hover:bg-white/14 border border-[var(--border-subtle)] dark:border-white/12 text-xs font-medium text-[var(--text-primary)] dark:text-slate-200 flex items-center gap-1.5 cursor-pointer transition"
               >
-                {isCopied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                {isCopied ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-300" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-[var(--text-secondary)] dark:text-slate-300" />
+                )}
                 <span>{isCopied ? '已复制' : '复制解答'}</span>
               </button>
 
@@ -640,12 +647,12 @@ export function PhotoMathSolutionModal({
                 type="button"
                 onClick={handleArchive}
                 disabled={isArchived}
-                className="h-9 px-3 rounded-[10px] bg-white/7 hover:bg-white/14 border border-white/12 text-xs font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer transition disabled:opacity-70"
+                className="h-9 px-3 rounded-[11px] bg-[var(--bg-elevated)] hover:bg-[var(--bg-surface-hover)] dark:bg-white/7 dark:hover:bg-white/14 border border-[var(--border-subtle)] dark:border-white/12 text-xs font-medium text-[var(--text-primary)] dark:text-slate-200 flex items-center gap-1.5 cursor-pointer transition disabled:opacity-70"
               >
                 {isArchived ? (
-                  <BookmarkCheck className="w-3.5 h-3.5 text-[#e6c36a]" />
+                  <BookmarkCheck className="w-3.5 h-3.5 text-[#b07d19] dark:text-[#e6c36a]" />
                 ) : (
-                  <BookmarkPlus className="w-3.5 h-3.5 text-[#3fe0ee]" />
+                  <BookmarkPlus className="w-3.5 h-3.5 text-[var(--accent)] dark:text-[#3fe0ee]" />
                 )}
                 <span>{isArchived ? '已存典籍' : '存入典籍'}</span>
               </button>
@@ -657,7 +664,7 @@ export function PhotoMathSolutionModal({
                   type="button"
                   disabled={launchingBattle}
                   onClick={handleLaunchBattle}
-                  className="h-9 px-3.5 rounded-[10px] border border-[#3fe0ee]/45 bg-[#3fe0ee]/15 hover:bg-[#3fe0ee]/25 text-[#9bf4fc] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
+                  className="h-9 px-3.5 rounded-[11px] border border-[var(--accent)]/40 bg-[var(--accent-soft)] hover:bg-[var(--accent)]/20 text-[var(--accent)] dark:border-[#3fe0ee]/45 dark:bg-[#3fe0ee]/15 dark:hover:bg-[#3fe0ee]/25 dark:text-[#9bf4fc] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
                 >
                   <Swords className="w-3.5 h-3.5" />
                   <span>{launchingBattle ? '启动中…' : '转入棋局实战'}</span>
@@ -667,7 +674,7 @@ export function PhotoMathSolutionModal({
               <button
                 type="button"
                 onClick={requestClose}
-                className="h-9 px-4 rounded-[10px] order-cta font-display font-bold text-xs cursor-pointer"
+                className="h-9 px-4 rounded-[11px] order-cta font-display font-bold text-xs cursor-pointer"
               >
                 继续拍题
               </button>
