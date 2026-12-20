@@ -828,16 +828,16 @@ const themeMod = await loadTsModule('utils/theme.ts')
 const coverMod = await loadTsModule('utils/coverCapture.ts')
 const domainsMod = await loadTsModule('data/axiomverseDomains.ts')
 
-await runTest('Unified Theme: defaults to Abyssal Obsidian dark across all 4 tabs & respects explicit light override', () => {
+await runTest('Unified Theme: defaults to light mode across all 4 tabs & respects explicit dark override', () => {
   localStorage.clear()
-  assert.equal(themeMod.readStoredTheme(), 'dark', 'Default theme MUST be dark to eliminate black-to-white tab flash')
-  localStorage.setItem('axiom_theme_v3', 'light')
-  assert.equal(themeMod.readStoredTheme(), 'light', 'Explicit light preference must be respected')
+  assert.equal(themeMod.readStoredTheme(), 'light', 'Default theme MUST be light')
+  localStorage.setItem('axiom_theme_v3', 'dark')
+  assert.equal(themeMod.readStoredTheme(), 'dark', 'Explicit dark preference must be respected')
   localStorage.clear()
 
   const html = fs.readFileSync(path.join(FRONTEND_ROOT, 'index.html'), 'utf8')
-  assert.ok(html.includes('data-theme="dark"'), 'index.html must boot in dark theme')
-  assert.ok(html.includes('#060d17'), 'index.html theme-color must match unified obsidian canvas')
+  assert.ok(html.includes('data-theme="light"'), 'index.html must boot in light theme')
+  assert.ok(html.includes('#f4f1ea'), 'index.html theme-color must match light parchment canvas')
 })
 
 await runTest('Continent Backdrops: all 9 disciplines map to real existing image assets on disk + safe fallback', () => {

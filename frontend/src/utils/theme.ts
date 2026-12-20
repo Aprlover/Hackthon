@@ -3,20 +3,20 @@ import { useCallback, useEffect, useState } from 'react'
 export type AppTheme = 'dark' | 'light'
 
 /**
- * v3 unified theme key: defaults to 'dark' (Abyssal Celestial Obsidian) so all 4 tabs
- * (裂陆 / 典籍 / 茶馆 / 档案) share one seamless nocturnal starlight-gold visual world.
+ * Unified theme key: defaults to 'light' (Warm Codex Parchment / white daylight mode)
+ * across all 4 tabs while respecting an explicit user choice of 'dark'.
  */
 const THEME_KEY = 'axiom_theme_v3'
 const THEME_EVENT = 'axiom-theme-change'
 
 export function readStoredTheme(): AppTheme {
-  if (typeof window === 'undefined') return 'dark'
+  if (typeof window === 'undefined') return 'light'
   const attr = typeof document !== 'undefined' ? document.documentElement?.dataset?.theme : undefined
   if (attr === 'light' || attr === 'dark') return attr
   try {
-    return window.localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
+    return window.localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'
   } catch {
-    return 'dark'
+    return 'light'
   }
 }
 
