@@ -75,6 +75,8 @@ class PublicDemoMiddleware:
             image = path.startswith("/api/vision/")
             learning = path.rstrip("/") in LEARNING_ROUTES
             expensive = image or learning or path in {"/api/stories", "/api/teacher/videos/generate-script"} or "/failure-comic" in path
+            if path == "/api/battles/start" and request.query_params.get("training", "").lower() not in ("", "false", "0"):
+                expensive = True
             category = "ai" if expensive else "game"
             ip_limit, guest_limit = (24, 12) if expensive else (240, 90)
             if path.startswith("/api/teacher/tasks/") and path.endswith("/start"):

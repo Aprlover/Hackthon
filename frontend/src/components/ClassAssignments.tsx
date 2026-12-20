@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { lessons } from '../utils/mastery'
 import { api } from '../api'
 import type { AssignmentInbox, AssignmentStats } from '../types'
 import { formatHumanMathText } from '../utils/mathFormat'
@@ -40,6 +41,20 @@ export function QuestionStats({ code, teacherKey }: { code: string; teacherKey: 
               <div className="h-full" style={{ width: (q.errorRate ?? 0) * 100 + '%', background: 'var(--semantic-err)' }} />
             </div>
             <p className="ui-text-secondary">首错 {q.wrong}/{q.answered} · 未答 {q.unanswered} · 已订正 {q.corrected}</p>
+            {(() => {
+              const lessonTip = lessons[q.problemType as keyof typeof lessons]?.[1] ?? '请结合板书拆解关键步骤。'
+              return (
+                <div className="rounded-lg p-2 leading-relaxed ui-text-secondary" style={{ background: 'var(--accent-soft)' }}>
+                  <strong className="ui-text-primary">讲评建议 · 须核验</strong>
+                  <p>{!q.answered ? '尚无作答，先确认收件与题意理解。'
+                    : q.wrong > q.corrected
+                      ? '仍有 ' + (q.wrong - q.corrected) + ' 人未订正。' + lessonTip + '请学生独立完成一道变式。'
+                      : q.wrong ? '首错均已订正，换一道同类题检查迁移。' + lessonTip
+                        : '已作答者首答均正确，可邀请学生说明推理过程。'}
+                    {q.answered > 0 && q.unanswered > 0 && ' 未答者单独跟进。'}</p>
+                </div>
+              )
+            })()}
           </div>
         ))}
       </>}

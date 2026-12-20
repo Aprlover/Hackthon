@@ -1,3 +1,4 @@
+import { QuickTrial, MasteryPanel } from './MasteryPanel'
 import {
   Activity,
   ArrowLeft,
@@ -1121,6 +1122,17 @@ export function WorldMapView({
                       </div>
                     </div>
 
+                    {activeDomain.worldId === 'axiom' && !isActiveWorldShrouded && (
+                      <div className="grid grid-cols-3 gap-1.5 text-xs font-semibold">
+                        <button type="button" className="ui-surface-interactive rounded-lg min-h-8 ui-text-primary"
+                          onClick={() => setShowUpload(true)}>拍照解题</button>
+                        <button type="button" className="ui-surface-interactive rounded-lg min-h-8 ui-text-primary"
+                          onClick={() => { setLibrarySub('mistakes'); setActiveTab('library'); onRefreshData() }}>复习错题</button>
+                        {route ? <button type="button" className="ui-surface-interactive rounded-lg min-h-8 ui-text-primary"
+                          onClick={() => { setMode('practice'); setSchoolNode(activeDomain.nodes.find(n => n.id === recommendedNodeId) || activeDomain.nodes[0]) }}>年级练习</button>
+                          : <QuickTrial onStart={onStartBattle} />}
+                      </div>
+                    )}
                     <div className="flex items-center gap-2">
                       {isActiveWorldShrouded ? (
                         <button
@@ -1143,7 +1155,7 @@ export function WorldMapView({
                           className="flex-1 min-w-0 h-10 px-3 rounded-[11px] order-cta font-display text-[12.5px] font-bold tracking-wide flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
                           <BookOpen className="w-4 h-4 shrink-0" />
-                          <span className="sm:hidden">踏入「{activeDomain.name}」 →</span>
+                          <span className="sm:hidden">继续学习 · 数学 →</span>
                           <span className="hidden sm:inline truncate">
                             踏入「{activeDomain.name}」· {activeDomain.testimonyTitle} →
                           </span>
@@ -1394,6 +1406,7 @@ export function WorldMapView({
 
               {librarySub === 'mistakes' ? (
                 <div data-no-rubber="true" className="flex-1 min-h-0 overflow-y-auto no-scrollbar space-y-3">
+                  {!route && <MasteryPanel onStart={onStartBattle} />}
                   {/* Direct Visual Ebbinghaus Forgetting Curve (Zero Downloads!) */}
                   <EbbinghausCurveCard
                     items={wrongNotebook}
@@ -2808,7 +2821,7 @@ export function WorldMapView({
 
             {presets.length > 0 && (
               <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
-                <div className="text-xs font-semibold ui-text-secondary">示范局精选（免联网可玩）</div>
+                <div className="text-xs font-semibold ui-text-secondary">示范局精选（联网判题）</div>
                 <div className="space-y-2">
                   {presets.map((pr, idx) => (
                     <button
@@ -2940,6 +2953,7 @@ export function WorldMapView({
       {(!subjectPrefs.hasCompletedOnboarding && introCompleted && !pendingQrJoinCode) && (
         <SubjectSelectionModal
           mode="onboarding"
+          onTrial={onStartBattle}
           initialPrefs={subjectPrefs}
           onConfirm={(nextPrefs) => {
             saveSubjectPrefs(nextPrefs)

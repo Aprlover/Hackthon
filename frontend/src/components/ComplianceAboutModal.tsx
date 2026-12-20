@@ -7,15 +7,15 @@ interface Props {
 
 const AI_TOOL_DISCLOSURE = [
   {
-    tool: 'SymPy 符号计算引擎（零幻觉真值核心）',
+    tool: 'SymPy 符号计算引擎（参考解与等价校验）',
     scope: '一元微积分 7 大题型等价验算、确定性错因诊断与变化塔切线真值校验',
-    guardrail: '纯数学符号演算，与大语言模型严格解耦，杜绝大模型算错数',
+    guardrail: '符号计算与大模型分开运行。识别、定义域与数值精度均可能影响结果，疑难题请师生核验。',
   },
   {
     tool: '后端 AI 服务 & 可选用户自带 OpenAI 兼容 Key（BYO AI）',
     scope: '脱敏纸质作业拆题、课件大白话精讲增强、万象游戏工坊自由 HTML5 原型生成与迭代微调',
     guardrail:
-      '源码绝不硬编码任何密钥或私网 IP；用户可选填写的 BYO Key 仅保存在本机浏览器存储，AI 生成内容均标注「须经师生核验」，未配置时自动无缝切换至本地确定性离线引擎',
+      '联网增强会将所选内容发送至服务端或指定模型。自填密钥保存在本机，请勿在共用设备上保存。AI 输出需师生核验。',
   },
   {
     tool: 'HTML5 游戏安全沙箱隔离（<iframe sandbox="allow-scripts">）',
@@ -25,17 +25,17 @@ const AI_TOOL_DISCLOSURE = [
   {
     tool: '浏览器端本地解析与物理/实验仿真引擎',
     scope: 'PPTX / PDF / DOCX 浏览器本地按需解析（内置离线 PDF Worker，零外部 CDN）、Web Speech 语音播客、Web Notifications & .ics 日历提醒、化学滴定 SOP / 生物显微镜 SOP / 建筑 2D 刚度矩阵桁架解算与 8 大学科视觉小游戏',
-    guardrail: '课件与作业原件均在本地解析处理、不落盘留存隐私文件；实验力学与化学滴定均由确定性数学/物理方程解算，零幻觉',
+    guardrail: '课件在本机提取文本。联网拍题会提交处理后的图像，请先遮挡个人信息。实验使用简化模型，仅供学习。',
   },
 ]
 
 const OPEN_SOURCE_LIST = [
-  { name: 'React 19 & Vite 6 & Capacitor 7', license: 'MIT', role: 'Web 端优先架构与未来 Android APK 封装适配' },
+  { name: 'React 19 & Vite 6 & Capacitor 7', license: 'MIT', role: '网页与 Android 应用封装' },
   { name: 'Three.js / @react-three/fiber', license: 'MIT', role: '3D 阿克西姆棋盘与十二动画演出' },
   { name: 'KaTeX & Tailwind CSS', license: 'MIT', role: '教科书级公式排版与浅深双主题' },
   { name: 'JSZip', license: 'MIT / GPLv3 (MIT 选用)', role: '浏览器端本地解析 .pptx / .docx 课件文本结构' },
   { name: 'pdfjs-dist (PDF.js)', license: 'Apache-2.0', role: '本地打包 Worker 离线解析 .pdf 课件文本，零外链 CDN' },
-  { name: 'FastAPI & Pydantic & SymPy', license: 'MIT / BSD-3-Clause', role: '后端契约校验与零幻觉符号计算核心' },
+  { name: 'FastAPI & Pydantic & SymPy', license: 'MIT / BSD-3-Clause', role: '后端校验与符号计算' },
   { name: 'Anime.js v5', license: 'MIT', role: '详情弹窗物理弹簧、星盘线绘与交互微动效' },
   { name: 'Lucide Icons & qrcode', license: 'ISC / MIT', role: '线性图标系统与离线 SVG 二维码' },
 ]
@@ -85,8 +85,8 @@ export function ComplianceAboutModal({ onClose }: Props) {
                 多学科考试目标与三阶段冲刺引擎、秩序勋章墙（22 枚分级成就与可佩戴称号）、站内/浏览器通知与 .ics 日历闹钟导出、PPTX/PDF/DOCX 大白话精讲与全网高分讲解直达，以及按「点赞+收藏」降序排行的全科弈理茶馆。
               </li>
               <li>
-                <strong className="ui-text-primary">• 暂缓打包 APK（Web 全功能优先）：</strong>
-                当前阶段聚焦 Web 端体验打磨，已暂停 CI 自动打包 APK（保留手动 workflow_dispatch 触发），待全功能联调完毕后统一封装安装包。
+                <strong className="ui-text-primary">• 课堂与版本范围：</strong>
+                高数支持拍题与计算验证，其他学科提供练习、归档或互动原型。真实班级依赖联网，收件箱在前台同步，演示班使用合成数据。
               </li>
             </ul>
           </div>
@@ -129,11 +129,16 @@ export function ComplianceAboutModal({ onClose }: Props) {
               </li>
               <li>
                 <strong className="ui-text-primary">2. 隐私脱敏与一键清理：</strong>
-                上传前支持画笔涂黑遮挡姓名学号；课件文本、本地短视频与自定义 AI 配置均保存在用户本机，可在「档案 → 重置本地演示缓存」一键彻底清除（含 IndexedDB）。
+                上传前请涂黑姓名学号，只使用自有或获授权材料。「重置本地演示缓存」不删除服务器上的作业、批注与已发布帖子。
               </li>
             </ul>
           </div>
 
+          <section className="rounded-xl p-3 ui-elevated text-xs leading-relaxed space-y-2">
+            <strong>创作与人工核验</strong>
+            <p>团队负责选题、人物设定、教学交互、版本取舍及验收。Antigravity 和 Codex 辅助设计、编码与测试，可灵 AI 辅助制作终结演出。外部课程链接的权利归原作者。</p>
+            <p>学情统计按匿名会话汇总，仅用于练习反馈。AI 讲评建议须教师复核，不作为成绩或处分的唯一依据。</p>
+          </section>
           {/* Open-Source Licenses */}
           <div className="rounded-[13px] ui-elevated p-3.5 space-y-2">
             <div className="font-bold ui-text-primary flex items-center gap-1.5">

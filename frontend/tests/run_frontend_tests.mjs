@@ -1105,7 +1105,7 @@ await runTest('Round 2 Visual & UX Regression Guards: TeaHouse Toast/Tabs, Battl
   const wmSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/WorldMapView.tsx'), 'utf8')
   assert.ok(wmSrc.includes('<AchievementToast suppressed={suppressAchievementToast} />'), 'WorldMapView must suppress AchievementToast during onboarding/prologue')
   assert.ok(wmSrc.includes('!subjectPrefs.hasCompletedOnboarding') && wmSrc.includes('showPrologueInvite'), 'suppressAchievementToast must cover SubjectSelection & PrologueInvitation')
-  assert.ok(wmSrc.includes('sm:hidden">踏入「{activeDomain.name}」 →'), 'Atlas mobile Axiom CTA must stay concise without mid-title ellipsis')
+  assert.ok(wmSrc.includes('sm:hidden">继续学习 · 数学 →'), 'Atlas mobile Axiom CTA must stay concise without mid-title ellipsis')
   assert.ok(wmSrc.includes('sm:hidden">开启{activeDomain.subject}实证挑战 →'), 'Atlas mobile discipline CTA must stay concise without mid-title ellipsis')
 
   const proSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/PrologueInvitationModal.tsx'), 'utf8')
@@ -1382,6 +1382,98 @@ await runTest('茶馆教师微课点赞与收藏跨页面保持，清理缓存�
   assert.equal(tea.microLectureToTeaHousePost(item).likes, post.likes + 1)
   tea.clearTeaHouseUserCache()
   assert.equal(tea.microLectureToTeaHousePost(item).bookmarkedByMe, false)
+})
+
+await runTest('掌握度证据引擎：区分独立答对与订正/借力、三步迁移与24小时复测及全9类技能变式', async () => {
+  const mastery = await loadTsModule('utils/mastery.ts')
+  const store = await loadTsModule('utils/v5LearningStore.ts')
+  store.clearLocalLearningCaches()
+
+  // 1) Skill classification separates chain, product, derivative and all other 6 calculus types
+  assert.equal(mastery.skillOf({ problemType: 'derivative', exprSympy: 'sin(x**2)' }), 'chain')
+  assert.equal(mastery.skillOf({ problemType: 'derivative', exprSympy: 'x*sin(2*x)' }), 'product')
+  assert.equal(mastery.skillOf({ problemType: 'derivative', exprSympy: '3*x**2 + 2*x' }), 'derivative')
+  assert.equal(mastery.skillOf({ problemType: 'limit', exprSympy: '1/x' }), 'limit')
+  assert.equal(mastery.skillOf({ problemType: 'inflection', exprSympy: 'x**5' }), 'inflection')
+
+  const baseProb = (id, expr, overrides = {}) => ({
+    problemId: id,
+    originalNumber: 1,
+    problemType: 'derivative',
+    exprSympy: expr,
+    wrongAttempts: 0,
+    viewedAnswer: false,
+    hintsUnlocked: 0,
+    timeoutCount: 0,
+    ...overrides,
+  })
+
+  const t0 = 1_700_000_000_000
+  // 2) First wrong then corrected -> NOT independent ("初步理解")
+  mastery.recordEvidence(baseProb('p1', 'sin(2*x)'), false, false, '', 'chain', t0)
+  assert.equal(mastery.progress('chain', mastery.readEvidence(), t0).stage, '待订正')
+  mastery.recordEvidence(baseProb('p1', 'sin(2*x)', { wrongAttempts: 1 }), true, false, '', 'chain', t0 + 1000)
+  let st = mastery.progress('chain', mastery.readEvidence(), t0 + 1000)
+  assert.equal(st.stage, '初步理解', 'Corrected problem must NOT count as 独立答对')
+  assert.equal(st.misses, 1)
+  assert.equal(st.clean, 0)
+
+  // 3) Helped / viewedAnswer / hint / timeout -> NOT independent ("初步理解")
+  mastery.recordEvidence(baseProb('p2', 'cos(2*x+1)'), true, true, '', 'chain', t0 + 2000)
+  assert.equal(mastery.progress('chain', mastery.readEvidence(), t0 + 2000).stage, '初步理解')
+  mastery.recordEvidence(baseProb('p3', 'exp(x**2+2)', { viewedAnswer: true }), true, false, '', 'chain', t0 + 3000)
+  assert.equal(mastery.progress('chain', mastery.readEvidence(), t0 + 3000).stage, '初步理解')
+  mastery.recordEvidence(baseProb('p4', 'log(2*x**2+1)', { hintsUnlocked: 1 }), true, false, '', 'chain', t0 + 4000)
+  assert.equal(mastery.progress('chain', mastery.readEvidence(), t0 + 4000).stage, '初步理解')
+  mastery.recordEvidence(baseProb('p5', 'sin(3*x)', { timeoutCount: 1 }), true, false, '', 'chain', t0 + 5000)
+  assert.equal(mastery.progress('chain', mastery.readEvidence(), t0 + 5000).stage, '初步理解')
+
+  // 4) Clean independent solve -> 独立答对; clean step-3 transfer with distinct expression -> 迁移通过
+  mastery.recordEvidence(baseProb('p6', 'sin(4*x)', { originalNumber: 1 }), true, false, '', 'chain', t0 + 6000)
+  assert.equal(mastery.progress('chain', mastery.readEvidence(), t0 + 6000).stage, '独立答对')
+  // Duplicate signature step 3 must NOT pass transfer
+  mastery.recordEvidence(baseProb('p7', 'sin(4*x)', { originalNumber: 3 }), true, false, '', 'chain', t0 + 7000)
+  assert.equal(mastery.progress('chain', mastery.readEvidence(), t0 + 7000).stage, '独立答对')
+  // Distinct signature step 3 passes transfer
+  mastery.recordEvidence(baseProb('p8', 'log(4*x**2+1)', { originalNumber: 3 }), true, false, '', 'chain', t0 + 8000)
+  st = mastery.progress('chain', mastery.readEvidence(), t0 + 8000)
+  assert.equal(st.stage, '迁移通过')
+  assert.equal(st.due, false)
+  // After 24h -> due = true, recommendation prioritizes it
+  const afterDay = t0 + 8000 + mastery.DAY + 1000
+  st = mastery.progress('chain', mastery.readEvidence(), afterDay)
+  assert.equal(st.due, true)
+  assert.equal(mastery.recommend(mastery.readEvidence(), afterDay), 'chain')
+  // Distinct clean solve after 24h -> 间隔复测通过
+  mastery.recordEvidence(baseProb('p9', 'exp(sin(5*x))', { originalNumber: 1 }), true, false, '', 'chain', afterDay)
+  st = mastery.progress('chain', mastery.readEvidence(), afterDay)
+  assert.equal(st.stage, '间隔复测通过')
+  assert.equal(st.due, false)
+
+  // 5) All 9 skills generate 3 bounded problems + 3 matching-type alternatives
+  for (const skill of Object.keys(mastery.lessons)) {
+    const plan = mastery.trainingPlan(skill)
+    assert.equal(plan.problems.length, 3, `${skill} must have 3 base steps`)
+    assert.equal(plan.adaptive.alternatives.length, 3, `${skill} must have 3 alternative steps`)
+    for (let i = 0; i < 3; i++) {
+      assert.equal(plan.problems[i].problemType, plan.adaptive.alternatives[i].problemType)
+      assert.notEqual(plan.problems[i].problemType, 'unsupported')
+    }
+  }
+
+  // 6) clearLocalLearningCaches wipes mastery history cleanly
+  store.clearLocalLearningCaches()
+  assert.equal(mastery.readEvidence().length, 0)
+
+  // 7) UI integration & safety guards
+  const assignSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/ClassAssignments.tsx'), 'utf8')
+  assert.ok(assignSrc.includes('讲评建议 · 须核验') && assignSrc.includes('?.['), 'ClassAssignments must guard unknown problemType safely')
+  const battleSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/BattleArenaView.tsx'), 'utf8')
+  assert.ok(battleSrc.includes('!initialBattle.practiceFocus') && battleSrc.includes('<MasteryPanel battle={battle} onStart={onPractice} />'),
+    'BattleArenaView must disable demo auto-fill during practiceFocus and mount full-width MasteryPanel on settlement')
+  const teacherSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/TeacherDashboardModal.tsx'), 'utf8')
+  assert.ok(teacherSrc.includes('42 人合成演示数据') && !teacherSrc.includes('42 人脱敏教学样本'),
+    'TeacherDashboardModal must honestly label demo class as synthetic data')
 })
 
 // Clean up tmp dir

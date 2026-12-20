@@ -181,7 +181,15 @@ export const api = {
     sortByDifficulty: boolean
     goalText?: string
     problems: ExtractedProblemInput[]
-  }) => req<BattleState>('/api/battles/start', { method: 'POST', body: JSON.stringify(payload) }),
+    adaptive?: {
+      focus: import('./utils/mastery').Skill
+      misses: number
+      clean: number
+      alternatives: ExtractedProblemInput[]
+    }
+  }) => req<BattleState>(payload.adaptive ? '/api/battles/start?training=true' : '/api/battles/start', {
+    method: 'POST', body: JSON.stringify(payload),
+  }),
 
   getBattle: (battleId: string) => req<BattleState>(`/api/battles/${battleId}`),
 

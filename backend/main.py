@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import assignments, classroom, learning_ai, teaching_media, teahouse
+from . import adaptive_practice, assignments, classroom, learning_ai, teaching_media, teahouse
 from .config import (
     CONTENT_DIR, IMAGE_API_KEY, IMAGE_MODEL, PROJECT_ROOT, PUBLIC_DEMO,
     SESSION_SECRET, VISION_API_KEY, VISION_MODEL,
@@ -325,16 +325,19 @@ def _create_battle_from_inputs(
 
 
 @app.post("/api/battles/start", response_model=BattleStateResponse)
-def api_start_battle(req: StartBattleRequest) -> BattleStateResponse:
+def api_start_battle(req: StartBattleRequest, training: bool = False) -> BattleStateResponse:
     try:
-        return _create_battle_from_inputs(
+        items, coach = adaptive_practice.choose(req) if training else (req.problems, None)
+        battle = _create_battle_from_inputs(
             req.title,
             req.sourceType,
-            req.problems,
+            items,
             mode=req.mode,
             sort_by_difficulty=req.sortByDifficulty,
             goal_text=req.goalText,
         )
+        battle.trainingCoach = coach
+        return battle
     except (HTTPException, MathUnavailable):
         raise
     except Exception as exc:

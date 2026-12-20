@@ -155,47 +155,49 @@ def _build_math_expr(node: ast.AST, names: dict[str, Any]) -> sp.Expr:
 
 def _extract_finite_real_roots(expr: sp.Expr, var: sp.Symbol) -> list[sp.Expr]:
     """Find real roots of expr == 0 with clean deduplication."""
-    roots: list[sp.Expr] = []
-    try:
-        sol_set = sp.solveset(expr, var, domain=sp.S.Reals)
-        if isinstance(sol_set, sp.FiniteSet):
-            roots = list(sol_set)
-        elif isinstance(sol_set, sp.Union):
-            for s in sol_set.args:
-                if isinstance(s, sp.FiniteSet):
-                    roots.extend(list(s))
-        else:
-            # Fallback to sp.solve for simple algebraic expressions
-            for r in sp.solve(expr, var):
-                if r.is_real:
-                    roots.append(r)
-    except Exception:
-        for r in sp.solve(expr, var):
-            try:
-                if complex(sp.N(r)).imag == 0:
-                    roots.append(r)
-            except Exception:
+    if expr.is_zero:
+        return []
+    sol_set = sp.solveset(expr, var, domain=sp.S.Reals)
+    if sol_set is sp.S.EmptySet:
+        return []
+    if not isinstance(sol_set, sp.FiniteSet):
+        raise ValueError("候选点不构成可核验的有限集合，请交由教师核验。")
+    roots = list(sol_set)
+
+    # FiniteSet already deduplicates. Never silently discard unresolved or adjacent roots.
+    ordered = sorted(roots, key=lambda r: float(sp.N(r)))
+    if any(not math.isfinite(float(sp.N(r))) for r in ordered):
+        raise ValueError("候选点无法可靠表示，请交由教师核验。")
+    if any(abs(float(sp.N(b - a))) < 1e-5 for a, b in zip(ordered, ordered[1:])):
+        raise ValueError("候选点间距过小，请交由教师核验。")
+    return ordered
+
+
+def _side_signs(expr: sp.Expr, var: sp.Symbol, root: sp.Expr) -> tuple[int, int]:
+    """One-sided signs, independent of coefficient magnitude and a fixed sample radius."""
+    if expr.is_polynomial(var):
+        # Lowest nonzero degree of f(root+h) gives the multiplicity and orientation.
+        poly = sp.Poly(expr.subs(var, var + root).expand(), var)
+        for (degree,), coeff in reversed(poly.terms()):
+            coeff = sp.simplify(coeff)
+            if coeff.is_zero:
                 continue
-
-    # Deduplicate numerically and sort ascending
-    unique: list[tuple[float, sp.Expr]] = []
-    for r in roots:
-        try:
-            rv = float(sp.N(r))
-            if not math.isfinite(rv):
-                continue
-            if all(abs(rv - u[0]) > 1e-6 for u in unique):
-                unique.append((rv, sp.simplify(r)))
-        except Exception:
-            continue
-    unique.sort(key=lambda item: item[0])
-    return [u[1] for u in unique]
+            if (coeff.is_positive or coeff.is_negative) and degree > 0:
+                right = 1 if coeff.is_positive else -1
+                return (-right if degree % 2 else right), right
+            break
+    left = sp.limit(sp.sign(expr), var, root, dir="-")
+    right = sp.limit(sp.sign(expr), var, root, dir="+")
+    if left not in (-1, 1) or right not in (-1, 1):
+        raise ValueError("候选点附近的符号无法可靠确定，请交由教师核验。")
+    return int(left), int(right)
 
 
-def _sign_around_point(func_expr: sp.Expr, var: sp.Symbol, x0: float, eps: float = 1e-3) -> tuple[float, float]:
-    left = float(sp.N(func_expr.subs(var, x0 - eps)))
-    right = float(sp.N(func_expr.subs(var, x0 + eps)))
-    return left, right
+def _real_limit(expr: sp.Expr, var: sp.Symbol, point: sp.Expr, direction: str) -> sp.Expr:
+    value = sp.simplify(sp.limit(expr, var, point, dir=direction))
+    if value.is_extended_real is not True or value.has(sp.Limit, sp.AccumBounds, sp.zoo, sp.nan):
+        raise ValueError("极限无法可靠确定，请交由教师核验。")
+    return value
 
 
 def compute_complexity_score(
@@ -279,19 +281,8 @@ def compute_standard_answer(
         for r in crit_roots:
             rv = float(sp.N(r))
             yv = float(sp.N(expr.subs(var, r)))
-            f2_val = float(sp.N(f2.subs(var, r)))
-            kind: Optional[str] = None
-            if f2_val > 1e-7:
-                kind = "min"
-            elif f2_val < -1e-7:
-                kind = "max"
-            else:
-                # Higher-order test via f' sign change across x0
-                left_s, right_s = _sign_around_point(f1, var, rv)
-                if left_s > 1e-8 and right_s < -1e-8:
-                    kind = "max"
-                elif left_s < -1e-8 and right_s > 1e-8:
-                    kind = "min"
+            left_s, right_s = _side_signs(f1, var, r)
+            kind = {(1, -1): "max", (-1, 1): "min"}.get((left_s, right_s))
             if kind is not None:
                 extrema_list.append(
                     {
@@ -345,8 +336,8 @@ def compute_standard_answer(
         inflection_list: list[dict[str, Any]] = []
         for r in cand_roots:
             rv = float(sp.N(r))
-            left_s, right_s = _sign_around_point(f2, var, rv)
-            if left_s * right_s < -1e-12:
+            left_s, right_s = _side_signs(f2, var, r)
+            if left_s != right_s:
                 yv = sp.simplify(expr.subs(var, r))
                 inflection_list.append(
                     {
@@ -451,11 +442,29 @@ def compute_standard_answer(
         direction = (upper_bound or "").strip()
         if direction not in ("+", "-"):
             direction = "+-"
-        try:
-            lim_val = sp.simplify(sp.limit(expr, var, pt_expr, dir=direction))
-        except Exception:
-            lim_val = sp.simplify(sp.limit(expr, var, pt_expr, dir="+"))
-        is_inf = bool(lim_val in (sp.oo, -sp.oo, sp.zoo))
+        if direction == "+-" and pt_expr.is_finite:
+            left = _real_limit(expr, var, pt_expr, "-")
+            right = _real_limit(expr, var, pt_expr, "+")
+            if left != right:
+                same = sp.Eq(left, right)
+                if same is sp.false:
+                    return ComputedStandardAnswer(
+                        problemType=problem_type, exprSympy=str(expr),
+                        exprLatex=rf"\lim_{{{var_name} \to {sp.latex(pt_expr)}}} {expr_latex}",
+                        standardDisplay="不存在", standardLatex=r"\mathrm{DNE}",
+                        structured={"limitPoint": str(pt_expr), "direction": direction,
+                                    "limitSympy": "不存在", "doesNotExist": True,
+                                    "leftLimit": str(left), "rightLimit": str(right),
+                                    "isInfinite": False, "floatValue": None},
+                        autoHints=["左右分别趋近目标点。", "比较两侧极限的数值与符号。",
+                                   f"左极限为 {left}，右极限为 {right}，双侧极限不存在。"],
+                        verifiedBySympy=True, complexityScore=llm_difficulty)
+                if same is not sp.true:
+                    raise ValueError("左右极限是否相等仍待核验。")
+            lim_val = right
+        else:
+            lim_val = _real_limit(expr, var, pt_expr, "-" if direction == "-" else "+")
+        is_inf = lim_val in (sp.oo, -sp.oo)
         float_val: Optional[float] = None
         if not is_inf:
             try:
@@ -606,10 +615,21 @@ def grade_student_answer(
             if ok
             else "对你的答案求导后未能还原回被积函数，请检查换元系数、正负号或分部积分展开。"
         )
+        if ok and cleaned_raw != student_raw.strip():
+            msg = "求导验证通过，已写出积分常数。"
+        elif ok:
+            msg = "原函数求导验证通过。写完整的不定积分时还应加上任意常数 C。"
         return ok, str(student_expr), msg
 
     if ptype == "limit":
         s_clean = student_raw.strip().lower()
+        says_dne = s_clean in {"无", "无极限", "不存在", "极限不存在", "不存在极限", "dne", "none"}
+        if standard.structured.get("doesNotExist"):
+            if not says_dne and s_clean not in {"∞", "+∞", "-∞", "正无穷", "负无穷"}:
+                parse_math_expr(student_raw, var_name)
+            return says_dne, s_clean, ("判断正确，左右极限不同。" if says_dne else "请分别从左、右趋近并比较两侧极限。")
+        if says_dne:
+            return False, s_clean, "此题有确定的极限，请核对趋近方向。"
         if s_clean in ("∞", "+∞", "+oo", "oo", "inf", "+inf", "正无穷"):
             student_expr: sp.Expr = sp.oo
         elif s_clean in ("-∞", "-oo", "-inf", "负无穷"):
@@ -879,9 +899,10 @@ def diagnose_mistake_offline(
             # 2. Check ratio std / stu to detect missing chain-rule inner derivative or constant factor
             try:
                 ratio = sp.simplify(std / stu)
-                if ratio.is_number and ratio != 1:
+                if ratio.is_number and ratio.is_finite and ratio != 1:
                     return f"系数偏差：你的导函数与标准解恰好差了一个常数倍（倍数为 {ratio}），请检查求导时的系数或复合内层常数因子。"
-                if ratio.free_symbols and len(str(ratio)) <= 18:
+                if (ratio.free_symbols and len(str(ratio)) <= 18 and orig.is_Function
+                        and len(orig.args) == 1 and sp.simplify(sp.diff(orig.args[0], var) - ratio) == 0):
                     return f"疑似漏乘链式法则内层导数：标准解比你的结果多乘了一项因子（结构上相差 {ratio}），复合函数 f(g(x)) 别忘了乘以 g'(x)。"
             except Exception:
                 pass
@@ -956,7 +977,7 @@ def diagnose_mistake_offline(
                 return "符号完全相反：对你的答案求导得到的是被积函数的相反数，请检查三角/分部积分负号。"
             try:
                 ratio = sp.simplify(integrand / stu_d)
-                if ratio.is_number and ratio != 1:
+                if ratio.is_number and ratio.is_finite and ratio != 1:
                     return f"系数偏差：你的答案求导后与被积函数恰好相差常数倍 {ratio}，疑似换元凑微分漏了倒数系数！"
             except Exception:
                 pass

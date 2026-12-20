@@ -449,6 +449,9 @@ def build_verified_explanation(stem: str, standard: ComputedStandardAnswer) -> s
             f"3. SymPy 独立验算原函数：{standard.standardDisplay}"
         )
     if pt == "limit":
+        if st.get("doesNotExist"):
+            return (f"从左侧趋近得到 {st['leftLimit']}，从右侧趋近得到 {st['rightLimit']}。"
+                    "两侧极限不同，双侧极限不存在。").replace("-oo", "−∞").replace("oo", "+∞")
         return (
             f"1. 极限表达式：{standard.exprSympy}（当 x → {st['limitPoint']}）\n"
             f"2. 判别未定式类型，采用等价无穷小替换、泰勒展开或洛必达法则化简。\n"

@@ -224,7 +224,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
     setSelectedLectureId(demoLectures[0]?.videoId || '')
     setBanner({
       kind: 'ok',
-      text: '已进入「评审免密示范舱」（42 人脱敏教学样本 · 本地交互演练，不写入真实班级库）。',
+      text: '已进入「评审免密示范舱」（42 人合成演示数据 · 本地交互演练，不写入真实班级库）。',
     })
   }
 
@@ -596,7 +596,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                     style={{ background: 'var(--semantic-warn-soft)', color: 'var(--semantic-warn)' }}
                   >
                     <Sparkles className="w-3 h-3" />
-                    评审示范舱（脱敏只读）
+                    评审示范舱（本地模拟）
                   </span>
                 )}
               </div>
@@ -711,7 +711,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                 <div className="min-w-0">
                   <div className="text-xs font-bold flex items-center gap-1.5" style={{ color: 'var(--relic)' }}>
                     <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                    免密进入 · 评审教学示范舱（42 人脱敏样本）
+                    免密进入 · 评审教学示范舱（42 人合成演示数据）
                   </div>
                   <div className="text-[10.5px] ui-text-secondary mt-0.5 leading-snug">
                     无需教师密钥即可完整体验学情热力图、错题核验批注、3B1B 板书微课与大屏二维码（不写入真实数据库）
@@ -770,7 +770,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                 onClick={() => {
                   if (demoSandbox) {
                     setAnalytics(getDemoTeacherAnalytics(includeDemoClass))
-                    setBanner({ kind: 'ok', text: '已刷新评审示范舱脱敏数据。' })
+                    setBanner({ kind: 'ok', text: '已刷新评审示范舱合成数据。' })
                     return
                   }
                   void loadAllTeacherData(teacherKey, includeDemoClass)
@@ -812,7 +812,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                         onChange={(e) => setIncludeDemoClass(e.target.checked)}
                         className="accent-[#0a8a9c]"
                       />
-                      融合 42 人示范班
+                      加入 42 人合成演示数据
                     </label>
                   </div>
 

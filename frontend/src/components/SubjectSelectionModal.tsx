@@ -1,3 +1,4 @@
+import { QuickTrial } from './MasteryPanel'
 import { Check, Compass, Plus, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { AXIOMVERSE_DOMAINS } from '../data/axiomverseDomains'
@@ -11,6 +12,7 @@ import { AnimatedModal } from './AnimatedModal'
 
 interface Props {
   mode: 'onboarding' | 'edit'
+  onTrial?: (battle: import('../types').BattleState) => void
   initialPrefs: SubjectSelectionPrefs
   onConfirm: (nextPrefs: SubjectSelectionPrefs) => void
   onClose?: () => void
@@ -18,7 +20,7 @@ interface Props {
 
 const OTHER_SUBJECT_SUGGESTIONS = ['线性代数', '概率统计', '经济学', '法学', '心理学', '艺术设计']
 
-export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }: Props) {
+export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose, onTrial }: Props) {
   const [grade, setGrade] = useState<number | undefined>(mode === 'edit' ? initialPrefs.grade ?? 13 : undefined)
   const [choosingGrade, setChoosingGrade] = useState(mode === 'onboarding')
   const [selectedIds, setSelectedIds] = useState<string[]>(() =>
@@ -81,6 +83,10 @@ export function SubjectSelectionModal({ mode, initialPrefs, onConfirm, onClose }
           </div>
           <div>
             <h2 className="font-display text-xl font-bold">你想学哪个年级的内容？</h2>
+            {onTrial && <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-300">
+              <span>评审入口 · 联网试做一题，不更改年级</span>
+              <QuickTrial onStart={onTrial} />
+            </div>}
             <p className="mt-2 text-xs text-slate-300 leading-relaxed">选择适合你的水平。数学地图和工坊 AI 会据此出题，之后可在档案中调整。</p>
           </div>
           {['小学','初中','高中','大学及以上'].map((section,i) => (

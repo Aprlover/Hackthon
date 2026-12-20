@@ -184,6 +184,8 @@ export default function App() {
         }
       >
         <BattleArenaView
+          key={activeBattle.battleId}
+          onPractice={setActiveBattle}
           initialBattle={activeBattle}
           onExit={exitActiveBattle}
         />

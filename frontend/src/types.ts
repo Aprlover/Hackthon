@@ -136,6 +136,8 @@ export interface StoryPack {
 }
 
 export interface BattleState {
+  trainingCoach?: string | null
+  practiceFocus?: import('./utils/mastery').Skill
   battleId: string
   title: string
   sourceType: 'preset' | 'photo_homework' | 'goal_adventure'
@@ -348,6 +350,7 @@ export interface AssignmentStats {
   questions: {
     number: number
     stem: string
+    problemType: ProblemType
     answered: number
     unanswered: number
     wrong: number

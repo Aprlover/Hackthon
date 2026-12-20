@@ -204,7 +204,16 @@ class BattleProblemItem(BaseModel):
     explanationNotice: str = "关键结果已由 SymPy 验算，文字讲解由 AI 生成，请结合教材或教师核验。"
 
 
+class AdaptivePractice(BaseModel):
+    focus: Literal["chain", "product", "derivative", "higher_derivative", "extrema", "inflection",
+                   "definite_integral", "indefinite_integral", "limit"]
+    misses: int = Field(ge=0, le=20)
+    clean: int = Field(ge=0, le=20)
+    alternatives: list[ExtractedProblemInput] = Field(min_length=3, max_length=3)
+
+
 class StartBattleRequest(BaseModel):
+    adaptive: AdaptivePractice | None = None
     title: str = Field(default="今晚的高数作业", max_length=60)
     sourceType: Literal["preset", "photo_homework", "goal_adventure"] = "photo_homework"
     mode: BattleMode = "practice"
@@ -327,6 +336,7 @@ class RevealAnswerRequest(BaseModel):
 
 
 class BattleStateResponse(BaseModel):
+    trainingCoach: str | None = None
     battleId: str
     title: str
     sourceType: Literal["preset", "photo_homework", "goal_adventure"]

@@ -93,4 +93,4 @@ if __name__ == "__main__":
         result = _OPERATIONS[request["operation"]](**request["inputs"])
         print(json.dumps({"result": result}))
     except (ValueError, TypeError, ArithmeticError, NotImplementedError):
-        print(json.dumps({"error": "表达式无法计算，请检查题目和输入。"}))
+        print(json.dumps({"error": "表达式无法可靠计算，请检查题目和输入，或交由教师核验。"}))

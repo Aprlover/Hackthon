@@ -1,3 +1,5 @@
+import { MasteryPanel } from './MasteryPanel'
+import { recordEvidence } from '../utils/mastery'
 import {
   Activity,
   ArrowLeft,
@@ -54,6 +56,7 @@ import { TangentCalibrator } from './TangentCalibrator'
 
 interface Props {
   initialBattle: BattleState
+  onPractice: (battle: BattleState) => void
   onExit: () => void
 }
 
@@ -64,7 +67,8 @@ function campaignHeroLine(topic: string, index: number): string | null {
   return act.heroOpenings[index % act.heroOpenings.length]
 }
 
-export function BattleArenaView({ initialBattle, onExit }: Props) {
+export function BattleArenaView({ initialBattle, onExit, onPractice }: Props) {
+  const helped = useRef(new Set<string>())
   const [battle, setBattle] = useState<BattleState>(initialBattle)
   const [story, setStory] = useState<StoryPack | null>(initialBattle.storyPack || null)
   const [comicPack, setComicPack] = useState<FailureComicPack | null>(null)
@@ -222,6 +226,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
 
   const handleTimeout = useCallback(async () => {
     if (!currentProb || settlement || timeoutInFlightRef.current) return
+    helped.current.add(currentProb.problemId)
     timeoutInFlightRef.current = true
     try {
       const res = await api.reportTimeout(battle.battleId, currentProb.problemId)
@@ -339,6 +344,8 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
         return
       }
 
+      recordEvidence(currentProb, res.correct, helped.current.has(currentProb.problemId),
+        res.ruleMistakeHint ?? '', initialBattle.practiceFocus)
       setFeedbackBanner({
         kind: res.correct ? 'ok' : 'err',
         title: res.feedbackTitle,
@@ -440,6 +447,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
 
   const handleReveal = async () => {
     if (!currentProb) return
+    helped.current.add(currentProb.problemId)
     const res = await api.revealAnswer(battle.battleId, currentProb.problemId)
     setRevealedInfo({ display: res.standardDisplay, explanation: res.explanation, notice: res.notice })
     const fresh = await api.getBattle(battle.battleId)
@@ -449,6 +457,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
   // Demo helper: fill standard answer in natural human math style (e.g. `2x+2`, `2xcos(x^2)`)
   const handleDemoAutoFill = () => {
     if (!currentProb) return
+    helped.current.add(currentProb.problemId)
     const st = currentProb.standardAnswer.structured
     const cleanHuman = (raw: string) =>
       raw.replace(/\*\*/g, '^').replace(/(\d)\*([a-zA-Z(])/g, '$1$2').replace(/([a-zA-Z)])\*([a-zA-Z(])/g, '$1$2')
@@ -522,7 +531,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             : currentProb.problemType === 'indefinite_integral'
               ? '求下方不定积分的一个原函数（+C 可省略）'
               : currentProb.problemType === 'limit'
-                ? '求下方极限的精确值（无穷填 oo）'
+                ? '求极限（无穷填 ±oo，不存在填 none）'
                 : '计算下方定积分的精确值'
     : ''
 
@@ -739,7 +748,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               onToggleTheater={() => setTheaterMode((v) => !v)}
               onEntranceStateChange={setEnteringScene}
               onCutsceneComplete={handleCutsceneComplete}
-              onDemoAutoFill={!settlement ? handleDemoAutoFill : undefined}
+              onDemoAutoFill={!settlement && !initialBattle.isWorldBoss && !initialBattle.practiceFocus ? handleDemoAutoFill : undefined}
               onDemoFinisher={() => setShowFinisher(true)}
               onDemoComic={() => {
                 const missed = Array.from(
@@ -848,7 +857,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               <div className="flex md:hidden items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setShowScaffold((v) => !v)}
+                  onClick={() => { helped.current.add(currentProb.problemId); setShowScaffold((v) => !v) }}
                   className="px-2 py-0.5 rounded-[6px] text-[10.5px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap border transition"
                   style={
                     showScaffold
@@ -879,7 +888,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                 )}
                 <button
                   type="button"
-                  onClick={() => setMobileSheet('intel')}
+                  onClick={() => { helped.current.add(currentProb.problemId); setMobileSheet('intel') }}
                   className="px-2 py-0.5 rounded-[6px] text-[10.5px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap border transition"
                   style={
                     currentProb.hintsUnlocked > 0 || revealedInfo || feedbackBanner?.kind === 'err'
@@ -913,6 +922,12 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               </div>
             </div>
 
+            {initialBattle.practiceFocus && (
+              <div className="text-xs text-cyan-100 bg-cyan-950/50 border border-cyan-300/20 rounded-xl px-3 py-2 leading-relaxed">
+                <strong>{['基础', '应用', '迁移'][battle.currentIndex] ?? '变式'} · {initialBattle.trainingCoach ? 'AI 建议，需核验' : '规则选题'}</strong>
+                <span className="ml-2">{initialBattle.trainingCoach || initialBattle.goalText}</span>
+              </div>
+            )}
             <ProblemFolio
               domain={arenaDomain}
               stem={formatHumanMathText(currentProb.stem)}
@@ -954,7 +969,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
             {feedbackBanner && (
               <button
                 type="button"
-                onClick={() => setMobileSheet('intel')}
+                onClick={() => { helped.current.add(currentProb.problemId); setMobileSheet('intel') }}
                 className="md:hidden w-full text-left px-3 py-1.5 rounded-[9px] text-[11px] flex items-center justify-between gap-2 cursor-pointer font-medium"
                 style={
                   feedbackBanner.kind === 'ok'
@@ -1026,7 +1041,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                   : currentProb.problemType === 'indefinite_integral'
                     ? '输入原函数（+C可省），如 sin(x^2)'
                     : currentProb.problemType === 'limit'
-                      ? '输入极限值，如 -1/6 或 oo'
+                      ? '输入极限，如 -1/6、oo 或 none'
                       : currentProb.problemType === 'definite_integral'
                         ? '输入积分值，如 pi 或 16/3'
                         : '输入 x 值，例 0, 2（无填 none）'
@@ -1038,7 +1053,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowScaffold((v) => !v)}
+                  onClick={() => { helped.current.add(currentProb.problemId); setShowScaffold((v) => !v) }}
                   className="px-2.5 py-1 rounded-[8px] ui-elevated ui-text-primary hover:border-[var(--border-strong)] flex items-center gap-1.5 cursor-pointer transition"
                 >
                   <Compass className="w-3.5 h-3.5" style={{ color: 'var(--semantic-ok)' }} />
@@ -1046,7 +1061,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowTextbook(true)}
+                  onClick={() => { if (currentProb) helped.current.add(currentProb.problemId); setShowTextbook(true) }}
                   className="px-2.5 py-1 rounded-[8px] ui-elevated ui-text-primary hover:border-[var(--border-strong)] flex items-center gap-1.5 cursor-pointer transition"
                 >
                   <BookMarked className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
@@ -1151,7 +1166,7 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                   )}
                   <button
                     type="button"
-                    onClick={() => setShowTextbook(true)}
+                    onClick={() => { if (currentProb) helped.current.add(currentProb.problemId); setShowTextbook(true) }}
                     className="px-3 py-2 rounded-[9px] ui-surface-interactive ui-text-primary text-xs font-medium flex items-center gap-1.5 cursor-pointer"
                   >
                     <BookMarked className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
@@ -1166,6 +1181,8 @@ export function BattleArenaView({ initialBattle, onExit }: Props) {
                   </button>
                 </div>
               </div>
+
+              <MasteryPanel battle={battle} onStart={onPractice} />
 
               {/* Verified Solutions & Red Marks */}
               <div className="space-y-2">
