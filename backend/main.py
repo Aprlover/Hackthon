@@ -147,7 +147,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="数理棋局 (Calculus Gambit) API",
+    title="知汐 (ZhiXi) API",
     version="3.5.0",
     lifespan=lifespan,
     docs_url=None if PUBLIC_DEMO else "/docs",

@@ -1,1 +1,1 @@
-"""Calculus Gambit (数理棋局) backend package."""
+"""知汐 (ZhiXi / Calculus Gambit) backend package."""

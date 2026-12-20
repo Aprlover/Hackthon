@@ -140,8 +140,20 @@ def _sanitize_math_text(raw: str) -> str:
     s = re.sub(r"\bsh\b", "sinh", s, flags=re.IGNORECASE)
     s = re.sub(r"\bch\b", "cosh", s, flags=re.IGNORECASE)
     s = re.sub(r"\bth\b", "tanh", s, flags=re.IGNORECASE)
+    # Split glued coefficient/variable before function names (e.g. `2xcosx^2` -> `2x*cosx^2`)
+    s = re.sub(
+        rf"([0-9xtuXTU)])({_SHORTHAND_FUNCS})",
+        lambda m: f"{m.group(1)}*{m.group(2).lower()}",
+        s,
+        flags=re.IGNORECASE,
+    )
     # Lowercase handwritten uppercase function names and X -> x
-    s = re.sub(rf"\b({_SHORTHAND_FUNCS})\b", lambda m: m.group(1).lower(), s, flags=re.IGNORECASE)
+    s = re.sub(
+        rf"\b({_SHORTHAND_FUNCS})(?=[\s(0-9xtuXTU^|-]|$)",
+        lambda m: m.group(1).lower(),
+        s,
+        flags=re.IGNORECASE,
+    )
     s = s.replace("X", "x")
     # Strip leading "y'=" or "f'(x)=" or "y=" if student pasted equation
     s = re.sub(r"^[a-zA-Z]('|\(x\)|'\(x\))?\s*=\s*", "", s)

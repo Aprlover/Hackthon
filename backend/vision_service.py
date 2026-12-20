@@ -88,16 +88,24 @@ _TEXT_GATE = _ModelGate("story and hint", 2)
 _IMAGE_GATE = _ModelGate("comic image", 4)
 
 
-_HTTP_SESSION = requests.Session()
+_HTTP_LOCAL = threading.local()
+
+
+def _get_http_session() -> requests.Session:
+    session = getattr(_HTTP_LOCAL, "session", None)
+    if session is None:
+        session = requests.Session()
+        _HTTP_LOCAL.session = session
+    return session
 
 
 def _post_model(url: str, headers: dict, payload: dict, deadline: float) -> requests.Response:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise ModelUnavailable("AI 服务响应超时。")
-    # Reuse persistent TCP/TLS connections via Session to cut 300-800ms handshake overhead per OCR call.
+    # Reuse per-thread persistent TCP/TLS connections via Session to cut 300-800ms handshake overhead safely.
     connect = min(3.0, remaining / 4)
-    return _HTTP_SESSION.post(
+    return _get_http_session().post(
         url, headers=headers, json=payload, timeout=(connect, remaining - connect),
         allow_redirects=False,
     )

@@ -1,4 +1,4 @@
-# 数理棋局（Calculus Gambit）· 团队协作基线 v1
+# 知汐（ZhiXi）· 团队协作基线
 
 > 浙理 AI 校园黑客大赛 · 赛题一｜教育教学与学习支持（截止：2026-12-20 23:59）  
 > 详细方案见 `docs/plan-v3.5.md`，三人分工与目录隔离规范见 `docs/team_division.md`。
