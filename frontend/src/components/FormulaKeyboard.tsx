@@ -132,18 +132,19 @@ export function FormulaKeyboard({
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result !== 'string') return
-      // Resize giant smartphone photos down to crisp 1280px max width JPEG before answer OCR
+      // Resize giant smartphone photos down to fast, crisp 960px max edge JPEG before answer OCR
       const img = new Image()
       img.onload = () => {
-        const maxW = 1280
-        const ratio = Math.min(1, maxW / img.width)
+        const maxSide = 960
+        const longest = Math.max(img.width, img.height)
+        const ratio = Math.min(1, maxSide / longest)
         const canvas = document.createElement('canvas')
-        canvas.width = Math.round(img.width * ratio)
-        canvas.height = Math.round(img.height * ratio)
+        canvas.width = Math.max(1, Math.round(img.width * ratio))
+        canvas.height = Math.max(1, Math.round(img.height * ratio))
         const ctx = canvas.getContext('2d')
         if (ctx) {
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-          onPhotoSelect(canvas.toDataURL('image/jpeg', 0.86))
+          onPhotoSelect(canvas.toDataURL('image/jpeg', 0.72))
         } else {
           onPhotoSelect(reader.result as string)
         }

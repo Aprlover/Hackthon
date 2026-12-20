@@ -251,17 +251,30 @@ export function HomeworkUploadModal({
       const sw = Math.max(40, Math.round(cropRect.w * canvas.width))
       const sh = Math.max(40, Math.round(cropRect.h * canvas.height))
       const out = document.createElement('canvas')
-      const maxOutW = 900
-      const scale = Math.min(1, maxOutW / sw)
-      out.width = Math.round(sw * scale)
-      out.height = Math.round(sh * scale)
+      const maxOutSide = 960
+      const scale = Math.min(1, maxOutSide / Math.max(sw, sh))
+      out.width = Math.max(1, Math.round(sw * scale))
+      out.height = Math.max(1, Math.round(sh * scale))
       const octx = out.getContext('2d')
       if (octx) {
         octx.drawImage(canvas, sx, sy, sw, sh, 0, 0, out.width, out.height)
-        return out.toDataURL('image/jpeg', 0.8)
+        return out.toDataURL('image/jpeg', 0.72)
       }
     }
-    return canvas.toDataURL('image/jpeg', 0.78)
+    const maxFullSide = 1024
+    const longest = Math.max(canvas.width, canvas.height)
+    if (longest > maxFullSide) {
+      const scale = maxFullSide / longest
+      const out = document.createElement('canvas')
+      out.width = Math.max(1, Math.round(canvas.width * scale))
+      out.height = Math.max(1, Math.round(canvas.height * scale))
+      const octx = out.getContext('2d')
+      if (octx) {
+        octx.drawImage(canvas, 0, 0, out.width, out.height)
+        return out.toDataURL('image/jpeg', 0.72)
+      }
+    }
+    return canvas.toDataURL('image/jpeg', 0.72)
   }
 
   const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {

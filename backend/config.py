@@ -19,6 +19,7 @@ MATH_TIMEOUT_SECONDS = int(os.getenv("GAMBIT_MATH_TIMEOUT_SECONDS", "12" if PUBL
 
 VISION_BASE_URL = os.getenv("VISION_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1").rstrip("/")
 VISION_MODEL = os.getenv("VISION_MODEL", "qwen-vl-max")
+VISION_ANSWER_MODEL = os.getenv("VISION_ANSWER_MODEL", "").strip()
 VISION_FALLBACK_MODEL = os.getenv("VISION_FALLBACK_MODEL", "Qwen3.8-max").strip()
 VISION_API_KEY = os.getenv("VISION_API_KEY", "").strip()
 LLM_TIMEOUT_SECONDS = int(os.getenv("LLM_TIMEOUT_SECONDS", "60"))

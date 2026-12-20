@@ -457,7 +457,7 @@ export function WorldMapView({
     return getEquippedTitleMeta()
   })()
 
-  const grade = subjectPrefs.grade ?? 13
+  const grade = 13
   const route = routes[grade - 1]
   const passed = gradeStages().filter(id => id.startsWith('math-' + grade + '-'))
   const clearedNodeIds = route ? passed : AXIOM_CAMPAIGN_ACTS.filter(
@@ -2001,7 +2001,7 @@ export function WorldMapView({
                     onClick={() => setShowSubjectEditor(true)}
                     className="h-8 px-3 rounded-[9px] ui-btn-accent text-xs font-bold shrink-0 cursor-pointer"
                   >
-                    {grades[grade - 1]} · 修改学科
+                    大一及以上 · 修改学科
                   </button>
                 </div>
 

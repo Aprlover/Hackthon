@@ -1,4 +1,4 @@
-export const grades = ['一年级','二年级','三年级','四年级','五年级','六年级','初一','初二','初三','高一','高二','高三','大学及以上']
+export const grades = ['一年级','二年级','三年级','四年级','五年级','六年级','初一','初二','初三','高一','高二','高三','大一及以上']
 
 // Each template pairs its displayed operands with an exact numeric answer and a worked hint.
 type Rule = (a: number, b: number) => [string, number, string]

@@ -17,6 +17,7 @@ from .config import (
     IMAGE_MODEL,
     IMAGE_TIMEOUT_SECONDS,
     LLM_TIMEOUT_SECONDS,
+    VISION_ANSWER_MODEL,
     VISION_API_KEY,
     VISION_BASE_URL,
     VISION_FALLBACK_MODEL,
@@ -87,13 +88,16 @@ _TEXT_GATE = _ModelGate("story and hint", 2)
 _IMAGE_GATE = _ModelGate("comic image", 4)
 
 
+_HTTP_SESSION = requests.Session()
+
+
 def _post_model(url: str, headers: dict, payload: dict, deadline: float) -> requests.Response:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise ModelUnavailable("AI 服务响应超时。")
-    # Split the remaining budget between connecting and reading the response.
+    # Reuse persistent TCP/TLS connections via Session to cut 300-800ms handshake overhead per OCR call.
     connect = min(3.0, remaining / 4)
-    return requests.post(
+    return _HTTP_SESSION.post(
         url, headers=headers, json=payload, timeout=(connect, remaining - connect),
         allow_redirects=False,
     )
@@ -577,7 +581,12 @@ def recognize_answer_from_image(image_base64: str, problem_type: ProblemType) ->
     messages = [
         {"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": data_url}}]}
     ]
-    raw = _call_chat_completion(messages, require_json=True)
+    raw = _call_chat_completion(
+        messages,
+        require_json=True,
+        max_tokens=220,
+        model_override=VISION_ANSWER_MODEL or None,
+    )
     parsed = json.loads(_strip_json_fences(raw))
     rec_text = str(parsed.get("recognizedText") or "").strip()
     rec_sympy_raw = str(parsed.get("recognizedSympy") or rec_text).strip()

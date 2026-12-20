@@ -215,8 +215,8 @@ export function GameForgeModal({
     const theme = (override?.prompt ?? topicPrompt).trim() || `${dom?.subject || '微积分'}核心考点闯关`
     const requirements = Object.entries(brief).filter(([, value]) => value.trim())
       .map(([key, value]) => key + '：' + value.trim())
-    const grade = loadSubjectPrefs().grade ?? 13
-    const level = grade < 13 ? ['学习水平：' + grades[grade - 1] + '。按这个年级出题，用本年级能理解的语言讲解，不引入超纲公式。'] : []
+    const grade = 13
+    const level: string[] = []
     const cleanP = [theme.slice(0, 3400), ...level, ...requirements].join('\n')
     setCompilingDsl(true)
     setSandboxScoreMsg(null)
