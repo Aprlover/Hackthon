@@ -1259,6 +1259,30 @@ html.theme-light .force-dark .formula-stage,
 }
 .problem-folio .katex-display { margin:0 auto; width:max-content; min-width:100%; }
 .problem-folio .katex-display > .katex { white-space:nowrap; }
+.math-display-box { min-width: 0; }
+.math-display-scroll {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+.math-display-inner {
+  width: max-content;
+  min-width: 100%;
+  text-align: center;
+}
+.math-display-inner .katex-display {
+  margin: 0.12em auto !important;
+  width: max-content;
+  min-width: 100%;
+}
+.math-display-inner .katex-display > .katex {
+  white-space: nowrap;
+}
+.math-inline-span .katex {
+  font-size: 1.04em;
+  white-space: normal;
+}
 @media(max-width:767px) {
   .atlas-plane { max-height: max(480px, calc(100% - 108px)); }
   .atlas-plane > .atlas-art { object-fit:fill; }

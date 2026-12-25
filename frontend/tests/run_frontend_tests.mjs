@@ -1614,6 +1614,57 @@ await runTest('复练记录按原题隔离，列表排序不改变曲线，提�
   localStorage.clear()
 })
 
+await runTest('全题型拍题精讲混排公式渲染：裸LaTeX兜底、$...$切分、不破坏幂次且MathLatex支持窄屏自适应缩放', async () => {
+  const mathText = await loadTsModule('utils/mathText.ts')
+  const mathFmt = await loadTsModule('utils/mathFormat.ts')
+
+  // 1) Exact regression string from user iPhone screenshot (bare un-delimited LaTeX + mutated x²/t³)
+  const stem = '补充. 设 \\alpha = \\int_{0}^{x^2} \\tan\\sqrt{t} \\, dt, \\beta = \\int_{0}^{\\sqrt{x}} \\sin t^3 \\, dt, 试证：当 x \\to 0^+ 时，\\alpha = o(\\beta)。'
+  const stemSegs = mathText.tokenizeRichMath(stem)
+  const inlineSegs = stemSegs.filter((s) => s.kind === 'inline').map((s) => s.value)
+  assert.ok(inlineSegs.length >= 4, `Expected >=4 inline math segments from screenshot stem, got: ${JSON.stringify(stemSegs)}`)
+  assert.ok(inlineSegs.some((v) => v.includes('\\alpha') && v.includes('\\int_{0}^{x^2}')), 'Must rescue \\alpha integral')
+  assert.ok(inlineSegs.some((v) => v.includes('\\beta') && v.includes('\\sin t^3')), 'Must rescue \\beta integral separately for clean line wrap')
+  assert.ok(inlineSegs.some((v) => v.includes('x \\to 0^+')), 'Must rescue x \\to 0^+')
+  assert.ok(inlineSegs.some((v) => v.includes('\\alpha = o(\\beta)')), 'Must rescue \\alpha = o(\\beta)')
+  // No raw LaTeX command may leak into any plain text segment!
+  for (const s of stemSegs) {
+    if (s.kind === 'text') {
+      assert.ok(!/\\[a-zA-Z]+/.test(s.value), `Raw LaTeX leaked into plain text: ${s.value}`)
+    }
+  }
+
+  // 2) Key concept with bare \alpha, \beta, \lim_{x\to 0^+} \frac{\alpha}{\beta} = 0
+  const kc = '证明 \\alpha 是比 \\beta 高阶的无穷小，即证 \\lim_{x\\to 0^+} \\frac{\\alpha}{\\beta} = 0。'
+  const kcSegs = mathText.tokenizeRichMath(kc)
+  assert.equal(kcSegs.filter((s) => s.kind === 'inline').length, 3)
+  assert.ok(kcSegs.every((s) => s.kind !== 'text' || !/\\[a-zA-Z]+/.test(s.value)))
+
+  // 3) Explicit $...$ and $$...$$ plus currency guard
+  const mixed = '共花费 $100 到 $200，其中 $x^2 + 1 > 0$ 且 $$\\int_0^1 x^2\\,dx = \\frac{1}{3}$$。'
+  const mixedSegs = mathText.tokenizeRichMath(mixed)
+  assert.ok(mixedSegs.some((s) => s.kind === 'text' && s.value.includes('$100 到 $200')), 'Currency must not be parsed as math')
+  assert.ok(mixedSegs.some((s) => s.kind === 'inline' && s.value === 'x^2 + 1 > 0'))
+  assert.ok(mixedSegs.some((s) => s.kind === 'display' && s.value.includes('\\frac{1}{3}')))
+
+  // 4) sanitizeLatexForKatex repairs Unicode superscripts & accidental JSON control chars
+  assert.equal(mathText.sanitizeLatexForKatex('\\int_{0}^{x²} \\sin t³'), '\\int_{0}^{x^{2}} \\sin t^{3}')
+  assert.equal(mathText.sanitizeLatexForKatex('\x0crac{\x08eta}{\x09an x}'), '\\frac{\\beta}{\\tan x}')
+
+  // 5) formatHumanMathText must NOT corrupt ^2/^3 inside LaTeX strings
+  assert.equal(mathFmt.formatHumanMathText('\\int_0^{x^2} \\sin t^3'), '\\int_0^{x^2} \\sin t^3')
+  assert.equal(mathFmt.formatHumanMathText('2*x^2 + 3*x'), '2x² + 3x')
+
+  // 6) Structural wiring guards: PhotoMathSolutionModal uses RichMathText & padded STEP, MathLatex uses autoFit
+  const solSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/PhotoMathSolutionModal.tsx'), 'utf8')
+  assert.ok(solSrc.includes('<RichMathText text={problem.stem} />'), 'PhotoMathSolutionModal must render stem via RichMathText')
+  assert.ok(solSrc.includes('<RichMathText text={problem.keyConcept} />'), 'PhotoMathSolutionModal must render keyConcept via RichMathText')
+  assert.ok(solSrc.includes('<RichMathText text={st.reasoning} />'), 'PhotoMathSolutionModal must render step reasoning via RichMathText')
+  assert.ok(solSrc.includes("padStart(2, '0')"), 'Step badge must pad step number cleanly for >=10 steps')
+  const latexSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/MathLatex.tsx'), 'utf8')
+  assert.ok(latexSrc.includes('ResizeObserver') && latexSrc.includes('左右滑动查看完整公式'), 'MathLatex must auto-fit wide display formulas and show scroll cue only on extreme overflow')
+})
+
 // Clean up tmp dir
 fs.rmSync(TMP_DIR, { recursive: true, force: true })
 

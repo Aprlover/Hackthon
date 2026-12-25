@@ -48,17 +48,14 @@ import { ExecutionFinisher } from './ExecutionFinisher'
 import { FormulaKeyboard } from './FormulaKeyboard'
 import { ProblemFolio } from './ProblemFolio'
 import { MathLatex } from './MathLatex'
+import { RichMathText } from './RichMathText'
 import { MicroTextbookModal } from './MicroTextbookModal'
 import { RubberBandViewport } from './RubberBandViewport'
 import { StoryCutsceneOverlay } from './StoryCutsceneOverlay'
 import { TangentCalibrator } from './TangentCalibrator'
 
 function MathFeedback({ text }: { text: string }) {
-  return <>{text.split(/(\$\$[\s\S]+?\$\$|\$[^$\n]+\$|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/g).map((part,i) => {
-    if (i % 2 === 0) return part
-    const n = part.startsWith('$') && !part.startsWith('$$') ? 1 : 2
-    return <MathLatex key={i} latex={part.slice(n,-n).trim()} className="inline-block max-w-full overflow-x-auto align-middle"/>
-  })}</>
+  return <RichMathText text={text} />
 }
 
 interface Props {
@@ -1132,7 +1129,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice, onLibrary }
                     className="px-3 py-2 rounded-[9px] text-xs ui-text-primary"
                     style={{ background: 'var(--semantic-warn-soft)' }}
                   >
-                    <MathFeedback text={formatHumanMathText(h)}/>
+                    <MathFeedback text={h} />
                   </div>
                 ))}
               </div>
@@ -1147,7 +1144,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice, onLibrary }
                   </span>
                 </div>
                 <pre className="whitespace-pre-wrap font-sans ui-text-primary leading-relaxed">
-                  <MathFeedback text={formatHumanMathText(revealedInfo.explanation)}/>
+                  <MathFeedback text={revealedInfo.explanation} />
                 </pre>
                 <div className="text-[11px] ui-text-muted">{revealedInfo.notice}</div>
               </div>
@@ -1330,8 +1327,8 @@ export function BattleArenaView({ initialBattle, onExit, onPractice, onLibrary }
                       {mistakeItems.map((item, idx) => (
                         <div key={item.problemId} className="rounded-[10px] p-2.5 md:p-3 ui-surface border border-[var(--border-subtle)] space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold ui-text-primary truncate">
-                              {idx + 1}. {formatHumanMathText(item.stem)}
+                            <span className="font-semibold ui-text-primary break-words min-w-0">
+                              {idx + 1}. <RichMathText text={item.stem} />
                             </span>
                             <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
                               {item.pieceName}
@@ -1377,7 +1374,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice, onLibrary }
                         ) : (
                           <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--semantic-ok)' }} />
                         )}
-                        <span className="truncate">{formatHumanMathText(p.stem)}</span>
+                        <span className="truncate"><RichMathText text={p.stem} /></span>
                       </span>
                       <span className="shrink-0 ui-text-primary">
                         <MathLatex latex={sympyToHumanLatex(p.standardAnswer.standardDisplay)} />
@@ -1385,7 +1382,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice, onLibrary }
                     </summary>
                     <div className="mt-2.5 pt-2.5 border-t border-[var(--border-subtle)] space-y-1.5">
                       <pre className="whitespace-pre-wrap font-sans ui-text-secondary leading-relaxed">
-                        <MathFeedback text={formatHumanMathText(p.aiExplanation)}/>
+                        <MathFeedback text={p.aiExplanation} />
                       </pre>
                       <div className="text-[11px] ui-text-muted">{p.explanationNotice}</div>
                     </div>
@@ -1493,7 +1490,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice, onLibrary }
                           className="px-3 py-2 rounded-[9px] ui-text-primary"
                           style={{ background: 'var(--semantic-warn-soft)' }}
                         >
-                          <MathFeedback text={formatHumanMathText(h)}/>
+                          <MathFeedback text={h} />
                         </div>
                       ))}
                     </div>
@@ -1522,7 +1519,7 @@ export function BattleArenaView({ initialBattle, onExit, onPractice, onLibrary }
                         </span>
                       </div>
                       <pre className="whitespace-pre-wrap font-sans ui-text-primary leading-relaxed">
-                        <MathFeedback text={formatHumanMathText(revealedInfo.explanation)}/>
+                        <MathFeedback text={revealedInfo.explanation} />
                       </pre>
                       <div className="text-[11px] ui-text-muted">{revealedInfo.notice}</div>
                     </div>

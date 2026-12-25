@@ -50,6 +50,7 @@ import {
   type StudyPlanConfig,
 } from '../utils/v5LearningStore'
 import { MathLatex } from './MathLatex'
+import { RichMathText } from './RichMathText'
 
 interface Props {
   profile: ProfileSummary | null
@@ -784,13 +785,13 @@ export function StudyPlanView({
                 <div className="space-y-1.5">
                   {note.keyPoints.slice(0, 3).map((kp, i) => (
                     <div key={i} className="px-2.5 py-2 rounded-[9px] ui-elevated space-y-1">
-                      <div className="font-semibold ui-text-primary text-[11px]">{kp.heading}</div>
+                      <div className="font-semibold ui-text-primary text-[11px]"><RichMathText text={kp.heading} /></div>
                       {kp.formulaLatex && (
                         <div className="overflow-x-auto no-scrollbar ui-text-primary">
                           <MathLatex latex={kp.formulaLatex} />
                         </div>
                       )}
-                      <div className="text-[11px] ui-text-secondary leading-snug">{kp.summary}</div>
+                      <div className="text-[11px] ui-text-secondary leading-snug whitespace-pre-line"><RichMathText text={kp.summary} /></div>
                     </div>
                   ))}
                 </div>

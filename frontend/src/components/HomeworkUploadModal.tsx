@@ -48,6 +48,7 @@ import { AnimatedModal } from './AnimatedModal'
 import { DEMO_ALL_MATH_SOLUTIONS, PhotoMathSolutionModal } from './PhotoMathSolutionModal'
 import { ProblemFolio } from './ProblemFolio'
 import { MathLatex } from './MathLatex'
+import { RichMathText } from './RichMathText'
 
 interface CropRect {
   x: number
@@ -1283,8 +1284,8 @@ export function HomeworkUploadModal({
                           <div className="formula-stage rounded-[8px] px-2.5 py-1.5 overflow-x-auto no-scrollbar text-white text-[11px]">
                             <MathLatex latex={pt.formulaLatex} />
                           </div>
-                          <p className="text-[11px] text-slate-300 leading-relaxed">{pt.summary}</p>
-                          <p className="text-[10.5px] text-amber-300">易错：{pt.commonTrap}</p>
+                          <p className="text-[11px] text-slate-300 leading-relaxed"><RichMathText text={pt.summary} /></p>
+                          <p className="text-[10.5px] text-amber-300">易错：<RichMathText text={pt.commonTrap} /></p>
                         </div>
                       ))}
                     </div>
@@ -1580,11 +1581,11 @@ export function HomeworkUploadModal({
                     </div>
                     {unsupported.map((u) => (
                       <div key={u.tempId} className="text-xs space-y-1 bg-[#081322] border border-white/10 rounded-[9px] p-2.5">
-                        <div className="text-white font-medium">{formatHumanMathText(u.stem)}</div>
+                        <div className="text-white font-medium"><RichMathText text={u.stem} /></div>
                         <div className="text-amber-300 text-[11px]">{u.unsupportedReason}</div>
                         {u.aiUnverifiedSolution && (
                           <div className="text-slate-300 pt-1 text-[11px] leading-relaxed">
-                            {formatHumanMathText(u.aiUnverifiedSolution)}
+                            <RichMathText text={u.aiUnverifiedSolution} />
                           </div>
                         )}
                       </div>

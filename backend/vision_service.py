@@ -127,6 +127,98 @@ def _strip_json_fences(text: str) -> str:
     return s
 
 
+# LaTeX commands starting with b/f/n/r/t whose single-backslash form is also a valid JSON escape
+# (\b, \f, \n, \r, \t) and would silently turn into control characters during json.loads().
+_JSON_AMBIGUOUS_LATEX_RE = re.compile(
+    r"^(?:"
+    r"b(?:eta|inom|ig[glmr]?|igg[glmr]?|ar|egin|ot|ullet|oldsymbol|f|oxed|ackslash|ecause)"
+    r"|f(?:rac|orall|lat|rown)"
+    r"|n(?:eq|abla|otin|u|atural|ewline|i|warrow|earrow|ot(?=[=\\<>]))"
+    r"|r(?:ight|ho|ceil|floor|angle|m|arrow|ef|aisebox)"
+    r"|t(?:an|anh|heta|imes|o|ext|ilde|au|op|riangle|herefore|frac|iny)"
+    r")(?![a-zA-Z])"
+)
+_HEX4_RE = re.compile(r"^[0-9a-fA-F]{4}")
+
+
+def _sanitize_json_latex_escapes(json_text: str) -> str:
+    """Repair unescaped LaTeX backslashes inside JSON string literals without breaking valid JSON escapes."""
+    out: list[str] = []
+    in_string = False
+    i = 0
+    n = len(json_text)
+    while i < n:
+        ch = json_text[i]
+        if not in_string:
+            out.append(ch)
+            if ch == '"':
+                in_string = True
+            i += 1
+            continue
+
+        if ch == '"':
+            out.append(ch)
+            in_string = False
+            i += 1
+            continue
+
+        if ch == "\\" and i + 1 < n:
+            nxt = json_text[i + 1]
+            # Already escaped backslash or quote/slash: preserve verbatim
+            if nxt in ("\\", '"', "/"):
+                out.append("\\")
+                out.append(nxt)
+                i += 2
+                continue
+            # Valid \uXXXX unicode escape
+            if nxt == "u" and i + 6 <= n and _HEX4_RE.match(json_text[i + 2 : i + 6]):
+                out.append(json_text[i : i + 6])
+                i += 6
+                continue
+            # Ambiguous \b \f \n \r \t: if followed by a known LaTeX command name, double-escape it!
+            if nxt in ("b", "f", "n", "r", "t"):
+                tail = json_text[i + 1 : i + 20]
+                if _JSON_AMBIGUOUS_LATEX_RE.match(tail):
+                    out.append("\\\\")
+                    out.append(nxt)
+                else:
+                    out.append("\\")
+                    out.append(nxt)
+                i += 2
+                continue
+            # Any other escape (\a, \i, \s, \c, \l, \d, \p, \,, \;, \!, \{, \}, etc.) is invalid JSON -> double-escape
+            out.append("\\\\")
+            out.append(nxt)
+            i += 2
+            continue
+
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _restore_corrupted_latex_controls(text: str) -> str:
+    """Belt-and-suspenders guard restoring control chars if a caller already decoded single-escaped LaTeX."""
+    if not text:
+        return ""
+    text = re.sub(r"\x08(?=(?:eta|inom|ig|ar|egin|ot|ullet|oxed)\b)", r"\\b", text)
+    text = re.sub(r"\x0c(?=(?:rac|orall)\b)", r"\\f", text)
+    text = re.sub(r"\x09(?=(?:an|anh|heta|imes|o|ext|ilde|au|op|riangle|herefore|frac)\b)", r"\\t", text)
+    text = re.sub(r"\x0d(?=(?:ight|ho|ceil|floor|angle)\b)", r"\\r", text)
+    return text
+
+
+def _parse_llm_json(raw: str) -> Any:
+    """Parse JSON returned by an LLM/VLM while safely preserving LaTeX backslashes."""
+    cleaned = _strip_json_fences(raw)
+    sanitized = _sanitize_json_latex_escapes(cleaned)
+    try:
+        return json.loads(sanitized)
+    except json.JSONDecodeError:
+        # Fallback: try original cleaned text in case heuristics over-escaped
+        return json.loads(cleaned)
+
+
 def _clean_vlm_sympy_expr(raw: str) -> str:
     """Normalize common LaTeX / Unicode artifacts VLMs occasionally emit inside exprSympy."""
     s = (raw or "").strip()
@@ -268,7 +360,7 @@ def generate_classroom_json(prompt: str, *, image: str | None = None, text_budge
         content = [{"type": "text", "text": prompt},
                    {"type": "image_url", "image_url": {"url": _normalize_data_url(image)}}]
     raw = _call_chat_completion([{"role": "user", "content": content}], text_budget=text_budget)
-    data = json.loads(_strip_json_fences(raw))
+    data = _parse_llm_json(raw)
     if not isinstance(data, dict):
         raise ValueError("模型未返回 JSON 对象。")
     return data
@@ -323,14 +415,14 @@ def extract_problems_from_image(image_base64: str) -> ExtractImageResponse:
         raise ModelUnavailable("识图功能尚未启用，可以使用内置棋局或公式键盘。")
     try:
         raw = _call_chat_completion(messages, require_json=True, max_tokens=1600)
-        parsed = json.loads(_strip_json_fences(raw))
+        parsed = _parse_llm_json(raw)
     except Exception:
         if VISION_FALLBACK_MODEL and VISION_FALLBACK_MODEL != VISION_MODEL:
             used_model = VISION_FALLBACK_MODEL
             raw = _call_chat_completion(
                 messages, require_json=True, max_tokens=1800, model_override=VISION_FALLBACK_MODEL
             )
-            parsed = json.loads(_strip_json_fences(raw))
+            parsed = _parse_llm_json(raw)
         else:
             raise
     items = parsed.get("problems", [])[:8]
@@ -382,40 +474,55 @@ def extract_problems_from_image(image_base64: str) -> ExtractImageResponse:
 
 SOLVE_ALL_MATH_SYSTEM_PROMPT = """你是严谨清晰的「全学科数学拍题精讲导师」。从图片中识别所有数学题（最多 4 道；支持全部数学题型：一元/多元微积分、证明题、微分方程、级数、线性代数、概率统计、解析几何、立体几何、函数方程、数列不等式、中小学数学与应用题等），直接给出教科书级分步解析，严格返回合法 JSON（不要 markdown 说明文字）。
 
-输出格式要求：
+输出格式要求（务必严格遵守键名，且 steps 必须包含 2~6 个真实推导步骤）：
 {
   "problems": [
     {
       "id": "s1",
-      "category": "学科分类（如：微分方程 / 线性代数·特征值 / 证明题·中值定理 / 微积分·分部积分 / 解析几何）",
-      "stem": "完整可读题干（中文自然数学表述）",
-      "stemLatex": "核心题干公式的纯 LaTeX（不要包含 $ 或 $$，无核心公式可留空字符串）",
-      "keyConcept": "本题核心考点与解题策略（<=60字）",
+      "category": "微积分·极限与洛必达法则",
+      "stem": "求极限 lim(x→0) (e^(2x) - 1 - 2x) / x²。",
+      "stemLatex": "\\lim_{x \\to 0} \\frac{e^{2x} - 1 - 2x}{x^2}",
+      "keyConcept": "识别 0/0 型未定式，连续应用洛必达法则（或二阶泰勒展开）求极限。",
       "steps": [
         {
-          "stepTitle": "简短步骤标题（如：构造辅助函数 / 分离变量积分）",
-          "reasoning": "通俗清晰的文字推导说明",
-          "formulaLatex": "该步核心推导公式的纯 LaTeX（不含 $，可留空）"
+          "stepTitle": "判别未定式类型",
+          "reasoning": "当 x → 0 时，分子 e^(2x) - 1 - 2x → 0 且分母 x² → 0，属于 0/0 型未定式，满足洛必达法则条件。",
+          "formulaLatex": "\\lim_{x \\to 0} (e^{2x} - 1 - 2x) = 0,\\quad \\lim_{x \\to 0} x^2 = 0"
+        },
+        {
+          "stepTitle": "首次应用洛必达法则",
+          "reasoning": "对分子、分母分别关于 x 求导，仍为 0/0 型，继续化简。",
+          "formulaLatex": "\\lim_{x \\to 0} \\frac{2e^{2x} - 2}{2x} = \\lim_{x \\to 0} \\frac{e^{2x} - 1}{x}"
+        },
+        {
+          "stepTitle": "等价无穷小代换得出结果",
+          "reasoning": "利用 2x → 0 时 e^(2x) - 1 ~ 2x，直接求出最终极限值为 2。",
+          "formulaLatex": "\\lim_{x \\to 0} \\frac{2x}{x} = 2"
         }
       ],
-      "finalAnswer": "清晰最终结论或证毕说明",
-      "finalAnswerLatex": "最终结论的纯 LaTeX（不含 $，证明题或纯文字可留空）",
-      "pitfallWarning": "1句高价值易错提醒（如定义域、漏项、积分常数、增根、矩阵不可交换等）",
+      "finalAnswer": "该极限的值为 2。",
+      "finalAnswerLatex": "\\lim_{x \\to 0} \\frac{e^{2x} - 1 - 2x}{x^2} = 2",
+      "pitfallWarning": "对 e^(2x) 求导切勿漏乘内层导数 2，且每次使用洛必达法则前都须确认仍为未定式。",
       "sympyCheck": null
     }
   ]
 }
 
-补充规则：
-1. 若某题恰好属于一元微积分 7 类可符号验算题型（derivative / higher_derivative / extrema / inflection / definite_integral / indefinite_integral / limit），则把 sympyCheck 填为：
+关键规则（务必严格执行）：
+1. **文字字段与纯公式字段格式区分（极其重要）**：
+   - `stem`、`keyConcept`、`steps[].stepTitle`、`steps[].reasoning`、`finalAnswer`、`pitfallWarning` 属于中文讲解字段：**必须使用人类可直接阅读的中文与常规数学符号**（如 x²、√(4-x²)、1/4、y ≥ 0、α、β、π、→、∞、[a, b]），**严禁出现 `$` 符号，严禁出现 `\frac`、`\sqrt`、`\bar`、`\int`、`\ge`、`\sin`、`\alpha` 等任何 LaTeX 反斜杠命令**！复杂公式统一放到 `stemLatex` 与 `formulaLatex` 中渲染。
+   - `stemLatex`、`steps[].formulaLatex`、`finalAnswerLatex` 属于纯 KaTeX 公式字段：**不要**包含首尾 `$` 或 `$$`；单行公式尽量精简（过长的连等式请拆成多步或用 `\\begin{aligned}...\\end{aligned}` 换行），避免手机竖屏横向截断；纯文字证明结论时 `finalAnswerLatex` 可留空。
+   - JSON 字符串中所有 LaTeX 反斜杠必须双写（如 `\\\\alpha`、`\\\\frac`、`\\\\tan`、`\\\\beta`、`\\\\int`）。
+2. **禁止敷衍或省略步骤**：每道题必须在 `steps` 数组中给出 **2~6 步**实质推导，每步必须严格使用 `stepTitle`、`reasoning`、`formulaLatex` 三个字段；严禁只写 1 步，严禁写「证明见解析步骤」「略」等空话！
+3. 若某题恰好属于一元微积分 7 类可符号验算题型（derivative / higher_derivative / extrema / inflection / definite_integral / indefinite_integral / limit），则把 sympyCheck 填为：
    {"problemType":"...","exprSympy":"合法SymPy表达式","variable":"x","lowerBound":null,"upperBound":null}
    （其余任意数学题型一律将 sympyCheck 设为 null，照常给出完整步骤与最终结论！）
-2. 每题给 2~6 步精炼清晰的步骤，公式必须标准 LaTeX 且去掉首尾 $ 符号。
-3. 严禁虚构题目；若图片过于模糊无法辨认，返回 {"problems":[]}。"""
+4. 严禁虚构题目；若图片过于模糊无法辨认，返回 {"problems":[]}。"""
 
 
 def _clip_str(val: Any, max_len: int, default: str = "") -> str:
-    text = str(val if val is not None else default).strip()
+    # Restore accidental \f/\t/\r/\b LaTeX controls BEFORE .strip() so leading \x0crac isn't trimmed!
+    text = _restore_corrupted_latex_controls(str(val if val is not None else default)).strip()
     if not text:
         return default
     return text[:max_len]
@@ -431,6 +538,277 @@ def _strip_latex_delimiters(raw: Any, max_len: int) -> str:
     return text[:max_len]
 
 
+_SUP_MAP = str.maketrans("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻")
+_SUB_MAP = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
+
+
+def _replace_braced_cmd(text: str, cmd: str, handler) -> str:
+    """Replace single-argument LaTeX commands like \\sqrt{...} or \\bar{...} with nested-brace support."""
+    needle = "\\" + cmd
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        pos = text.find(needle, i)
+        if pos == -1:
+            out.append(text[i:])
+            break
+        after = pos + len(needle)
+        # Ensure command boundary
+        if after < n and text[after].isalpha():
+            out.append(text[i:after])
+            i = after
+            continue
+        out.append(text[i:pos])
+        j = after
+        while j < n and text[j] == " ":
+            j += 1
+        if j < n and text[j] == "{":
+            depth = 1
+            k = j + 1
+            while k < n and depth > 0:
+                if text[k] == "{":
+                    depth += 1
+                elif text[k] == "}":
+                    depth -= 1
+                k += 1
+            if depth == 0:
+                arg = text[j + 1 : k - 1]
+                out.append(handler(arg))
+                i = k
+                continue
+        out.append(needle)
+        i = after
+    return "".join(out)
+
+
+def _replace_frac_cmds(text: str) -> str:
+    """Convert \\frac{a}{b} / \\dfrac{a}{b} / \\tfrac{a}{b} into readable a/b."""
+    def _wrap(part: str) -> str:
+        p = part.strip()
+        if any(op in p for op in ("+", "-", " ")) and not (p.startswith("(") and p.endswith(")")):
+            return f"({p})"
+        return p
+
+    for cmd in ("dfrac", "tfrac", "frac"):
+        needle = "\\" + cmd
+        while True:
+            pos = text.find(needle)
+            if pos == -1:
+                break
+            j = pos + len(needle)
+            if j < len(text) and text[j].isalpha():
+                break
+            args: list[str] = []
+            cur = j
+            ok = True
+            for _ in range(2):
+                while cur < len(text) and text[cur] == " ":
+                    cur += 1
+                if cur >= len(text) or text[cur] != "{":
+                    ok = False
+                    break
+                depth = 1
+                k = cur + 1
+                while k < len(text) and depth > 0:
+                    if text[k] == "{":
+                        depth += 1
+                    elif text[k] == "}":
+                        depth -= 1
+                    k += 1
+                if depth != 0:
+                    ok = False
+                    break
+                args.append(text[cur + 1 : k - 1])
+                cur = k
+            if not ok:
+                break
+            repl = f"{_wrap(args[0])}/{_wrap(args[1])}"
+            text = text[:pos] + repl + text[cur:]
+    return text
+
+
+def _humanize_math_prose(raw: str, max_len: int = 600) -> str:
+    """Convert leaked $...$ and LaTeX commands in prose fields into clean human-readable Unicode text."""
+    s = _clip_str(raw, max_len + 240, "")
+    if not s:
+        return ""
+    # Remove explicit inline/display math delimiters
+    s = re.sub(r"(?<!\\)\$\$?", "", s)
+    s = s.replace(r"\(", "").replace(r"\)", "").replace(r"\[", "").replace(r"\]", "")
+    # Remove sizing / spacing commands
+    s = re.sub(r"\\(?:left|right|big[glmr]?|Big[glmr]?|displaystyle|textstyle)(?![a-zA-Z])", "", s)
+    s = re.sub(r"\\(?:qquad|quad|,|;|!)", " ", s)
+    # Unwrap text / font wrappers
+    for wrapper in ("text", "textrm", "textbf", "mathrm", "mathbf", "operatorname", "boxed"):
+        s = _replace_braced_cmd(s, wrapper, lambda a: a)
+    # Fractions & roots & overline/bar
+    s = _replace_frac_cmds(s)
+    s = _replace_braced_cmd(s, "sqrt", lambda a: f"√{a}" if len(a.strip()) == 1 else f"√({a.strip()})")
+    s = _replace_braced_cmd(s, "bar", lambda a: f"{a.strip()}\u0304" if len(a.strip()) == 1 else f"mean({a.strip()})")
+    s = _replace_braced_cmd(s, "overline", lambda a: f"{a.strip()}\u0304" if len(a.strip()) == 1 else f"({a.strip()})")
+    # Integrals with bounds: \int_{a}^{b} or \int_a^b
+    s = re.sub(
+        r"\\int\s*_\{([^{}]+)\}\s*\^\{([^{}]+)\}",
+        lambda m: f"∫({m.group(1)}→{m.group(2)}) ",
+        s,
+    )
+    s = re.sub(
+        r"\\int\s*_([a-zA-Z0-9])\s*\^([a-zA-Z0-9])",
+        lambda m: f"∫({m.group(1)}→{m.group(2)}) ",
+        s,
+    )
+    # Limits with subscript: \lim_{x \to 0^+}
+    s = re.sub(r"\\lim\s*_\{([^{}]+)\}", r"lim(\1) ", s)
+    # Common LaTeX symbols & Greek letters
+    symbol_map = (
+        (r"\\infty", "∞"),
+        (r"\\to(?![a-zA-Z])", "→"),
+        (r"\\rightarrow(?![a-zA-Z])", "→"),
+        (r"\\Rightarrow(?![a-zA-Z])", "⇒"),
+        (r"\\implies(?![a-zA-Z])", "⇒"),
+        (r"\\iff(?![a-zA-Z])", "⇔"),
+        (r"\\geq?(?![a-zA-Z])", " ≥ "),
+        (r"\\leq?(?![a-zA-Z])", " ≤ "),
+        (r"\\neq?(?![a-zA-Z])", " ≠ "),
+        (r"\\approx(?![a-zA-Z])", " ≈ "),
+        (r"\\sim(?![a-zA-Z])", " ~ "),
+        (r"\\pm(?![a-zA-Z])", "±"),
+        (r"\\times(?![a-zA-Z])", "×"),
+        (r"\\cdot(?![a-zA-Z])", "·"),
+        (r"\\in(?![a-zA-Z])", " ∈ "),
+        (r"\\notin(?![a-zA-Z])", " ∉ "),
+        (r"\\forall(?![a-zA-Z])", "∀"),
+        (r"\\exists(?![a-zA-Z])", "∃"),
+        (r"\\partial(?![a-zA-Z])", "∂"),
+        (r"\\int(?![a-zA-Z])", "∫"),
+        (r"\\sum(?![a-zA-Z])", "∑"),
+        (r"\\prod(?![a-zA-Z])", "∏"),
+        (r"\\alpha(?![a-zA-Z])", "α"),
+        (r"\\beta(?![a-zA-Z])", "β"),
+        (r"\\gamma(?![a-zA-Z])", "γ"),
+        (r"\\delta(?![a-zA-Z])", "δ"),
+        (r"\\Delta(?![a-zA-Z])", "Δ"),
+        (r"\\theta(?![a-zA-Z])", "θ"),
+        (r"\\lambda(?![a-zA-Z])", "λ"),
+        (r"\\mu(?![a-zA-Z])", "μ"),
+        (r"\\xi(?![a-zA-Z])", "ξ"),
+        (r"\\pi(?![a-zA-Z])", "π"),
+        (r"\\rho(?![a-zA-Z])", "ρ"),
+        (r"\\sigma(?![a-zA-Z])", "σ"),
+        (r"\\tau(?![a-zA-Z])", "τ"),
+        (r"\\phi(?![a-zA-Z])", "φ"),
+        (r"\\omega(?![a-zA-Z])", "ω"),
+    )
+    for pat, repl in symbol_map:
+        s = re.sub(pat, repl, s)
+    # Standard named functions (\sin, \cos, \tan, \ln, \log, \lim, \exp, ...)
+    s = re.sub(
+        r"\\(sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|sinh|cosh|tanh|ln|log|exp|lim|max|min|det|rank)(?![a-zA-Z])",
+        r"\1",
+        s,
+    )
+    # Escaped braces / pipes
+    s = s.replace(r"\{", "{").replace(r"\}", "}").replace(r"\|", "‖")
+    # Superscripts & subscripts for digits/signs
+    s = re.sub(r"\^\{([0-9+-]+)\}", lambda m: m.group(1).translate(_SUP_MAP), s)
+    s = re.sub(r"\^([0-9+-])", lambda m: m.group(1).translate(_SUP_MAP), s)
+    s = re.sub(r"_\{([0-9]+)\}", lambda m: m.group(1).translate(_SUB_MAP), s)
+    s = re.sub(r"_([0-9])", lambda m: m.group(1).translate(_SUB_MAP), s)
+    # Clean up remaining braces around simple superscripts like e^{2x} -> e^(2x)
+    s = re.sub(r"\^\{([^{}]+)\}", r"^(\1)", s)
+    s = re.sub(r"_\{([^{}]+)\}", r"_(\1)", s)
+    # Collapse excess spaces
+    s = re.sub(r"[ \t]{2,}", " ", s)
+    s = re.sub(r"\s+([，。；：、）)\]])", r"\1", s)
+    s = re.sub(r"([（(\[])\s+", r"\1", s)
+    return s.strip()[:max_len]
+
+
+_HOLLOW_STEP_RE = re.compile(r"^(?:证明|推导|解答|过程)?见(?:解析|上述|上文|步骤)|^略[。.]?$")
+
+
+def _first_nonempty_str(d: dict[str, Any], keys: tuple[str, ...], max_len: int, default: str = "") -> str:
+    for k in keys:
+        if k in d and d[k] is not None:
+            val = _clip_str(d[k], max_len, "")
+            if val:
+                return val
+    return default
+
+
+def _extract_solved_steps(raw_item: dict[str, Any]) -> list[SolvedMathStep]:
+    """Resiliently parse step arrays even when a VLM drifts on key names or emits string lists."""
+    raw_steps: Any = None
+    for key in ("steps", "solutionSteps", "solution_steps", "derivationSteps", "derivation", "analysisSteps", "process"):
+        val = raw_item.get(key)
+        if val:
+            raw_steps = val
+            break
+
+    # If model returned a single multi-line string of numbered steps, split into step lines
+    if isinstance(raw_steps, str):
+        lines = [ln.strip() for ln in re.split(r"\n+(?=(?:步骤|\d+[\.、)）]|第[一二三四五六七八九十]+步))|\n{2,}", raw_steps) if ln.strip()]
+        raw_steps = lines
+    elif isinstance(raw_steps, dict):
+        raw_steps = [raw_steps]
+    elif not isinstance(raw_steps, list):
+        raw_steps = []
+
+    steps: list[SolvedMathStep] = []
+    for s_idx, st in enumerate(raw_steps[:10]):
+        if isinstance(st, str):
+            text = _humanize_math_prose(st, 600)
+            if text:
+                steps.append(SolvedMathStep(stepTitle=f"步骤 {len(steps) + 1}", reasoning=text, formulaLatex=""))
+            continue
+        if not isinstance(st, dict):
+            continue
+        title = _humanize_math_prose(
+            _first_nonempty_str(
+                st,
+                ("stepTitle", "step_title", "title", "heading", "name", "stage"),
+                80,
+                f"步骤 {len(steps) + 1}",
+            ),
+            80,
+        )
+        reasoning = _humanize_math_prose(
+            _first_nonempty_str(
+                st,
+                ("reasoning", "explanation", "content", "description", "detail", "details", "text", "analysis", "process", "summary", "step"),
+                600,
+                "",
+            ),
+            600,
+        )
+        formula = _strip_latex_delimiters(
+            _first_nonempty_str(st, ("formulaLatex", "formula_latex", "formula", "latex", "equation", "math", "expression"), 372, ""),
+            360,
+        )
+        # Never discard a valid formula-only step!
+        if not reasoning and formula:
+            reasoning = f"按「{title}」展开计算与变形："
+        if not reasoning:
+            continue
+        steps.append(SolvedMathStep(stepTitle=title, reasoning=reasoning, formulaLatex=formula))
+    return steps
+
+
+def _needs_step_repair(raw_items: list[Any]) -> bool:
+    """Detect when a VLM returned problems with zero usable steps or a hollow placeholder."""
+    valid_items = [item for item in raw_items[:4] if isinstance(item, dict) and _clip_str(item.get("stem"), 600)]
+    if not valid_items:
+        return False
+    for item in valid_items:
+        extracted = _extract_solved_steps(item)
+        if len(extracted) == 0:
+            return True
+        if len(extracted) == 1 and _HOLLOW_STEP_RE.search(extracted[0].reasoning):
+            return True
+    return False
+
+
 def solve_math_from_image(image_base64: str, problem_hint: str = "") -> SolveMathImageResponse:
     """Solve ANY math problem from a photo with step-by-step LaTeX and hybrid SymPy verification when applicable."""
     data_url = _normalize_data_url(image_base64)
@@ -440,7 +818,7 @@ def solve_math_from_image(image_base64: str, problem_hint: str = "") -> SolveMat
         {
             "role": "user",
             "content": [
-                {"type": "text", "text": f"请识别图中数学题并给出完整分步精讲（最多4题），严格输出 JSON。{hint_line}"},
+                {"type": "text", "text": f"请识别图中数学题并给出完整 2~6 步精讲（最多4题），严格输出 JSON。{hint_line}"},
                 {"type": "image_url", "image_url": {"url": data_url}},
             ],
         },
@@ -449,54 +827,88 @@ def solve_math_from_image(image_base64: str, problem_hint: str = "") -> SolveMat
     if not VISION_API_KEY:
         raise ModelUnavailable("拍题解答服务尚未启用视觉模型，请先配置服务端模型或体验下方全题型示范解析。")
     try:
-        raw = _call_chat_completion(messages, require_json=True, max_tokens=2600)
-        parsed = json.loads(_strip_json_fences(raw))
+        raw = _call_chat_completion(messages, require_json=True, max_tokens=3000)
+        parsed = _parse_llm_json(raw)
     except Exception:
         if VISION_FALLBACK_MODEL and VISION_FALLBACK_MODEL != VISION_MODEL:
             used_model = VISION_FALLBACK_MODEL
             raw = _call_chat_completion(
-                messages, require_json=True, max_tokens=2600, model_override=VISION_FALLBACK_MODEL
+                messages, require_json=True, max_tokens=3000, model_override=VISION_FALLBACK_MODEL
             )
-            parsed = json.loads(_strip_json_fences(raw))
+            parsed = _parse_llm_json(raw)
         else:
             raise
 
     raw_items = parsed.get("problems", []) if isinstance(parsed, dict) else []
+
+    # Quality guard: if the primary VLM dropped `steps` or emitted hollow placeholders, automatically
+    # retry once with the stronger fallback model (or an explicit corrective reminder) before accepting.
+    if _needs_step_repair(raw_items):
+        retry_model = VISION_FALLBACK_MODEL if (VISION_FALLBACK_MODEL and VISION_FALLBACK_MODEL != used_model) else None
+        repair_messages = [
+            {"role": "system", "content": SOLVE_ALL_MATH_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": (
+                            f"请识别图中数学题并给出完整分步精讲（最多4题）。"
+                            f"务必在每题的 steps 数组中输出 2~6 个完整推导对象（严格包含 stepTitle、reasoning、formulaLatex），"
+                            f"文字字段使用人类可读符号（不要出现 $ 或 \\frac 等 LaTeX 源码），复杂公式放入 formulaLatex，绝不可省略步骤或写「证明见解析步骤」。{hint_line}"
+                        ),
+                    },
+                    {"type": "image_url", "image_url": {"url": data_url}},
+                ],
+            },
+        ]
+        try:
+            retry_raw = _call_chat_completion(
+                repair_messages, require_json=True, max_tokens=3000, model_override=retry_model
+            )
+            retry_parsed = _parse_llm_json(retry_raw)
+            retry_items = retry_parsed.get("problems", []) if isinstance(retry_parsed, dict) else []
+            if retry_items and not _needs_step_repair(retry_items):
+                raw_items = retry_items
+                if retry_model:
+                    used_model = retry_model
+        except Exception:
+            pass
+
     solved_items: list[SolvedMathProblemItem] = []
 
     for idx, raw_item in enumerate(raw_items[:4]):
         if not isinstance(raw_item, dict):
             continue
-        stem = _clip_str(raw_item.get("stem"), 600)
+        stem = _humanize_math_prose(str(raw_item.get("stem") or ""), 600)
         if not stem:
             continue
 
-        raw_steps = raw_item.get("steps") if isinstance(raw_item.get("steps"), list) else []
-        steps: list[SolvedMathStep] = []
-        for s_idx, st in enumerate(raw_steps[:10]):
-            if not isinstance(st, dict):
-                continue
-            reasoning = _clip_str(st.get("reasoning"), 600)
-            if not reasoning:
-                continue
-            steps.append(
-                SolvedMathStep(
-                    stepTitle=_clip_str(st.get("stepTitle"), 80, f"步骤 {s_idx + 1}"),
-                    reasoning=reasoning,
-                    formulaLatex=_strip_latex_delimiters(st.get("formulaLatex"), 360),
-                )
-            )
+        steps = _extract_solved_steps(raw_item)
+        key_concept = _humanize_math_prose(str(raw_item.get("keyConcept") or ""), 180)
+        raw_final = _humanize_math_prose(str(raw_item.get("finalAnswer") or ""), 360)
+        final_latex = _strip_latex_delimiters(raw_item.get("finalAnswerLatex"), 360)
+
         if not steps:
+            # Avoid circular "核心推导: 证明见解析步骤" fallback; surface keyConcept if available
+            fallback_reasoning = ""
+            if key_concept and not _HOLLOW_STEP_RE.search(key_concept):
+                fallback_reasoning = f"解题思路：{key_concept}"
+            if raw_final and not _HOLLOW_STEP_RE.search(raw_final):
+                fallback_reasoning = f"{fallback_reasoning}\n结论推导：{raw_final}".strip()
+            if not fallback_reasoning:
+                fallback_reasoning = "模型本次仅返回了简略结论，建议框选放大单题后重新拍题以获取完整分步推导。"
             steps.append(
                 SolvedMathStep(
-                    stepTitle="核心推导",
-                    reasoning=_clip_str(raw_item.get("finalAnswer"), 600, "请结合题干条件按定义展开推导。"),
-                    formulaLatex=_strip_latex_delimiters(raw_item.get("finalAnswerLatex"), 360),
+                    stepTitle="思路要点（简略）",
+                    reasoning=fallback_reasoning[:600],
+                    formulaLatex=final_latex,
                 )
             )
 
-        final_answer = _clip_str(raw_item.get("finalAnswer"), 360, "见分步推导结论")
-        final_latex = _strip_latex_delimiters(raw_item.get("finalAnswerLatex"), 360)
+        final_answer = raw_final or "见分步推导结论"
+        if _HOLLOW_STEP_RE.search(final_answer) and final_latex:
+            final_answer = f"由以上分步推导可得：{_humanize_math_prose(final_latex, 240)}。"
         sympy_verified = False
         verification_note = "由 AI 视觉与数学模型生成完整分步解析（未经过符号引擎自动验算），关键推导请结合教材或教师核验。"
         can_enter_battle = False
@@ -550,11 +962,11 @@ def solve_math_from_image(image_base64: str, problem_hint: str = "") -> SolveMat
                 category=_clip_str(raw_item.get("category"), 48, "综合数学"),
                 stem=stem,
                 stemLatex=_strip_latex_delimiters(raw_item.get("stemLatex"), 420),
-                keyConcept=_clip_str(raw_item.get("keyConcept"), 180),
+                keyConcept=key_concept,
                 finalAnswer=final_answer,
                 finalAnswerLatex=final_latex,
                 steps=steps,
-                pitfallWarning=_clip_str(raw_item.get("pitfallWarning"), 260),
+                pitfallWarning=_humanize_math_prose(str(raw_item.get("pitfallWarning") or ""), 260),
                 sympyVerified=sympy_verified,
                 verificationNote=verification_note,
                 canEnterBattle=can_enter_battle,
@@ -598,7 +1010,7 @@ def recognize_answer_from_image(image_base64: str, problem_type: ProblemType) ->
         max_tokens=220,
         model_override=VISION_ANSWER_MODEL or None,
     )
-    parsed = json.loads(_strip_json_fences(raw))
+    parsed = _parse_llm_json(raw)
     rec_text = str(parsed.get("recognizedText") or "").strip()
     rec_sympy_raw = str(parsed.get("recognizedSympy") or rec_text).strip()
     rec_sympy = (
@@ -766,7 +1178,7 @@ def generate_story_pack(problems: list[BattleProblemItem], goal_text: str = "") 
     )
     try:
         raw = _call_chat_completion([{"role": "user", "content": prompt}], require_json=True, text_budget=2.0)
-        parsed = json.loads(_strip_json_fences(raw))
+        parsed = _parse_llm_json(raw)
         parsed["source"] = "llm"
         story = StoryPack.model_validate(parsed)
         expected_ids = [p.problemId for p in problems]

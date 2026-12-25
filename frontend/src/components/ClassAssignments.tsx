@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { lessons } from '../utils/mastery'
 import { api } from '../api'
 import type { AssignmentInbox, AssignmentStats } from '../types'
-import { formatHumanMathText } from '../utils/mathFormat'
+import { RichMathText } from './RichMathText'
 
 export function QuestionStats({ code, teacherKey }: { code: string; teacherKey: string }) {
   const [data, setData] = useState<AssignmentStats>()
@@ -32,7 +32,7 @@ export function QuestionStats({ code, teacherKey }: { code: string; teacherKey: 
         {data.questions.map(q => (
           <div key={q.number} className="pt-2 border-t space-y-1.5" style={{ borderColor: 'var(--accent-soft)' }}>
             <div className="flex gap-2 justify-between">
-              <span className="break-words min-w-0 leading-relaxed">{q.number}. {formatHumanMathText(q.stem)}</span>
+              <span className="break-words min-w-0 leading-relaxed">{q.number}. <RichMathText text={q.stem} /></span>
               <strong className="shrink-0" style={{ color: q.wrong ? 'var(--semantic-err)' : 'var(--accent)' }}>
                 {q.errorRate === null ? '暂无作答' : Number((100 * q.errorRate).toFixed(1)) + '%'}
               </strong>

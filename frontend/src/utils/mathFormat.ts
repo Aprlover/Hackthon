@@ -444,9 +444,14 @@ export function sympyToHumanLatex(raw: string): string {
 /**
  * Cleans SymPy machine syntax inside plain Chinese prose / problem stems / Markdown exports
  * (e.g. `f(x) = x^3 - 3*x^2 + 2` -> `f(x) = x³ - 3x² + 2`, `x * sin(x)` -> `x sin(x)`).
+ * Safely skips LaTeX commands (`\int`, `\frac`, etc.) and `$...$` math so it never corrupts LaTeX syntax.
  */
 export function formatHumanMathText(text: string): string {
   if (!text) return ''
+  // Never mutate ^2 / ^3 inside raw LaTeX or explicit $...$ math strings
+  if (/\\[a-zA-Z]+|\$[^$\n]+\$/.test(text)) {
+    return text
+  }
   return text
     .replace(/\*\*2\b/g, '²')
     .replace(/\*\*3\b/g, '³')

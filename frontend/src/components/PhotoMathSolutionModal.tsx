@@ -20,10 +20,10 @@ import {
   animateSingleStepReveal,
   animateSolutionChoreography,
 } from '../utils/animeMotion'
-import { formatHumanMathText } from '../utils/mathFormat'
 import { recordHomeworkStoryContribution, saveArchivedNote } from '../utils/v5LearningStore'
 import { AnimatedModal } from './AnimatedModal'
 import { MathLatex } from './MathLatex'
+import { RichMathText } from './RichMathText'
 
 interface Props {
   problems: SolvedMathProblemItem[]
@@ -444,12 +444,12 @@ export function PhotoMathSolutionModal({
                   )}
                 </div>
 
-                <div className="text-[14.5px] sm:text-[15px] font-semibold text-[var(--text-primary)] dark:text-white leading-7">
-                  {formatHumanMathText(problem.stem)}
+                <div className="text-[14.5px] sm:text-[15px] font-semibold text-[var(--text-primary)] dark:text-white leading-7 break-words">
+                  <RichMathText text={problem.stem} />
                 </div>
 
                 {problem.stemLatex && (
-                  <div className="rounded-[14px] px-4 py-3.5 bg-[#f6f3eb] dark:bg-[#040a14]/85 border border-[var(--border-subtle)] dark:border-white/10 overflow-x-auto text-center text-[var(--text-primary)] dark:text-[#eaf7ff]">
+                  <div className="rounded-[14px] px-3 sm:px-4 py-3 bg-[#f6f3eb] dark:bg-[#040a14]/85 border border-[var(--border-subtle)] dark:border-white/10 text-center text-[var(--text-primary)] dark:text-[#eaf7ff]">
                     <MathLatex latex={problem.stemLatex} displayMode />
                   </div>
                 )}
@@ -457,10 +457,10 @@ export function PhotoMathSolutionModal({
                 {problem.keyConcept && (
                   <div className="flex items-start gap-2.5 rounded-[12px] px-3.5 py-2.5 bg-[#fdf8eb] dark:bg-[#e6c36a]/10 border border-[#d6b25e]/45 dark:border-[#e6c36a]/28 text-xs sm:text-[12.5px]">
                     <Lightbulb className="w-4 h-4 text-[#b07d19] dark:text-[#e6c36a] shrink-0 mt-0.5" />
-                    <div className="leading-relaxed">
+                    <div className="leading-relaxed min-w-0 break-words">
                       <span className="font-bold text-[#8a5d10] dark:text-[#f6dc95]">核心方法：</span>
                       <span className="text-[var(--text-primary)]/90 dark:text-slate-200">
-                        {formatHumanMathText(problem.keyConcept)}
+                        <RichMathText text={problem.keyConcept} />
                       </span>
                     </div>
                   </div>
@@ -537,20 +537,20 @@ export function PhotoMathSolutionModal({
                       </span>
 
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-[13px] sm:text-[13.5px] font-bold text-[#086978] dark:text-[#b8f4fb]">
-                          {st.stepTitle}
+                        <h3 className="text-[13px] sm:text-[13.5px] font-bold text-[#086978] dark:text-[#b8f4fb] min-w-0 break-words">
+                          <RichMathText text={st.stepTitle} />
                         </h3>
-                        <span className="text-[10px] font-mono text-[var(--text-muted)] dark:text-slate-500">
-                          STEP 0{idx + 1}
+                        <span className="text-[10px] font-mono text-[var(--text-muted)] dark:text-slate-500 shrink-0">
+                          STEP {String(idx + 1).padStart(2, '0')}
                         </span>
                       </div>
 
-                      <p className="text-[12.5px] sm:text-[13px] text-[var(--text-primary)]/90 dark:text-slate-200 leading-relaxed">
-                        {formatHumanMathText(st.reasoning)}
+                      <p className="text-[12.5px] sm:text-[13px] text-[var(--text-primary)]/90 dark:text-slate-200 leading-relaxed whitespace-pre-line break-words">
+                        <RichMathText text={st.reasoning} />
                       </p>
 
                       {st.formulaLatex && (
-                        <div className="rounded-[12px] px-3.5 py-2.5 bg-[#f6f3eb] dark:bg-[#040b16]/90 border border-[var(--border-subtle)] dark:border-[#3fe0ee]/18 overflow-x-auto text-[var(--text-primary)] dark:text-[#f0fbff]">
+                        <div className="rounded-[12px] px-3 py-2.5 bg-[#f6f3eb] dark:bg-[#040b16]/90 border border-[var(--border-subtle)] dark:border-[#3fe0ee]/18 text-[var(--text-primary)] dark:text-[#f0fbff]">
                           <MathLatex latex={st.formulaLatex} displayMode />
                         </div>
                       )}
@@ -603,21 +603,21 @@ export function PhotoMathSolutionModal({
                   </div>
 
                   {problem.finalAnswerLatex && (
-                    <div className="rounded-[13px] px-4 py-3 bg-white/92 dark:bg-[#040a14]/75 border border-[var(--border-subtle)] dark:border-white/10 overflow-x-auto text-center text-[var(--text-primary)] dark:text-white">
+                    <div className="rounded-[13px] px-3 sm:px-4 py-3 bg-white/92 dark:bg-[#040a14]/75 border border-[var(--border-subtle)] dark:border-white/10 text-center text-[var(--text-primary)] dark:text-white">
                       <MathLatex latex={problem.finalAnswerLatex} displayMode />
                     </div>
                   )}
 
-                  <div className="text-[13.5px] font-semibold text-[var(--text-primary)] dark:text-white leading-relaxed">
-                    {formatHumanMathText(problem.finalAnswer)}
+                  <div className="text-[13.5px] font-semibold text-[var(--text-primary)] dark:text-white leading-relaxed break-words">
+                    <RichMathText text={problem.finalAnswer} />
                   </div>
 
                   {problem.pitfallWarning && (
                     <div className="flex items-start gap-2 rounded-[12px] px-3 py-2.5 bg-amber-50/90 dark:bg-amber-500/12 border border-amber-300/65 dark:border-amber-400/30 text-[12px] leading-relaxed text-amber-950 dark:text-amber-100">
                       <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
-                      <span>
+                      <span className="min-w-0 break-words">
                         <strong className="text-amber-900 dark:text-amber-200">避坑提醒：</strong>
-                        {formatHumanMathText(problem.pitfallWarning)}
+                        <RichMathText text={problem.pitfallWarning} />
                       </span>
                     </div>
                   )}

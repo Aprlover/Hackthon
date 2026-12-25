@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import type { AxiomverseDomain } from '../data/axiomverseDomains'
 import { getDomainBackdropUrl } from '../utils/coverCapture'
 import { BiomeBackdropSvg } from './DomainMapCanvas'
+import { RichMathText } from './RichMathText'
 
 interface Props {
   domain: AxiomverseDomain
@@ -21,7 +22,9 @@ export function ProblemFolio({ domain, directive, stem, children }: Props) {
           <span>{domain.name}</span>
           <span className="text-[10px] font-mono tracking-widest opacity-80">{domain.dispatchCode}</span>
         </div>
-        <h4 className="font-display font-bold text-[15px] md:text-lg leading-relaxed mt-2">{stem || directive}</h4>
+        <h4 className="font-display font-bold text-[15px] md:text-lg leading-relaxed mt-2">
+          <RichMathText text={stem || directive} />
+        </h4>
         {stem && directive && stem !== directive && <p className="text-xs text-amber-100 mt-1">{directive}</p>}
         {children}
       </div>

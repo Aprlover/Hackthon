@@ -44,10 +44,11 @@ import {
   loadLocalTasks,
   loadLocalVerifyQueue,
 } from '../data/v4DemoStore'
-import { formatHumanMathText, sympyToHumanLatex } from '../utils/mathFormat'
+import { sympyToHumanLatex } from '../utils/mathFormat'
 import { loadSessionTeacherTasks, saveSessionTeacherTasks } from '../utils/v5LearningStore'
 import { AnimatedModal } from './AnimatedModal'
 import { MathLatex } from './MathLatex'
+import { RichMathText } from './RichMathText'
 import { MicroLecturePlayer } from './MicroLecturePlayer'
 import { QuestionStats } from './ClassAssignments'
 import type { SchoolClass } from '../types'
@@ -1093,7 +1094,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                       <p className="text-xs ui-text-muted">按申请次数排序，处理后移出。次数不代表答错人数。</p>
                       {pendingByQuestion.map((group, i) => (
                         <div key={i} className="flex justify-between gap-3 text-xs ui-text-primary">
-                          <span className="break-words min-w-0">{formatHumanMathText(group.stem)}</span>
+                          <span className="break-words min-w-0"><RichMathText text={group.stem} /></span>
                           <strong className="shrink-0" style={{color: 'var(--accent)'}}>{group.count} 次申请</strong>
                         </div>
                       ))}
@@ -1114,7 +1115,7 @@ export function TeacherDashboardModal({ onClose, onVerifyUpdated }: Props) {
                             >
                               待核验
                             </span>
-                            <span className="font-semibold ui-text-primary truncate">{formatHumanMathText(item.stem)}</span>
+                            <span className="font-semibold ui-text-primary truncate"><RichMathText text={item.stem} /></span>
                           </div>
                           <span className="text-[11px] ui-text-muted shrink-0 tabular-nums">
                             {formatShortTime(item.requestedAt || item.updatedAt)}

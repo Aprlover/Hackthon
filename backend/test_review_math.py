@@ -182,6 +182,126 @@ class ReviewTests(TestCase):
             self.assertIsNotNone(calc["battleCandidate"])
             self.assertIn("2*x*cos(x**2)", calc["finalAnswer"].replace(" ", ""))
 
+    def test_solve_math_json_latex_repair_key_drift_and_empty_step_retry(self):
+        import json
+        from unittest.mock import patch
+        from backend import vision_service
+
+        # 1) Single-backslash JSON LaTeX (\alpha, \int, \tan, \beta, \frac, \right, \neq) must parse cleanly without corrupting control chars!
+        raw_single_bs = (
+            '{"problems":[{"id":"s1","category":"微积分·证明",'
+            '"stem":"设 $\\alpha = \\int_0^{x^2} \\tan\\sqrt{t}\\,dt$，且 $x \\neq 0$。\\n第二行",'
+            '"stemLatex":"\\frac{\\alpha}{\\beta} + \\tan\\left(x\\right)",'
+            '"keyConcept":"洛必达法则",'
+            '"solutionSteps":['
+            '{"title":"转化极限","explanation":"计算 $\\lim_{x\\to 0^+}\\frac{\\alpha}{\\beta}$","formula":"\\lim_{x\\to 0^+}\\frac{\\alpha}{\\beta}"},'
+            '{"stepTitle":"纯公式化简","formulaLatex":"= \\lim_{x\\to 0^+} 4x = 0"}'
+            '],'
+            '"finalAnswer":"结论成立：$\\alpha = o(\\beta)$。","finalAnswerLatex":"\\alpha = o(\\beta)"}]}'
+        )
+        # Convert Python escaped \\ inside JSON literal to raw single \ to simulate unescaped VLM JSON
+        unescaped_vlm = raw_single_bs.replace("\\\\", "\\")
+        parsed = vision_service._parse_llm_json(unescaped_vlm)
+        p0 = parsed["problems"][0]
+        self.assertIn(r"\alpha", p0["stem"])
+        self.assertIn(r"\tan", p0["stem"])
+        self.assertIn(r"\neq", p0["stem"])
+        self.assertIn("\n第二行", p0["stem"])
+        self.assertIn(r"\frac{\alpha}{\beta}", p0["stemLatex"])
+        self.assertIn(r"\right)", p0["stemLatex"])
+        self.assertNotIn("\x0c", p0["stemLatex"])
+        self.assertNotIn("\x08", p0["stemLatex"])
+        self.assertNotIn("\x09", p0["stemLatex"])
+        # Leading control char (\x0crac) must be repaired BEFORE .strip()
+        self.assertEqual(vision_service._clip_str("\x0crac{\x08eta}{\x09an x}", 100), r"\frac{\beta}{\tan x}")
+
+        # 2) Key-drift (`solutionSteps`, `title`, `explanation`, `formula`, formula-only step) MUST be preserved!
+        steps = vision_service._extract_solved_steps(p0)
+        self.assertEqual(len(steps), 2)
+        self.assertEqual(steps[0].stepTitle, "转化极限")
+        self.assertIn(r"\frac{\alpha}{\beta}", steps[0].formulaLatex)
+        self.assertEqual(steps[1].stepTitle, "纯公式化简")
+        self.assertIn("4x = 0", steps[1].formulaLatex)
+
+        # 3) Empty/hollow steps on primary model MUST automatically trigger repair retry!
+        bad_primary = json.dumps(
+            {
+                "problems": [
+                    {
+                        "id": "s1",
+                        "category": "微积分·无穷小比较",
+                        "stem": "试证：当 $x \\to 0^+$ 时，$\\alpha = o(\\beta)$。",
+                        "stemLatex": "\\alpha = o(\\beta)",
+                        "keyConcept": "变限积分求导结合洛必达法则",
+                        "steps": [],
+                        "finalAnswer": "证明见解析步骤，结论成立：$\\alpha = o(\\beta)$。",
+                        "finalAnswerLatex": "\\alpha = o(\\beta)",
+                    }
+                ]
+            },
+            ensure_ascii=False,
+        )
+        good_retry = json.dumps(
+            {
+                "problems": [
+                    {
+                        "id": "s1",
+                        "category": "微积分·无穷小比较",
+                        "stem": "试证：当 $x \\to 0^+$ 时，$\\alpha = o(\\beta)$。",
+                        "stemLatex": "\\alpha = o(\\beta)",
+                        "keyConcept": "变限积分求导结合洛必达法则",
+                        "steps": [
+                            {
+                                "stepTitle": "转化为比值极限",
+                                "reasoning": "只需证明 $\\lim_{x \\to 0^+} \\frac{\\alpha}{\\beta} = 0$。",
+                                "formulaLatex": "\\lim_{x \\to 0^+} \\frac{\\alpha}{\\beta}",
+                            },
+                            {
+                                "stepTitle": "洛必达法则与等价代换",
+                                "reasoning": "上下分别求导并代换等价无穷小得 $4x \\to 0$。",
+                                "formulaLatex": "\\lim_{x \\to 0^+} \\frac{2x\\tan x}{\\frac{1}{2\\sqrt{x}}\\sin(x^{3/2})} = 0",
+                            },
+                        ],
+                        "finalAnswer": "因为比值极限为 $0$，故 $\\alpha = o(\\beta)$ 证毕。",
+                        "finalAnswerLatex": "\\alpha = o(\\beta)",
+                    }
+                ]
+            },
+            ensure_ascii=False,
+        )
+
+        with patch.object(vision_service, "VISION_API_KEY", "test-key"), patch.object(
+            vision_service, "_call_chat_completion", side_effect=[bad_primary, good_retry]
+        ) as mock_call:
+            res = vision_service.solve_math_from_image("data:image/jpeg;base64," + "A" * 40)
+            self.assertEqual(mock_call.call_count, 2)
+            self.assertEqual(len(res.problems), 1)
+            self.assertEqual(len(res.problems[0].steps), 2)
+            self.assertNotEqual(res.problems[0].steps[0].stepTitle, "核心推导")
+            # Prose fields must NEVER leak raw $...$ or LaTeX backslash commands to old APKs
+            self.assertNotIn("$", res.problems[0].stem)
+            self.assertNotIn("\\", res.problems[0].stem)
+            self.assertNotIn("$", res.problems[0].steps[0].reasoning)
+            self.assertNotIn("\\", res.problems[0].steps[0].reasoning)
+            # Pure formula fields still preserve standard KaTeX LaTeX
+            self.assertIn(r"\lim_{x \to 0^+}", res.problems[0].steps[0].formulaLatex)
+
+        # 4) Real screenshot prose examples must humanize cleanly with zero $ or \ leaks
+        s1 = vision_service._humanize_math_prose(
+            r"根据连续函数在闭区间 $[a, b]$ 上的平均值公式 $\bar{y} = \frac{1}{b-a}\int_a^b f(x)dx$，代入已知条件 $a=0, b=2, f(x)=\sqrt{4-x^2}$。"
+        )
+        s2 = vision_service._humanize_math_prose(
+            r"观察被积函数 $y=\sqrt{4-x^2}$，即 $x^2+y^2=4 (y\ge 0)$，表示半径 $R=2$ 的上半圆。积分区间 $[0,2]$ 对应第一象限的 $\frac{1}{4}$ 圆面积。也可使用令 $x=2\sin t$ 进行三角换元计算。"
+        )
+        for rendered in (s1, s2):
+            self.assertNotIn("$", rendered)
+            self.assertNotIn("\\", rendered)
+        self.assertIn("1/(b-a)", s1)
+        self.assertIn("√(4-x²)", s1)
+        self.assertIn("y ≥ 0", s2)
+        self.assertIn("1/4", s2)
+        self.assertIn("2sin t", s2.replace("2 sin t", "2sin t"))
+
 
 if __name__ == "__main__":
     main()
